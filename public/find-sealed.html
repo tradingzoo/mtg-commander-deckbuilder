@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Sealed product · Card Finder</title>
-  <meta name="description" content="Booster boxes, packs, bundles and Commander precons in stock at Thai stores, in baht, next to the US price.">
+  <meta name="description" content="Booster boxes, packs, bundles and Commander precons in stock at Thai or Brisbane stores, next to the US price.">
   <meta name="theme-color" content="#0f1a16">
   <link rel="manifest" href="/find.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
@@ -32,9 +32,13 @@
   <section class="hero">
     <div class="wrap">
       <div>
-        <p class="eyebrow">Sealed product · Thailand</p>
+        <div class="rswitch" role="group" aria-label="Which stores">
+          <button type="button" value="th" aria-pressed="true">Thailand</button>
+          <button type="button" value="au" aria-pressed="false">Brisbane</button>
+        </div>
+        <p class="eyebrow">Sealed product · <span data-r="th">Thailand</span><span data-r="au" hidden>Brisbane &amp; Queensland</span></p>
         <h1>Boxes, packs and precons</h1>
-        <p class="lede">Everything sealed that seven Thai stores have in stock, cheapest first, with the US price in baht beside it.</p>
+        <p class="lede"><span data-r="th">Everything sealed that seven Thai stores have in stock, cheapest first, with the US price in baht beside it.</span><span data-r="au" hidden>Everything sealed that seven Brisbane and Queensland stores have in stock, cheapest first, with the US price in Australian dollars beside it. Australian shelf prices include GST, so most sit above the US price.</span></p>
       </div>
       <form id="filters" class="quick" autocomplete="off" onsubmit="return false">
         <label class="wide">Search
@@ -58,7 +62,7 @@
           </select>
         </label>
       </form>
-      <p id="status" class="status" role="status">Loading sealed product from 7 Thai stores…</p>
+      <p id="status" class="status" role="status">Loading sealed product…</p>
     </div>
   </section>
 
@@ -74,8 +78,8 @@
     <div class="wrap">
       <p>Store prices come from each store's public sealed product pages, checked at most once every 3 hours.
       Reference prices: US MSRP where listed, otherwise the TCGplayer market price from <a href="https://tcgcsv.com">tcgcsv.com</a> (updated daily),
-      converted to baht with <a href="https://www.exchangerate-api.com">ExchangeRate-API</a>'s daily rate. US prices leave out shipping and import costs,
-      so a Thai shop at or below them is a genuinely good price. Not affiliated with Wizards of the Coast, TCGplayer or any store.</p>
+      converted with <a href="https://www.exchangerate-api.com">ExchangeRate-API</a>'s daily rate. US prices leave out shipping, import costs and tax,
+      so a local shop at or below them is a genuinely good price. Not affiliated with Wizards of the Coast, TCGplayer or any store.</p>
     </div>
   </footer>
 
