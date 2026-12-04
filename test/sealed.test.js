@@ -108,6 +108,27 @@ test('matchProduct: a set of commander decks is never a set of theme decks, and 
   assert.equal(matchProduct('Final Fantasy Commander Deck - Set of Four', products(24219, 24220)), null, 'no display listed, no guess');
 });
 
+test('matchProduct: a named variant gets its own product, not the shortest name', () => {
+  // Real TCGplayer names and store titles from 4 Dec 2026. Each pair was priced against the first listed variant before.
+  const c = (...names) => names.map((name, i) => ({ productId: i + 1, name, market: 40 + i }));
+  const strix = c('Strixhaven: School of Mages - Prerelease Pack [Lorehold]', 'Strixhaven: School of Mages - Prerelease Pack [Prismari]',
+    'Strixhaven: School of Mages - Prerelease Pack [Quandrix]', 'Strixhaven: School of Mages - Prerelease Pack [Silverquill]',
+    'Strixhaven: School of Mages - Prerelease Pack [Witherbloom]');
+  assert.equal(matchProduct('Strixhaven: School of Mages - Prerelease Pack (Prismari) (New)', strix).name, 'Strixhaven: School of Mages - Prerelease Pack [Prismari]');
+  assert.equal(matchProduct('Strixhaven: School of Mages - Prerelease Pack [Quandrix]', strix).name, 'Strixhaven: School of Mages - Prerelease Pack [Quandrix]');
+  const bro = c("The Brothers' War - Prerelease Pack (Urza's Iron Alliance)", "The Brothers' War - Prerelease Pack (Mishra's Burnished Banner)");
+  assert.equal(matchProduct("The Brothers' War Prerelease Kit (Mishra)", bro).name, "The Brothers' War - Prerelease Pack (Mishra's Burnished Banner)");
+  assert.equal(matchProduct("The Brothers' War Prerelease Kit (Urza)", bro).name, "The Brothers' War - Prerelease Pack (Urza's Iron Alliance)");
+  const scene = c('Star Trek Scene Box - Enterprise-Q', 'Star Trek Scene Box - Divergent Timelines');
+  assert.equal(matchProduct('Magic the Gathering - Star Trek Scene Box - Divergent Timeline', scene).name, 'Star Trek Scene Box - Divergent Timelines');
+  const theme = c('Theros Beyond Death - Theme Booster Pack [Red]', 'Theros Beyond Death - Theme Booster Pack [Black]', 'Theros Beyond Death - Theme Booster Pack [White]');
+  assert.equal(matchProduct('Theros Beyond Death - Theme Booster (Black) (New)', theme).name, 'Theros Beyond Death - Theme Booster Pack [Black]');
+  const js = c('Magic: The Gathering Foundations - Jumpstart 2 Pack', 'Magic: The Gathering Foundations - Jumpstart Booster Pack');
+  assert.equal(matchProduct('Magic the Gathering - Foundations Jumpstart Booster Pack', js).name, 'Magic: The Gathering Foundations - Jumpstart Booster Pack');
+  // No variant named by the store: the shortest name, as before.
+  assert.equal(matchProduct('Strixhaven: School of Mages - Prerelease Pack', strix).name, 'Strixhaven: School of Mages - Prerelease Pack [Lorehold]');
+});
+
 test('referenceFor: market price when no MSRP is listed', () => {
   const p = products(24219).find(x => x.productId === 618890);
   assert.deepEqual(referenceFor(p), { usd: 253.39, source: 'market', name: p.name, url: p.url, market: 253.39 });

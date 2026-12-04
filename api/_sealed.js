@@ -123,6 +123,15 @@ const QUALIFIERS = [/special edition/, /premium/, /compleat/, /anniversary/, /\b
 const NOT_DECK_SET = /theme|prerelease|booster|\btins?\b|bundle|challenger|planeswalker deck|intro pack/;
 const FALLBACK = { 'booster-box': ['booster-box', 'play-box', 'draft-box'], 'booster-pack': ['booster-pack', 'play-pack', 'draft-pack'] };
 
+// Several products of one kind in a set are variants: a prerelease pack per college or clan ("[Prismari]", "Abzan").
+// Take the one with the fewest words the store's title does not have, then the shortest name. "Mishra" matches "Mishra's".
+function sameVariant(hits, title) {
+  const tw = words(title).split(' ');
+  const has = (w) => tw.some(t => t === w || (Math.min(t.length, w.length) >= 4 && (t.startsWith(w) || w.startsWith(t))));
+  const extra = (name) => words(name).split(' ').filter(w => !has(w)).length;
+  return hits.map(h => ({ h, x: extra(h.c.name) })).sort((a, b) => (a.x - b.x) || (a.h.c.name.length - b.h.c.name.length))[0].h;
+}
+
 export function matchProduct(title, candidates) {
   const want = sealedKind(title);
   if (!want.kind || want.kind === 'secret-lair' || want.lang === 'other') return null;
@@ -144,7 +153,7 @@ export function matchProduct(title, candidates) {
       if (hits.length) return hits[0].c;
       continue;
     }
-    if (hits.length) return hits.sort((a, b) => a.c.name.length - b.c.name.length)[0].c;
+    if (hits.length) return sameVariant(hits, title).c;
   }
   // No "Set of N" on TCGplayer: for most sets it sells one of each deck as the "Commander Deck Display".
   // Only for sets of four or more, since a display of a two-deck set holds two of each.

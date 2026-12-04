@@ -219,25 +219,40 @@ function clauses(text) {
 
 const RX = {
   manaAbility: /\badd (?:\{[wubrgcsx0-9]\}|one mana|two mana|three mana|x mana|mana of|an amount of|that much mana|\w+ mana)/,
-  landToBattlefield: /search your library for [^.]*\blands?\b[^.]*onto the battlefield|put (?:a|up to \w+) lands? cards? from your hand onto the battlefield|search your library for [^.]*\blands? cards?\b[^.]*put (?:it|them|those cards|one of them|that card) onto the battlefield/,
+  // "a Forest card" (Nature's Lore, Farseek) is a land too.
+  landToBattlefield: /search your library for [^.]*\b(?:lands?|plains|islands?|swamps?|mountains?|forests?)\b[^.]*onto the battlefield|put (?:a|up to \w+) lands? cards? from your hand onto the battlefield|search your library for [^.]*\blands? cards?\b[^.]*put (?:it|them|those cards|one of them|that card) onto the battlefield/,
   extraLand: /play (?:an|two) additional lands?/,
   treasure: /create [^.]*\btreasure tokens?\b|create (?:a|an|one|two|three|x) treasures?/,
 
   draw: new RegExp(`\\bdraw ${NUM} (?:additional )?cards?\\b|\\bdraw cards\\b|\\bdraws? cards equal\\b|\\bdraw (?:a|an) card for each\\b`),
+  // "Target player draws two cards", "each player ... then draws seven cards". Only after "player" or "then": never an opponent's or a controller's draw.
+  drawsWho: new RegExp(`(\\w+) draws ${NUM} (?:additional )?cards?\\b`, 'g'),
+  // Fact or Fiction, Dig Through Time, Impulse: cards from the top of your library into your hand.
+  dig: /(?:look at|reveal) the top (?:\w+ )?cards? of your library(?:[^.]*\.){1,2}[^.]*?\bput (?:one|two|three|four|x|that many|up to \w+)(?: of (?:them|those cards)| pile)? into your hand/,
+  // Necropotence.
+  setAside: /exile the top card of your library face down\. put that card into your hand/,
   impulse: /exile the top (?:\w+ )?cards? of your library[^.]*\.[^.]*\byou may (?:play|cast)\b|exile the top (?:\w+ )?cards? of your library\. (?:until|during)[^.]*you may (?:play|cast)/,
 
-  targetedKill: /\b(?:destroy|exile) (?:up to (?:one|two|three|x) )?(?:other )?target\b/,
-  damage: /damage to (?:any target|any other target|(?:up to \w+ )?(?:other )?target (?:[\w\s,-]{0,30})?(?:creature|planeswalker|permanent|battle)s?)/,
-  bounce: /return (?:up to \w+ )?(?:other )?target (?:[\w\s,-]{0,30})?(?:creature|permanent|artifact|enchantment|planeswalker)s? [^.]*to (?:its|their) (?:owner's|owners'|owner) hands?/,
+  targetedKill: /\b(?:destroy|exile) (?:(?:up to )?(?:one|two|three|four|five|x|\d+) )?(?:other |another )?target\b/,
+  damage: /damage to (?:any target|any other target|(?:up to \w+ )?(?:other |another )?target (?:[\w\s,-]{0,30})?(?:creature|planeswalker|permanent|battle)s?)/,
+  bounce: /return (?:up to \w+ )?(?:other |another )?target (?:[\w\s,-]{0,30})?(?:creature|permanent|artifact|enchantment|planeswalker)s? [^.]*to (?:its|their) (?:owner's|owners'|owner) hands?/,
   shrink: /target (?:[\w\s]{0,30})?creature[^.]{0,40} gets -(?:\d+|x)\/-(?:\d+|x)/,
   fight: /\bfights? (?:up to one )?(?:another )?target\b|\bfight each other\b/,
   edict: /\b(?:target player|target opponent|each opponent) sacrifices (?:a|an|one|two|x|that many)\b/,
   tuck: /put target [^.]*(?:on the bottom|on top|into its owner's library|second from the top)|owner of target [^.]*shuffles it into|shuffles? target [^.]*into (?:its|their) owner's library/,
 
+  // An Aura that turns the creature off: Darksteel Mutation, Song of the Dryads, Imprisoned in the Moon, Pacifism.
+  neuter: /enchanted (?:creature|permanent) [^.]*loses all (?:other )?abilities|enchanted (?:creature|permanent) is a colorless [^.]*land|enchanted creature can't attack or block/,
+  // Council's Judgment: one permanent goes, picked by vote.
+  vote: /\b(?:destroy|exile) each [^.]*most votes/,
+  // "Exile target creature you control, then return it" is a blink, not removal.
+  ownThing: /\btarget [^.]{0,60}\byou (?:control|own)\b/,
+  comesBack: /^return (?:that card|that permanent|it|them|those cards|the exiled cards?) to the battlefield/,
+  sacAll: /\bsacrifices all (?:creatures|permanents|nonland permanents) they control\b/,
   wipe: /\b(?:destroy|exile) (?:all|each)\b|\ball (?:other )?(?:non\w+ )?creatures get -|\beach (?:other )?creature (?:you don't control )?gets -|damage to each (?:other )?(?:non\w+ )?creature|\breturn all (?:other )?(?:nonland )?(?:creatures|permanents)|\beach player sacrifices (?:a|all|x|that many|\w+)\b|\beach opponent sacrifices all\b/,
 
   counter: /\bcounter (?:target|up to one target|that spell|that ability|it unless|all)\b|\bcounter target\b/,
-  tutorSearch: /search your library for ([^.]*?)\bcards?\b/g,
+  tutorSearch: /search your library (?:and\/or (?:your )?graveyard )?for ([^.]*?)\bcards?\b/g,
 };
 
 export function rolesOf(card) {
@@ -247,19 +262,32 @@ export function rolesOf(card) {
   const text = clean(card);
   const parts = clauses(text);
   const any = (rx) => parts.some(p => rx.test(p) && !/graveyard/.test(p));
+  const neuter = RX.neuter.test(text);
 
-  // Ramp (lands are your mana base, not ramp)
-  if (type !== 'Land' && (RX.manaAbility.test(text) || RX.landToBattlefield.test(text) || RX.extraLand.test(text) || RX.treasure.test(text))) {
+  // Ramp (lands are your mana base, not ramp). A spell with a land on its back (Valakut Awakening // Valakut Stoneforge)
+  // is not ramp for the land's own "{T}: Add {R}", and neither is an Aura that turns a permanent into a land.
+  let rampText = text;
+  if (/\/\/.*\bLand\b/.test(card.type_line || '')) {
+    const lines = text.split('\n');
+    const back = lines.findIndex(l => /\bthis land\b|\benters tapped\b/.test(l));
+    if (back >= 0) rampText = lines.slice(0, back).join('\n');
+  }
+  if (type !== 'Land' && !neuter && (RX.manaAbility.test(rampText) || RX.landToBattlefield.test(rampText) || RX.extraLand.test(rampText) || RX.treasure.test(rampText))) {
     roles.add('Ramp');
   }
 
-  if (RX.draw.test(text) || RX.impulse.test(text)) roles.add('Card draw');
+  const drawsWho = [...text.matchAll(RX.drawsWho)].some(m => /^(?:player|then)$/.test(m[1]));
+  if (RX.draw.test(text) || drawsWho || RX.impulse.test(text) || RX.dig.test(text) || RX.setAside.test(text)) roles.add('Card draw');
 
-  if (any(RX.targetedKill) || any(RX.damage) || any(RX.bounce) || any(RX.shrink) || any(RX.fight) || any(RX.edict) || any(RX.tuck)) {
+  // Not removal: your own permanent, or one that comes straight back (Flickerwisp). Oblivion Ring's "when this leaves" still counts.
+  const kill = (rx) => parts.some((p, i) => rx.test(p) && !/graveyard/.test(p) && !RX.ownThing.test(p) && !/\bthen return\b/.test(p) && !RX.comesBack.test(parts[i + 1] || ''));
+  if (kill(RX.targetedKill) || any(RX.damage) || kill(RX.bounce) || any(RX.shrink) || any(RX.fight) || any(RX.edict) || any(RX.tuck) || neuter || any(RX.vote)) {
     roles.add('Removal');
   }
 
-  if (any(RX.wipe)) roles.add('Board wipes');
+  if (parts.some(p => RX.wipe.test(p) && !/graveyard|most votes/.test(p)) || parts.some(p => RX.sacAll.test(p))) roles.add('Board wipes');
+  // Overload turns "target" into "each": Cyclonic Rift, Vandalblast.
+  if (roles.has('Removal') && /\boverload \{/.test(text)) roles.add('Board wipes');
 
   if (RX.counter.test(text)) roles.add('Counterspells');
 
