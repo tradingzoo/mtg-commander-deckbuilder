@@ -44,7 +44,7 @@ input, select, textarea, button { font: inherit; }
 .btn:disabled { opacity: .6; cursor: progress; }
 .btn.dark { background: var(--brand); color: var(--on-brand); }
 .btn.small { padding: .65rem 1rem; font-size: .9rem; }
-textarea { width: 100%; padding: .9rem 1rem; border-radius: var(--r); border: 1.5px solid var(--brand-2); background: var(--card); color: var(--ink); resize: vertical; font: 500 1rem/1.5 var(--f-body); } /* 1rem: iPhones zoom the page when a smaller field gets focus */
+textarea { width: 100%; padding: .9rem 1rem; border-radius: var(--r); border: 1.5px solid var(--brand-2); background: var(--card); color: var(--ink); resize: vertical; font: 500 .85rem/1.5 var(--f-body); }
 .status { min-height: 1.2em; font-size: .92rem; color: var(--muted); }
 .status.error { color: var(--bad); font-weight: 600; }
 
@@ -104,7 +104,9 @@ th { font: 500 .7rem/1.2 var(--f-label); text-transform: uppercase; letter-spaci
 .n { text-align: right; font-variant-numeric: tabular-nums; width: 72px; }
 tr.group td { background: var(--bg); font: 500 .7rem/1.2 var(--f-label); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); cursor: default; padding-top: 12px; }
 tr.cat { cursor: pointer; }
-.rowbtn { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+/* The row's label is a real button that fills its cell, so the whole cell is the tap and focus area. */
+tr.cat td:first-child { padding: 0; }
+.rowbtn { display: block; width: 100%; background: none; border: 0; padding: 9px 6px; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 tr.cat:hover td { background: #f4f2ea; }
 tr.sub td:first-child { padding-left: 22px; color: var(--muted); font-size: .9rem; }
 tr.cards td { background: var(--bg); font-size: .85rem; padding: 8px 10px; }
@@ -139,7 +141,7 @@ table.cross .mine-col { color: var(--mine); font-weight: 600; }
 .tag.good { background: #dcebdc; color: var(--good); } .tag.mid { background: #f3e6c8; color: var(--mine); } .tag.bad { background: #f5d9d5; color: var(--bad); }
 .combo .warn { color: var(--bad); font-size: .85rem; font-weight: 600; }
 .combo .pre { font-size: .85rem; color: var(--muted); }
-details.more summary { cursor: pointer; font-weight: 600; padding: .4rem 0; }
+details.more summary { cursor: pointer; font-weight: 600; padding: .6rem 0; }
 
 /* Mana curve */
 .curve { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; align-items: end; height: 150px; }
@@ -158,6 +160,7 @@ footer a { color: #dcab4c; }
 .mbar div { min-width: 0; }
 .mbar b { font: 400 1.15rem/1.1 var(--f-display); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mbar small { color: var(--muted); display: block; font-size: .78rem; }
+.mbar .nb { white-space: nowrap; }
 @media (min-width: 700px) { .mbar { display: none !important; } }
 
 /* Gentle fade-in for sections as they appear */
@@ -166,7 +169,7 @@ footer a { color: #dcab4c; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 }
 
-@media (max-width: 520px) { tr.cards ul { columns: 1; } .n { width: 52px; } th, td { padding: 8px 4px; } }
+@media (max-width: 520px) { tr.cards ul { columns: 1; } .n { width: 52px; } th, td { padding: 8px 4px; } .rowbtn { padding: 8px 4px; } }
 
 /* Card finder page */
 .store { display: flex; flex-direction: column; gap: .6rem; }

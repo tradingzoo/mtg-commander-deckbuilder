@@ -106,7 +106,7 @@ $('#search').addEventListener('submit', async (e) => {
     state.cross = null;
     $('#cross').innerHTML = '';
     setStatus($('#crossStatus'), '');
-    if (state.mineEntries) state.mine = analyze(state.mineEntries, commandersOf(data, input));
+    if (state.mineEntries) state.mine = analyze(state.mineEntries, state.mineOwnCommander ? [] : commandersOf(data, input));
     store.set('last', { input, bracket, budget });
 
     render();
@@ -121,11 +121,14 @@ $('#search').addEventListener('submit', async (e) => {
   }
 });
 
-// "sideboard of 3 and 1 commander left out", or '' when the paste had neither.
+// "2 sideboard or maybeboard cards and 1 commander left out", or '' when the paste had neither.
 function leftOutNote(deck) {
   const count = (list) => list.reduce((n, e) => n + e.qty, 0);
   const side = count(deck.side), cmd = count(deck.commanders);
-  const bits = [side ? `sideboard of ${side}` : '', cmd ? `${cmd} commander${cmd === 1 ? '' : 's'}` : ''].filter(Boolean);
+  const bits = [
+    side ? `${side} sideboard or maybeboard card${side === 1 ? '' : 's'}` : '',
+    cmd ? `${cmd} commander${cmd === 1 ? '' : 's'}` : '',
+  ].filter(Boolean);
   return bits.length ? ` (${bits.join(' and ')} left out)` : '';
 }
 
@@ -134,13 +137,18 @@ $('#compare').addEventListener('click', async () => {
   // Only the main deck is compared: a sideboard or maybeboard is not part of the 99, and neither is the commander.
   const deck = parseDeckSections($('#mydeck').value);
   const entries = deck.main;
-  if (!entries.length) return setStatus(status, 'Paste a decklist first.', true);
+  if (!entries.length) {
+    const other = deck.commanders.length || deck.side.length;
+    return setStatus(status, other ? 'Only a commander or sideboard was found. Paste the main deck too.' : 'Paste a decklist first.', true);
+  }
   $('#compare').disabled = true;
   setStatus(status, `Looking up ${entries.length} cards…`);
   try {
     const missing = await loadCards(entries.map(x => x.name));
     state.mineEntries = entries;
-    state.mine = analyze(entries, commandersOf(state.commander));
+    // A paste with its own Commander section has already had the commander taken out of the main deck.
+    state.mineOwnCommander = deck.commanders.length > 0;
+    state.mine = analyze(entries, state.mineOwnCommander ? [] : commandersOf(state.commander));
     render();
     if (state.cross) renderCross();
     setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
@@ -159,7 +167,10 @@ $('#combosGo').addEventListener('click', async () => {
   const sections = parseDeckSections($('#mydeck').value);
   const deck = { commanders: sections.commanders.map(e => e.name), main: sections.main.map(e => e.name), side: sections.side.map(e => e.name) };
   const commanders = deck.commanders.length ? deck.commanders : commandersOf(state.commander);
-  if (!deck.main.length) return setStatus(status, 'Paste a decklist first.', true);
+  if (!deck.main.length) {
+    const other = deck.commanders.length || deck.side.length;
+    return setStatus(status, other ? 'Only a commander or sideboard was found. Paste the main deck too.' : 'Paste a decklist first.', true);
+  }
   $('#combosGo').disabled = true;
   setStatus(status, 'Checking Commander Spellbook for combos…');
   try {
@@ -348,7 +359,8 @@ function renderFacts() {
   ];
   $('#facts').innerHTML = `<div class="wrap">${facts.map(([v, l]) => `<div><b>${esc(v)}</b><small>${esc(l)}</small></div>`).join('')}</div>`;
   $('#mbarTitle').textContent = data.commander.name || data.slug;
-  $('#mbarSub').textContent = `${b ? `Bracket ${b.number} · ${b.name}` : 'All brackets'} · average list: Bracket ${avg.signals.floor.bracket}+`;
+  // The second half stays together, so on a narrow phone the line breaks between the two facts.
+  $('#mbarSub').innerHTML = `${esc(b ? `Bracket ${b.number} · ${b.name}` : 'All brackets')} · <span class="nb">average list: Bracket ${esc(avg.signals.floor.bracket)}+</span>`;
   $('#mbar').hidden = false;
 }
 

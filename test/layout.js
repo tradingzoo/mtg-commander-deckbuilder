@@ -1,7 +1,8 @@
 // LAYOUT BOT (from the Master Backbone app-tests kit): runs the app on mock data and checks every main
-// screen at 320/360/375/390/412 px phones, an 800 px tablet and landscape.
-// Fails on: a screen that will not open, anything spilling off the side, sideways scroll, cut-off tracker
-// names or badges, an out mark wider than its tile, a small link with no 40 px tap area, a script error.
+// screen at 320/360/375/390/412 px phones, an 800 px tablet and a phone held sideways.
+// Fails on: a screen that will not open, anything spilling off the side, sideways scroll, a price that does not
+// fit its row, cut-off tracker names or badges, an out mark outside its tile or over the life total, a small
+// link with no 40 px tap area, a wrong compare count or filter label, a typewriter font, a script error.
 // Run: npm run test:layout   (needs Playwright + Chromium; screenshots go to test/out/)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -42,6 +43,16 @@ const smallTaps = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(
 const cut = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)]
   .filter(el => el.getBoundingClientRect().width && el.scrollWidth > el.clientWidth + 1).map(el => el.textContent.trim().slice(0, 24)), sel);
 
+// Out marks: each must sit inside its tile and clear of the life total's digits.
+const outMarks = (p) => p.evaluate(() => [...document.querySelectorAll('.panel.out')].map(pn => {
+  const a = pn.getBoundingClientRect(), b = pn.querySelector('.outmark').getBoundingClientRect();
+  const range = document.createRange(); range.selectNodeContents(pn.querySelector('.num'));
+  const n = range.getBoundingClientRect(), pad = n.height * 0.18;   // the digits fill the middle of their line box
+  const overNum = b.left < n.right && b.right > n.left && b.top < n.bottom - pad && b.bottom > n.top + pad;
+  const overBadge = [...pn.querySelectorAll('.b')].some(el => { const r = el.getBoundingClientRect(); return getComputedStyle(el).visibility !== 'hidden' && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top; });
+  return { text: pn.querySelector('.outmark').textContent, inside: b.width > 0 && b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top && b.bottom <= a.bottom, overNum, overBadge };
+}));
+
 const fails = [];
 const browser = await chromium.launch();
 try {
@@ -68,7 +79,14 @@ try {
       await p.click('#compare');
       await p.waitForFunction(() => /Compared/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
       const cmp = await p.textContent('#compareStatus');
-      if (!/^Compared 37 cards \(sideboard of 2 and 1 commander left out\)/.test(cmp)) fails.push(`${tag} compare counted the sideboard or commander: "${cmp}"`);
+      if (!/^Compared 37 cards \(2 sideboard or maybeboard cards and 1 commander left out\)/.test(cmp)) fails.push(`${tag} compare counted the sideboard or commander: "${cmp}"`);
+      // The filter reads as a bracket name ("Bracket 2 · Core"), on the commander card and on the phone bar.
+      const lab = await p.evaluate(() => ({ cmdr: document.querySelector('#cmdr').textContent, bar: document.querySelector('#mbarSub').textContent }));
+      if (!/Bracket 2 · Core/.test(lab.cmdr) || /Filter: core/i.test(lab.cmdr)) fails.push(`${tag} commander card filter label is wrong: "${lab.cmdr.replace(/\s+/g, ' ').trim().slice(0, 90)}"`);
+      if (!/Bracket 2 · Core · average list: Bracket \d\+/.test(lab.bar)) fails.push(`${tag} phone bar label is wrong: "${lab.bar}"`);
+      // Labels, table headings and the paste box all use the body typeface (no typewriter font).
+      const mono = await p.evaluate(() => [...document.querySelectorAll('.eyebrow, th, #mydeck')].filter(el => /mono|courier|menlo/i.test(getComputedStyle(el).fontFamily)).map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')));
+      if (mono.length) fails.push(`${tag} typewriter font still on: ${[...new Set(mono)].join(', ')}`);
       await p.click('#crossGo');
       await p.waitForSelector('table.cross', { timeout: 5000 });
       await p.click('#table tr.cat');
@@ -78,6 +96,24 @@ try {
       const kb = await p.evaluate(() => ({ open: document.querySelector('#table tr.cat[data-key="Removal"] .rowbtn').getAttribute('aria-expanded'),
         focus: document.activeElement?.closest('tr')?.dataset.key, list: !!document.querySelector('#table tr.cat[data-key="Removal"] + tr.cards') }));
       if (kb.open !== 'true' || kb.focus !== 'Removal' || !kb.list) fails.push(`${tag} breakdown row does not open from the keyboard: ${JSON.stringify(kb)}`);
+      // A paste that names its own commander is not docked a second time for the searched commander:
+      // Krenko sits in this deck's 99, and stays counted after a fresh search too.
+      const mineTotal = () => p.evaluate(() => { const tds = [...document.querySelectorAll('#table tr')].find(tr => /Cards \(excluding commander\)/.test(tr.textContent))?.querySelectorAll('td'); return tds ? [...tds].map(td => td.textContent.trim()).join(' | ') : ''; });
+      await p.fill('#mydeck', 'Commander\n1 Sol Ring\n\nDeck\n1 Krenko, Mob Boss\n35 Mountain');
+      await p.click('#compare');
+      await p.waitForFunction(() => /Compared 36 cards|Compared 35 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
+      const own = await p.textContent('#compareStatus');
+      if (!/^Compared 36 cards \(1 commander left out\)/.test(own)) fails.push(`${tag} a paste with its own commander lost a card: "${own}"`);
+      await p.click('#go');
+      await p.waitForFunction(() => !document.querySelector('#go').disabled && document.querySelector('#status').textContent === '', null, { timeout: 5000 });
+      const again = await mineTotal();
+      if (!/\b36\b/.test(again)) fails.push(`${tag} a fresh search docked the pasted deck's own card: "${again}"`);
+      // Combos: the small "Commander Spellbook" link on each combo is easy to tap.
+      await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 The Reaver Cleaver\n1 Aggravated Assault\n1 Sol Ring\n35 Mountain');
+      await p.click('#combosGo');
+      await p.waitForSelector('#combos .combo', { timeout: 5000 });
+      const ctaps = await smallTaps(p, '.combo .meta a');
+      if (ctaps.length) fails.push(`${tag} combo link small tap areas: ${ctaps.join(', ')}`);
       const sp = await spill(p, w);
       if (sp.length) fails.push(`${tag} results spill: ${sp.join(', ')}`);
       if (w === 390 || w === 800) await p.screenshot({ path: `${out}layout-${tag}.png`, fullPage: true });
@@ -92,17 +128,20 @@ try {
       if (ftaps.length) fails.push(`${tag} finder small tap areas: ${ftaps.join(', ')}`);
       await p.waitForTimeout(700); // let the fade-in finish
       if (w === 390 || w === 800) await p.screenshot({ path: `${out}find-${tag}.png`, fullPage: true });
-      for (const pg of ['find-sealed', 'find-deals']) {
-        await p.goto(`http://localhost:${PORT}/${pg}.html`);
+      // Sealed and Deals, for Thailand and for Brisbane (dollar prices are the longest).
+      for (const pg of ['find-sealed', 'find-deals', 'find-sealed.html?region=au', 'find-deals.html?region=au']) {
+        const name = pg.replace('.html?region=', '-');
+        await p.goto(`http://localhost:${PORT}/${pg.includes('.html') ? pg : pg + '.html'}`);
         await p.waitForSelector('#offers .card', { timeout: 8000 });
         const ssp = await spill(p, w);
-        if (ssp.length) fails.push(`${tag} ${pg} spills: ${ssp.join(', ')}`);
-        if (await wide(p, w)) fails.push(`${tag} ${pg} scrolls sideways`);
-        // Every price sits inside its row (long prices once pushed past the right edge on phones).
-        const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li')].filter(li => { const a = li.getBoundingClientRect(), b = li.querySelector('.price').getBoundingClientRect(); return b.right > a.right + 1 || b.left < a.left - 1; }).length);
-        if (outside) fails.push(`${tag} ${pg}: ${outside} prices sit outside their row`);
-        if (w === 390 || w === 800) await p.screenshot({ path: `${out}${pg}-${tag}.png`, fullPage: true });
+        if (ssp.length) fails.push(`${tag} ${name} spills: ${ssp.join(', ')}`);
+        if (await wide(p, w)) fails.push(`${tag} ${name} scrolls sideways`);
+        // Every price fits its own box and its row (long prices once ran out of a squeezed box on phones).
+        const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li .price')].filter(b => { const a = b.closest('li').getBoundingClientRect(), r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.right > a.right + 1 || r.left < a.left - 1; }).length);
+        if (outside) fails.push(`${tag} ${name}: ${outside} prices do not fit their row`);
+        if (w === 390 || w === 800) await p.screenshot({ path: `${out}${name}-${tag}.png`, fullPage: true });
       }
+      await p.evaluate(() => localStorage.removeItem('finderRegion'));
       // Game tracker: setup, the table (no scrolling allowed), a player's sheet and the game log.
       await p.goto(`http://localhost:${PORT}/tracker.html`);
       await p.evaluate(() => localStorage.clear());
@@ -124,9 +163,14 @@ try {
       // 21 commander damage knocks the player out: the out mark must sit inside the player's tile.
       for (let i = 0; i < 21; i++) await p.locator('#sheetBody [data-step][data-d="1"]').first().click();
       await p.click('#sheetClose');
-      const om = await p.evaluate(() => [...document.querySelectorAll('.panel.out')].map(pn => { const a = pn.getBoundingClientRect(), b = pn.querySelector('.outmark').getBoundingClientRect(); return { text: pn.querySelector('.outmark').textContent, inside: b.width > 0 && b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top && b.bottom <= a.bottom }; }));
+      const om = await outMarks(p);
       if (!om.length) fails.push(`${tag} tracker: nobody went out after 21 commander damage`);
-      for (const o of om) if (!o.inside) fails.push(`${tag} tracker out mark "${o.text}" is cut off by its tile`);
+      for (const o of om) {
+        if (!o.inside) fails.push(`${tag} tracker out mark "${o.text}" is cut off by its tile`);
+        if (o.overNum) fails.push(`${tag} tracker out mark "${o.text}" covers the life total`);
+        if (o.overBadge) fails.push(`${tag} tracker out mark "${o.text}" covers the damage badge`);
+      }
+      if (h === 360) await p.screenshot({ path: `${out}tracker-out-${tag}.png` });
       const cut4 = await cut(p, '.panel:not([data-pi="0"]) .nm, .panel .b');   // seat 1 has a very long name on purpose
       if (cut4.length) fails.push(`${tag} tracker (4 players) cut-off text: ${cut4.join(', ')}`);
       await p.click('#menuBtn'); await p.click('#endBtn');
@@ -146,7 +190,19 @@ try {
       const ssp6 = await spill(p, w);
       if (ssp6.length) fails.push(`${tag} tracker six-player table spills: ${ssp6.join(', ')}`);
       if (await p.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1)) fails.push(`${tag} tracker six-player table scrolls`);
-      if (w === 375) await p.screenshot({ path: `${out}tracker-six-${tag}.png` });
+      // The same knock-out with six players: the smallest tiles (and the shortest, on a phone held sideways).
+      await p.locator('.panel .badges').first().click();
+      await p.waitForSelector('#sheet:not([hidden]) .step');
+      for (let i = 0; i < 21; i++) await p.locator('#sheetBody [data-step][data-d="1"]').first().click();
+      await p.click('#sheetClose');
+      const om6 = await outMarks(p);
+      if (!om6.length) fails.push(`${tag} tracker (6 players): nobody went out after 21 commander damage`);
+      for (const o of om6) {
+        if (!o.inside) fails.push(`${tag} tracker (6 players) out mark "${o.text}" is cut off by its tile`);
+        if (o.overNum) fails.push(`${tag} tracker (6 players) out mark "${o.text}" covers the life total`);
+        if (o.overBadge) fails.push(`${tag} tracker (6 players) out mark "${o.text}" covers the damage badge`);
+      }
+      if (w === 375 || h === 360) await p.screenshot({ path: `${out}tracker-six-${tag}.png` });
     } catch (e) {
       fails.push(`${tag}: ${e.message.split('\n')[0]}`);
     }

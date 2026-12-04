@@ -208,7 +208,8 @@ function paint() {
     el.querySelector('.badges').innerHTML = b.join('');
     const om = el.querySelector('.outmark');
     om.hidden = !p.out;
-    if (p.out) om.textContent = `Out · ${p.outWhy}`;
+    // On a narrow tile the reason drops to its own line (tracker.css), so the mark never gets cut off.
+    if (p.out) om.innerHTML = `Out<span class="sep"> · </span><span class="why">${esc(p.outWhy)}</span>`;
   });
   $('#undoBtn').disabled = !undo.length;
   tick();

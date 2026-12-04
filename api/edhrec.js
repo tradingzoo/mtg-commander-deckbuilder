@@ -99,7 +99,7 @@ export default async function handler(req, res) {
       slug, bracket, budget,
       commander: info,
       // Both names for a partner pair, so the page leaves both out of the 99.
-      commanders: named.length ? named : String(info.name || '').split(' // ').slice(0, 1).filter(Boolean),
+      commanders: named.length ? named : [info.name].filter(Boolean),   // "A // B" for a pair: the page splits it
       deck,
       edhrec_stats: stats(cmd.body) || stats(avg.body),
       edhrec_url: `https://edhrec.com/average-decks/${suffix}`,

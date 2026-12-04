@@ -120,6 +120,7 @@ export function findSet(title, index) {
 // ---------- Pick the TCGplayer product that is the same thing ----------
 // candidates: [{ productId, name, url, market }] from the set's groups.
 const QUALIFIERS = [/special edition/, /premium/, /compleat/, /anniversary/, /\bfoil\b/, /\bretail\b/, /\bhobby\b/, /mini/];
+const NOT_DECK_SET = /theme|prerelease|booster|\btins?\b|bundle|challenger|planeswalker deck|intro pack/;
 const FALLBACK = { 'booster-box': ['booster-box', 'play-box', 'draft-box'], 'booster-pack': ['booster-pack', 'play-pack', 'draft-pack'] };
 
 export function matchProduct(title, candidates) {
@@ -136,8 +137,22 @@ export function matchProduct(title, candidates) {
       if (!want.deck || want.deck.length < 3) return null;
       hits = hits.filter(({ c, k }) => k.collectors === want.collectors && ` ${words(c.name)}`.includes(` ${want.deck}`));
     }
-    if (kind === 'deck-set') hits = hits.filter(({ k }) => k.setOf === want.setOf);
+    if (kind === 'deck-set') {
+      // TCGplayer also sells theme decks, prerelease packs and theme boosters as a "Set of N": only a set of commander decks will do.
+      hits = hits.filter(({ c, k }) => k.setOf === want.setOf && !NOT_DECK_SET.test(norm(c.name)));
+      hits = hits.filter(({ c }) => /commander/.test(norm(c.name))).concat(hits.filter(({ c }) => !/commander/.test(norm(c.name))));
+      if (hits.length) return hits[0].c;
+      continue;
+    }
     if (hits.length) return hits.sort((a, b) => a.c.name.length - b.c.name.length)[0].c;
+  }
+  // No "Set of N" on TCGplayer: for most sets it sells one of each deck as the "Commander Deck Display".
+  // Only for sets of four or more, since a display of a two-deck set holds two of each.
+  if (want.kind === 'deck-set' && want.setOf >= 4) {
+    const display = (candidates || []).map(c => ({ c, k: sealedKind(c.name) }))
+      .filter(({ c, k }) => k.kind === 'commander-deck' && k.isDisplay && !k.isCase && k.lang === want.lang && k.collectors === want.collectors
+        && QUALIFIERS.every(q => q.test(norm(c.name)) === q.test(tw)));
+    if (display.length) return display.sort((a, b) => a.c.name.length - b.c.name.length)[0].c;
   }
   return null;
 }

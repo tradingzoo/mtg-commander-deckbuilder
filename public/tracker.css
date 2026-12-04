@@ -102,6 +102,20 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--ni
 .outmark { position: absolute; left: 6px; right: 6px; top: 72%; transform: translateY(-50%); width: fit-content; max-width: calc(100% - 12px); margin-inline: auto;
   font: 800 1rem/1.15 var(--f-label); letter-spacing: .06em; text-transform: uppercase; text-align: center; text-wrap: balance;
   background: var(--night); color: #fff; padding: .45rem .7rem; border-radius: 8px; z-index: 3; pointer-events: none; }
+/* Tiles too narrow for "Out · Commander damage" on one line: "Out", then the reason under it. */
+@container (max-width: 300px) {
+  .outmark .sep { display: none; }
+  .outmark .why { display: block; font-size: .78em; margin-top: .2rem; }
+}
+/* Short tiles (a phone held sideways): no room under the life total, so the mark takes the badge's place
+   at the bottom. It already gives the reason; the damage sheet still opens with a tap there. */
+@container (max-height: 199px) {
+  .outmark { font-size: .78rem; padding: .3rem .5rem; top: auto; bottom: 6px; transform: none; }
+  .panel.out .b { visibility: hidden; }
+}
+@container (max-width: 300px) and (max-height: 199px) {
+  .outmark .why { font-size: 1em; margin-top: .15rem; }
+}
 .b .short { display: none; }
 .who .nm:only-child { max-width: 100%; }
 /* Narrow tiles (five or six players on a phone): name above commander, shorter badge words, smaller out mark. */

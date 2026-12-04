@@ -60,9 +60,12 @@ export function filtersFromInput(input) {
   };
 }
 
-// Section and category headers from Moxfield, Archidekt, Arena, MTGO and Forge exports. Forge writes them as "[Main]".
-const HEADER_WORDS = 'commanders?|deck|decklist|main|mainboard|sideboard|maybeboard|maybe|considering|companion|tokens?|lands?|creatures?|instants?|sorcer(?:y|ies)|artifacts?|enchantments?|planeswalkers?|battles?|other|about|metadata|avatar|planes|schemes|conspiracy|dungeons?|attractions?|stickers?';
-const SECTION_HEADERS = new RegExp(`^\\[?(?:${HEADER_WORDS})\\]?\\s*:?\\s*(?:\\(\\d+\\))?$`, 'i');
+// Section and category headers from Moxfield, Archidekt, Arena and MTGO exports.
+const HEADER_WORDS = 'commanders?|deck|decklist|main|mainboard|sideboard|maybeboard|maybe|considering|companion|tokens?|lands?|creatures?|instants?|sorcer(?:y|ies)|artifacts?|enchantments?|planeswalkers?|battles?|other|about';
+const SECTION_HEADERS = new RegExp(`^(?:${HEADER_WORDS})\\s*:?\\s*(?:\\(\\d+\\))?$`, 'i');
+// Forge writes its sections in brackets: "[Main]". Any bracketed line is a header, never a card
+// ("Conspiracy" with no brackets is a real card and stays one).
+const FORGE_HEADER = /^\[([A-Za-z ]+)\]$/;
 const SIDE_HEADER = /^\[?(?:sideboard|maybeboard|maybe|considering)\]?\s*:?\s*(?:\(\d+\))?$/i;
 const CMDR_HEADER = /^\[?commanders?\]?\s*:?\s*(?:\(\d+\))?$/i;
 // A custom Archidekt category such as "Ramp (10)": no quantity in front, a count at the end.
@@ -71,12 +74,13 @@ const COUNTED_HEADER = /^\D.*\(\d+\)$/;
 const KEY_VALUE = /^[A-Za-z][A-Za-z ]{0,20}=/;
 
 function isHeader(line) {
-  return SECTION_HEADERS.test(line) || COUNTED_HEADER.test(line);
+  return SECTION_HEADERS.test(line) || FORGE_HEADER.test(line) || COUNTED_HEADER.test(line);
 }
 
 // One line -> { qty, name }, or null for anything that is not a card.
 // Reads "1 Sol Ring", "1x Sol Ring", "Sol Ring", "Sol Ring x2", "1 Sol Ring (CMM) 410 *F*", "1 Sol Ring [CMM]",
-// Archidekt "1x Sol Ring (c21) 263 *F* [Ramp] ^Have,#37d67a^", Forge "1 Sol Ring|CMM|1" and "SB: 1 Sol Ring".
+// Archidekt "1x Sol Ring (c21) 263 *F* [Ramp] ^Have,#37d67a^", Forge "1 Sol Ring|CMM|1" (foil: "Sol Ring+|CMM|1")
+// and "SB: 1 Sol Ring".
 function parseLine(raw) {
   let line = String(raw || '').trim().replace(/^SB:\s*/i, '');
   if (!line || line.startsWith('//') || line.startsWith('#')) return null;
@@ -85,7 +89,7 @@ function parseLine(raw) {
   const q = line.match(/^(\d+)\s*x?\s+(.*)$/i);
   // A huge leading number is part of a name ("1996 World Champion"), not a quantity.
   if (q && Number(q[1]) <= 250) { qty = parseInt(q[1], 10); line = q[2]; }
-  line = line.replace(/\|.*$/, '');                 // Forge: |SET|art number
+  line = line.replace(/\|.*$/, '').replace(/(\S)\+$/, '$1');   // Forge: |SET|art number, and a "+" after the name on foils
   for (let before = ''; before !== line;) {         // the extras come in any order, so peel until nothing changes
     before = line;
     line = line
@@ -102,6 +106,18 @@ function parseLine(raw) {
   }
   if (!line || qty <= 0) return null;
   return { qty, name: line };
+}
+
+// Archidekt's text export has no section headers: each line ends with its categories, first one first, as in
+// "[Maybeboard{noDeck}{noPrice},Draw]", "[Sideboard{noDeck}]" or "[Commander{top}]". Returns the section the
+// first category puts the card in, or '' when the line has no such tag.
+function taggedSection(line) {
+  const m = String(line).replace(/\s+\^[^^]*\^\s*$/, '').match(/\[([^\]]*)\]\s*$/);
+  if (!m) return '';
+  const first = m[1].split(',')[0];
+  if (/^commander\b/i.test(first)) return 'commanders';
+  if (/^(?:sideboard|maybeboard|considering)\b/i.test(first) || /\{noDeck\}/i.test(first)) return 'side';
+  return '';
 }
 
 function addEntry(list, e) {
@@ -125,23 +141,49 @@ export function parseDecklist(text) {
 }
 
 // The same cards sorted into commander / main / side, each [{ qty, name }], using the section headers
-// ("Commander", "Sideboard", "Maybeboard", Forge's "[Main]") and "SB:" lines.
-// A commander block ends at the first blank line, so a list with no "Deck" header still splits correctly.
+// ("Commander", "Sideboard", "Maybeboard", Forge's "[Main]"), "SB:" lines and Archidekt's per-line tags.
+// "side" holds everything that is listed but not in the deck: sideboard, maybeboard, considering.
+// - A commander block ends at the first blank line. One that runs on for more than two cards is a list
+//   with no blank line after the commander: the first card is the commander, the rest are the deck.
+// - Type or category headers inside a sideboard ("Sideboard", "Creatures (1)", ...) stay sideboard until a
+//   blank line; after a blank line they start the main deck again (Archidekt lists its categories that way).
+// - Forge's non-deck sections ([Planes], [Schemes], [Contraptions], ...) are left out altogether.
 export function parseDeckSections(text) {
   const out = { commanders: [], main: [], side: [] };
   let section = 'main';
+  let block = [];            // cards under the current "Commander" header
+  let sideBlank = false;     // a blank line was seen since the sideboard header
   let afterAbout = false;
+  const closeCommanders = () => {
+    if (block.length > 2) { addEntry(out.commanders, block[0]); for (const e of block.slice(1)) addEntry(out.main, e); }
+    else for (const e of block) addEntry(out.commanders, e);
+    block = [];
+  };
   for (const raw of String(text || '').split(/\r?\n/)) {
     const line = raw.trim();
-    if (!line) { if (section === 'commanders' && out.commanders.length) section = 'main'; continue; }
+    if (!line) {
+      if (section === 'commanders' && block.length) { closeCommanders(); section = 'main'; }
+      if (section === 'side') sideBlank = true;
+      continue;
+    }
     if (afterAbout && /^name\s/i.test(line)) { afterAbout = false; continue; }
     afterAbout = /^about$/i.test(line);
-    if (SIDE_HEADER.test(line)) { section = 'side'; continue; }
-    if (CMDR_HEADER.test(line)) { section = 'commanders'; continue; }
-    if (isHeader(line)) { section = 'main'; continue; }
+    if (SIDE_HEADER.test(line)) { closeCommanders(); section = 'side'; sideBlank = false; continue; }
+    if (CMDR_HEADER.test(line)) { closeCommanders(); section = 'commanders'; continue; }
+    const forge = line.match(FORGE_HEADER);
+    if (forge) { closeCommanders(); section = /^(?:main|deck)$/i.test(forge[1].trim()) ? 'main' : 'skip'; continue; }
+    if (isHeader(line)) {
+      const deckHeader = /^(?:deck|decklist|main|mainboard)\b/i.test(line);
+      if (section === 'side' && !sideBlank && !deckHeader) continue;
+      closeCommanders(); section = 'main'; continue;
+    }
     const e = parseLine(raw);
-    if (e) addEntry(out[/^SB:/i.test(line) ? 'side' : section], e);
+    if (!e || section === 'skip') continue;
+    const where = /^SB:/i.test(line) ? 'side' : taggedSection(line) || section;
+    if (where === 'commanders' && section === 'commanders') block.push(e);
+    else addEntry(out[where], e);
   }
+  closeCommanders();
   return out;
 }
 

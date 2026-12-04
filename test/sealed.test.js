@@ -96,6 +96,18 @@ test('matchProduct: same kind, same deck, same edition, never a case or another 
   assert.equal(matchProduct('Marvel Super Heroes Play Booster Box', products(24553)).productId, 700001);
 });
 
+test('matchProduct: a set of commander decks is never a set of theme decks, and four decks can use the display', () => {
+  const extra = (productId, name, market) => ({ productId, name, url: '', market });
+  const ecl = [extra(656350, 'Lorwyn Eclipsed Theme Decks [Set of 2]', 40), ...products(24463, 24464)];
+  assert.equal(matchProduct('Lorwyn Eclipsed Commander Decks [Set of Two]', ecl).productId, 656343);
+  assert.equal(matchProduct('Lorwyn Eclipsed Commander Decks [Set of Two]', ecl.filter(p => p.productId !== 656343)), null,
+    'not the theme decks, and not the display: a display of a two-deck set holds two of each');
+  const fin = [...products(24219, 24220), extra(618911, 'FINAL FANTASY Commander Deck Display Case', 1300),
+    extra(618912, "FINAL FANTASY Commander Deck Display (Collector's Edition)", 900), extra(618910, 'FINAL FANTASY Commander Deck Display', 330)];
+  assert.equal(matchProduct('Final Fantasy Commander Deck - Set of Four', fin).productId, 618910, 'one of each deck: the display, not the case or the collector display');
+  assert.equal(matchProduct('Final Fantasy Commander Deck - Set of Four', products(24219, 24220)), null, 'no display listed, no guess');
+});
+
 test('referenceFor: market price when no MSRP is listed', () => {
   const p = products(24219).find(x => x.productId === 618890);
   assert.deepEqual(referenceFor(p), { usd: 253.39, source: 'market', name: p.name, url: p.url, market: 253.39 });

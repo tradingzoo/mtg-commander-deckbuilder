@@ -140,6 +140,58 @@ test('decklist: Archidekt lines with set, number, foil mark, categories and colo
   ]);
 });
 
+test('decklist: Archidekt text export puts the section in each line\'s first category', () => {
+  const text = [
+    '1x Krenko, Mob Boss (dmr) 128 [Commander{top}]',
+    '1x Sol Ring (c21) 263 *F* [Ramp,Artifact]',
+    '1x Skullclamp (cmm) 409 [Maybeboard{noDeck}{noPrice},Draw]',
+    '1x Chaos Warp (cmr) 171 [Sideboard{noDeck}]',
+    '1x Arcane Signet (cmm) 367 [Ramp,Maybeboard] ^Have,#37d67a^',
+    '1x Lightning Bolt (clu) 141 [Burn{noDeck}]',
+    '2x Mountain (ltr) 268 [Land]',
+  ].join('\n');
+  assert.deepEqual(parseDeckSections(text), {
+    commanders: [{ qty: 1, name: 'Krenko, Mob Boss' }],
+    main: [{ qty: 1, name: 'Sol Ring' }, { qty: 1, name: 'Arcane Signet' }, { qty: 2, name: 'Mountain' }],
+    // {noDeck} on the first category means Archidekt itself keeps the card out of the deck.
+    side: [{ qty: 1, name: 'Skullclamp' }, { qty: 1, name: 'Chaos Warp' }, { qty: 1, name: 'Lightning Bolt' }],
+  });
+});
+
+test('decklist: Forge foil "+" marks come off, and planes, schemes and contraptions are not the deck', () => {
+  const text = '[metadata]\nName=Dain\n[Commander]\n1 Dáin of the Ancient Halls|LTC|1\n[Main]\n1 Sol Ring+|CMM|1\n1 Arcane Signet+\n1 +2 Mace|AFR\n'
+    + '[Sideboard]\n1 Xorn|AFR\n[Planes]\n1 Akoum|OPCA\n[Schemes]\n1 All in Good Time|ARC\n[Contraptions]\n1 Boomflinger|UST';
+  assert.deepEqual(parseDeckSections(text), {
+    commanders: [{ qty: 1, name: 'Dáin of the Ancient Halls' }],
+    main: [{ qty: 1, name: 'Sol Ring' }, { qty: 1, name: 'Arcane Signet' }, { qty: 1, name: '+2 Mace' }],
+    side: [{ qty: 1, name: 'Xorn' }],
+  });
+});
+
+test('decklist: a Commander header with no blank line after it (first card is the commander, the rest is the deck)', () => {
+  const d = parseDeckSections('Commander\n1 Krenko, Mob Boss\n1 Sol Ring\n1 Arcane Signet\n30 Mountain\n\nSideboard\n1 Xorn');
+  assert.deepEqual(d.commanders, [{ qty: 1, name: 'Krenko, Mob Boss' }]);
+  assert.deepEqual(d.main, [{ qty: 1, name: 'Sol Ring' }, { qty: 1, name: 'Arcane Signet' }, { qty: 30, name: 'Mountain' }]);
+  assert.deepEqual(d.side, [{ qty: 1, name: 'Xorn' }]);
+  const e = parseDeckSections('Commander\n1 Krenko, Mob Boss\nDeck\n1 Sol Ring\n30 Mountain');
+  assert.deepEqual([e.commanders.length, e.main.length, e.side.length], [1, 2, 0]);
+  const pair = parseDeckSections('Commander\n1 Thrasios, Triton Hero\n1 Tymna the Weaver\n\n1 Sol Ring\n1 Command Tower');
+  assert.deepEqual(pair.commanders.map(x => x.name), ['Thrasios, Triton Hero', 'Tymna the Weaver'], 'two cards under Commander are a partner pair');
+  assert.deepEqual(pair.main.map(x => x.name), ['Sol Ring', 'Command Tower']);
+  const only = parseDeckSections('Commander\n1 Krenko, Mob Boss');
+  assert.deepEqual([only.commanders.length, only.main.length], [1, 0], 'a lone commander is not a main deck');
+});
+
+test('decklist: type headings inside a sideboard stay sideboard', () => {
+  const counted = parseDeckSections('Deck\n1 Sol Ring\n30 Mountain\n\nSideboard\nCreatures (1)\n1 Xorn\nInstants (1)\n1 Chaos Warp\n\nMaybeboard\n1 Skullclamp');
+  assert.deepEqual(counted.main, [{ qty: 1, name: 'Sol Ring' }, { qty: 30, name: 'Mountain' }]);
+  assert.deepEqual(counted.side.map(e => e.name), ['Xorn', 'Chaos Warp', 'Skullclamp']);
+  const plain = parseDeckSections('Commander (1)\n1 Krenko, Mob Boss\n\nCreatures (1)\n1 Goblin Chieftain\n\nLands (30)\n30 Mountain\n\nSideboard (2)\nCreature\n1 Xorn\nInstant\n1 Chaos Warp');
+  assert.deepEqual(plain.commanders.map(e => e.name), ['Krenko, Mob Boss']);
+  assert.deepEqual(plain.main, [{ qty: 1, name: 'Goblin Chieftain' }, { qty: 30, name: 'Mountain' }]);
+  assert.deepEqual(plain.side.map(e => e.name), ['Xorn', 'Chaos Warp']);
+});
+
 test('decklist: Archidekt category headers are not cards, and end the commander block', () => {
   const text = 'Commander (1)\n1x Krenko, Mob Boss (dmr) 128\n\nRamp (2)\n1x Sol Ring (c21) 263\n1x Arcane Signet (cmm) 367\n\nMaybeboard (1)\n1x Skullclamp (cmm) 409';
   const d = parseDeckSections(text);
@@ -166,7 +218,7 @@ test('decklist: "SB:" lines are sideboard, "Card x2" is a quantity, a commander 
 
 test('decklist: real card names with odd characters survive', () => {
   const names = ['Circle of Protection: Red', 'Who // What // When // Where // Why', '+2 Mace', '1996 World Champion',
-    'Borrowing 100,000 Arrows', 'Kongming, "Sleeping Dragon"', 'Nameless Inversion', 'Fire // Ice', "Jeska's Will", 'Lim-Dûl\'s Vault', 'X', 'Ow'];
+    'Borrowing 100,000 Arrows', 'Kongming, "Sleeping Dragon"', 'Nameless Inversion', 'Fire // Ice', "Jeska's Will", 'Lim-Dûl\'s Vault', 'X', 'Ow', 'Conspiracy'];
   assert.deepEqual(parseDecklist(names.map(n => `1 ${n}`).join('\n')).map(e => e.name), names);
   assert.deepEqual(parseDecklist(names.join('\n')).map(e => [e.qty, e.name]), names.map(n => [1, n]), 'with no quantity in front, too');
   assert.deepEqual(parseDecklist('30 Mountain\n1 Mountain'), [{ qty: 31, name: 'Mountain' }]);
