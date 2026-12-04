@@ -194,6 +194,17 @@ function namedDeck(hits, want, title) {
   return !want.deck && hits.length === 1 ? hits[0] : null;
 }
 
+// Do a store's title and a product's name say the same thing? Every telling word of one is in the other.
+// "Pack", "Box" and "Display" count: a title that says only "Collector Booster" is not surely the pack.
+const FILLER = new Set(['magic', 'the', 'gathering', 'mtg', 'x', 'new', 'universes', 'beyond', 'deck', 'decks', 'edition', 'card', 'of', 'and', 'a', 'in', 'at', 'for', '60']);
+export function sameWords(title, name) {
+  const tell = (s) => words(String(s).replace(/\((?:new|pre-?order[^)]*)\)/gi, ' ').replace(/\([WUBRG]{1,5}\)/g, ' ')).split(' ')
+    .filter(w => w && !FILLER.has(w) && !/^[ivx]+$/.test(w));
+  const like = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+  const a = tell(title), b = tell(name);
+  return a.length > 0 && a.every(w => b.some(v => like(w, v))) && b.every(w => a.some(v => like(w, v)));
+}
+
 export function matchProduct(title, candidates) {
   const want = sealedKind(title);
   if (!want.kind || want.kind === 'secret-lair' || want.lang === 'other') return null;
@@ -473,12 +484,13 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
     const k = sealedKind(o.title);
     const match = o.set ? matchProduct(o.title, setProducts.get(o.set.key)) : null;
     let ref = referenceFor(match);
-    // A store price under a third or over 2.5x the reference means we matched the wrong product (a deck bundle
-    // against a single bundle, a box against a pack), so show no comparison rather than a silly one.
+    // A store price under a third or over 2.5x the reference usually means we matched the wrong product (a box
+    // against a pack), so make no comparison rather than a silly one. Not when the two names say the same thing
+    // ("Commander Deck - Revival Trance" at 2.6x is a dear deck, not a wrong match): those are compared as they are.
     const roughLocal = ref && rate ? ref.usd * rate : null;
-    // That product is still named on the page ("far"), with no comparison, so "No US price found" is only said when none was.
+    // A doubtful product is still named on the page ("far"), so "No US price found" is only said when none was.
     let far = null;
-    if (roughLocal && (o.price > roughLocal * 2.5 || o.price < roughLocal / 3)) { far = ref; ref = null; }
+    if (roughLocal && (o.price > roughLocal * 2.5 || o.price < roughLocal / 3) && !sameWords(o.title, match.name)) { far = ref; ref = null; }
     const toLocal = (usd) => (au ? Math.round(usd * rate * 100) / 100 : Math.round(usd * rate));
     const refLocal = ref && rate ? toLocal(ref.usd) : null;
     return {
