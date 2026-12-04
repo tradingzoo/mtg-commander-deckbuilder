@@ -73,8 +73,8 @@ try {
       await p.click('#go');
       await p.waitForSelector('#results:not([hidden])', { timeout: 5000 });
       if (w >= 800 && !(await p.locator('nav.links').isVisible())) fails.push(`${tag} header section links missing after a search`);
-      const navTaps = await smallTaps(p, 'header.top a');
-      if (navTaps.length) fails.push(`${tag} header small tap areas after a search: ${navTaps.join(', ')}`);
+      const navTaps = await smallTaps(p, 'header.top a, .mbar a');   // the phone bar's "Brackets" button too
+      if (navTaps.length) fails.push(`${tag} header or phone bar small tap areas after a search: ${navTaps.join(', ')}`);
       await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp');
       await p.click('#compare');
       await p.waitForFunction(() => /Compared/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });

@@ -189,8 +189,8 @@ footer a { color: #dcab4c; }
 .cardimg { width: 96px; border-radius: 6px; flex: none; }
 
 /* Small links keep their size but answer taps on a 44 px tall area, so nothing in the header moves. */
-.ftabs a, .hdr-pill, header.top .brand, nav.links a, .rswitch button, .combo .meta a { position: relative; }
-.ftabs a::after, .hdr-pill::after, header.top .brand::after, nav.links a::after, .rswitch button::after, .combo .meta a::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+.ftabs a, .hdr-pill, header.top .brand, nav.links a, .rswitch button, .combo .meta a, .mbar .btn.small { position: relative; }
+.ftabs a::after, .hdr-pill::after, header.top .brand::after, nav.links a::after, .rswitch button::after, .combo .meta a::after, .mbar .btn.small::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 .combo .meta a::after { left: -8px; right: -8px; }
 .store > a.note { display: inline-flex; align-items: center; min-height: 40px; align-self: flex-start; }
 
