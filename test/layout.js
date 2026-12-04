@@ -115,6 +115,12 @@ try {
       await p.waitForFunction(() => !document.querySelector('#go').disabled && document.querySelector('#status').textContent === '', null, { timeout: 5000 });
       const again = await mineTotal();
       if (!/\b36\b/.test(again)) fails.push(`${tag} a fresh search docked the pasted deck's own card: "${again}"`);
+      // An emptied paste box and a new search: the old deck's numbers leave the table (no "Yours" column, no stale status).
+      await p.fill('#mydeck', '');
+      await p.click('#go');
+      await p.waitForFunction(() => !document.querySelector('#go').disabled && document.querySelector('#status').textContent === '', null, { timeout: 5000 });
+      const gone = await p.evaluate(() => ({ hidden: document.querySelector('#table').classList.contains('hide-mine'), status: document.querySelector('#compareStatus').textContent, yours: /Your deck/.test(document.querySelector('#bracketNote').textContent) }));
+      if (!gone.hidden || gone.status || gone.yours) fails.push(`${tag} an emptied paste box still shows the old deck after a new search: ${JSON.stringify(gone)}`);
       // Combos: the small "Commander Spellbook" link on each combo is easy to tap.
       await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 The Reaver Cleaver\n1 Aggravated Assault\n1 Sol Ring\n35 Mountain');
       await p.click('#combosGo');
