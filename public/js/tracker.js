@@ -161,7 +161,7 @@ function buildBoard() {
     return `<section class="panel${flip ? ' flip' : ''}" data-pi="${pi}" style="--pc:${COLORS[pi]}">
       <div class="inner">
         <button type="button" class="who" data-act="sheet">
-          <span class="nm">${esc(p.name)}</span><span class="cmd">${esc(p.cmdrs.join(' + '))}</span>
+          <span class="nm">${esc(p.name)}</span>${p.cmdrs.length ? `<span class="cmd">${esc(p.cmdrs.join(' + '))}</span>` : ''}
         </button>
         <div class="life">
           <button type="button" class="tap minus" data-act="minus" aria-label="${esc(p.name)} lose 1 life"><span>−</span></button>
@@ -202,8 +202,9 @@ function paint() {
     el.classList.toggle('low', !p.out && p.life <= 10);
     const b = [];
     const mc = maxCmd(p);
-    if (mc) b.push(`<span class="b${mc >= CMD_LETHAL - 6 ? ' hot' : ''}">⚔ ${mc} cmdr dmg</span>`);
-    else b.push('<span class="b ghost">⚔ Cmdr damage</span>');
+    // Narrow tiles show the short words (tracker.css swaps .long for .short).
+    if (mc) b.push(`<span class="b${mc >= CMD_LETHAL - 6 ? ' hot' : ''}">⚔ ${mc} <span class="long">cmdr dmg</span><span class="short">cmdr</span></span>`);
+    else b.push('<span class="b ghost">⚔ <span class="long">Cmdr damage</span><span class="short">Cmdr</span></span>');
     el.querySelector('.badges').innerHTML = b.join('');
     const om = el.querySelector('.outmark');
     om.hidden = !p.out;

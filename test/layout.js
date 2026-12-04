@@ -1,6 +1,7 @@
 // LAYOUT BOT (from the Master Backbone app-tests kit): runs the app on mock data and checks every main
-// screen at 320/360/390/412 px phones, an 800 px tablet and landscape.
-// Fails on: a screen that will not open, anything spilling off the side, a script error.
+// screen at 320/360/375/390/412 px phones, an 800 px tablet and landscape.
+// Fails on: a screen that will not open, anything spilling off the side, sideways scroll, cut-off tracker
+// names or badges, an out mark wider than its tile, a small link with no 40 px tap area, a script error.
 // Run: npm run test:layout   (needs Playwright + Chromium; screenshots go to test/out/)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -12,7 +13,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const PORT = 3456;
-const SIZES = [[320, 568], [360, 740], [390, 844], [412, 915], [800, 1280], [780, 360]];
+const SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [780, 360]];
 
 const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
@@ -26,6 +27,21 @@ const spill = (p, w) => p.evaluate((w) => [...document.querySelectorAll('body *'
   })
   .slice(0, 5).map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.className ? '.' + String(el.className).split(' ')[0] : '')), w);
 
+// True when the page is wider than the screen (it would scroll sideways).
+const wide = (p, w) => p.evaluate((w) => document.documentElement.scrollWidth > w + 1, w);
+// Links whose tap area is under 40 px tall: tested by asking the page what sits 19 px above and below the middle.
+const smallTaps = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter(el => {
+  if (!el.getBoundingClientRect().width) return false;
+  el.scrollIntoView({ block: 'center', behavior: 'instant' });   // elementFromPoint only sees what is on screen
+  const r = el.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const hit = (dy) => { const t = document.elementFromPoint(x, y + dy); return t && (t === el || el.contains(t)); };
+  return !(hit(-19) && hit(19));
+}).map(el => (el.textContent || '').trim().slice(0, 24)), sel);
+// Tracker text that is cut off with "…" (names, commanders, badges).
+const cut = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)]
+  .filter(el => el.getBoundingClientRect().width && el.scrollWidth > el.clientWidth + 1).map(el => el.textContent.trim().slice(0, 24)), sel);
+
 const fails = [];
 const browser = await chromium.launch();
 try {
@@ -36,15 +52,32 @@ try {
     try {
       await p.goto(`http://localhost:${PORT}/`);
       if ((await spill(p, w)).length) fails.push(`${tag} home spills: ${(await spill(p, w)).join(', ')}`);
+      // The header's section links lead nowhere until there are results, so they stay hidden until then.
+      if (await p.locator('nav.links').isVisible()) fails.push(`${tag} header section links show before a search`);
+      const ph = await p.$eval('#commander', el => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(el).font; return c.measureText(el.placeholder).width > el.clientWidth; });
+      if (ph) fails.push(`${tag} commander hint text is cut off`);
+      const homeTaps = await smallTaps(p, 'header.top a');
+      if (homeTaps.length) fails.push(`${tag} home small tap areas: ${homeTaps.join(', ')}`);
       await p.fill('#commander', 'https://edhrec.com/commanders/krenko-mob-boss/core');
       await p.click('#go');
       await p.waitForSelector('#results:not([hidden])', { timeout: 5000 });
-      await p.fill('#mydeck', '1 Krenko, Mob Boss\n1 Rhystic Study\n1 Sol Ring\n35 Mountain');
+      if (w >= 800 && !(await p.locator('nav.links').isVisible())) fails.push(`${tag} header section links missing after a search`);
+      const navTaps = await smallTaps(p, 'header.top a');
+      if (navTaps.length) fails.push(`${tag} header small tap areas after a search: ${navTaps.join(', ')}`);
+      await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp');
       await p.click('#compare');
       await p.waitForFunction(() => /Compared/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
+      const cmp = await p.textContent('#compareStatus');
+      if (!/^Compared 37 cards \(sideboard of 2 and 1 commander left out\)/.test(cmp)) fails.push(`${tag} compare counted the sideboard or commander: "${cmp}"`);
       await p.click('#crossGo');
       await p.waitForSelector('table.cross', { timeout: 5000 });
       await p.click('#table tr.cat');
+      // The same rows open from the keyboard, and the focus stays on the row.
+      await p.locator('#table tr.cat[data-key="Removal"] .rowbtn').focus();
+      await p.keyboard.press('Enter');
+      const kb = await p.evaluate(() => ({ open: document.querySelector('#table tr.cat[data-key="Removal"] .rowbtn').getAttribute('aria-expanded'),
+        focus: document.activeElement?.closest('tr')?.dataset.key, list: !!document.querySelector('#table tr.cat[data-key="Removal"] + tr.cards') }));
+      if (kb.open !== 'true' || kb.focus !== 'Removal' || !kb.list) fails.push(`${tag} breakdown row does not open from the keyboard: ${JSON.stringify(kb)}`);
       const sp = await spill(p, w);
       if (sp.length) fails.push(`${tag} results spill: ${sp.join(', ')}`);
       if (w === 390 || w === 800) await p.screenshot({ path: `${out}layout-${tag}.png`, fullPage: true });
@@ -55,6 +88,8 @@ try {
       await p.waitForSelector('#results:not([hidden]) .store', { timeout: 5000 });
       const fsp = await spill(p, w);
       if (fsp.length) fails.push(`${tag} finder results spill: ${fsp.join(', ')}`);
+      const ftaps = await smallTaps(p, 'header.top a, .rswitch button, .store > a.note');
+      if (ftaps.length) fails.push(`${tag} finder small tap areas: ${ftaps.join(', ')}`);
       await p.waitForTimeout(700); // let the fade-in finish
       if (w === 390 || w === 800) await p.screenshot({ path: `${out}find-${tag}.png`, fullPage: true });
       for (const pg of ['find-sealed', 'find-deals']) {
@@ -62,6 +97,10 @@ try {
         await p.waitForSelector('#offers .card', { timeout: 8000 });
         const ssp = await spill(p, w);
         if (ssp.length) fails.push(`${tag} ${pg} spills: ${ssp.join(', ')}`);
+        if (await wide(p, w)) fails.push(`${tag} ${pg} scrolls sideways`);
+        // Every price sits inside its row (long prices once pushed past the right edge on phones).
+        const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li')].filter(li => { const a = li.getBoundingClientRect(), b = li.querySelector('.price').getBoundingClientRect(); return b.right > a.right + 1 || b.left < a.left - 1; }).length);
+        if (outside) fails.push(`${tag} ${pg}: ${outside} prices sit outside their row`);
         if (w === 390 || w === 800) await p.screenshot({ path: `${out}${pg}-${tag}.png`, fullPage: true });
       }
       // Game tracker: setup, the table (no scrolling allowed), a player's sheet and the game log.
@@ -82,12 +121,32 @@ try {
       await p.waitForSelector('#sheet:not([hidden]) .step');
       const shp = await spill(p, w);
       if (shp.length) fails.push(`${tag} tracker sheet spills: ${shp.join(', ')}`);
+      // 21 commander damage knocks the player out: the out mark must sit inside the player's tile.
+      for (let i = 0; i < 21; i++) await p.locator('#sheetBody [data-step][data-d="1"]').first().click();
       await p.click('#sheetClose');
+      const om = await p.evaluate(() => [...document.querySelectorAll('.panel.out')].map(pn => { const a = pn.getBoundingClientRect(), b = pn.querySelector('.outmark').getBoundingClientRect(); return { text: pn.querySelector('.outmark').textContent, inside: b.width > 0 && b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top && b.bottom <= a.bottom }; }));
+      if (!om.length) fails.push(`${tag} tracker: nobody went out after 21 commander damage`);
+      for (const o of om) if (!o.inside) fails.push(`${tag} tracker out mark "${o.text}" is cut off by its tile`);
+      const cut4 = await cut(p, '.panel:not([data-pi="0"]) .nm, .panel .b');   // seat 1 has a very long name on purpose
+      if (cut4.length) fails.push(`${tag} tracker (4 players) cut-off text: ${cut4.join(', ')}`);
       await p.click('#menuBtn'); await p.click('#endBtn');
       await p.locator('[data-w="0"]').click(); await p.click('#saveGame');
       await p.waitForSelector('#historyView:not([hidden]) .game-row');
       const hsp = await spill(p, w);
       if (hsp.length) fails.push(`${tag} tracker log spills: ${hsp.join(', ')}`);
+      // Six players: the narrowest tiles. Default names and the commander damage badge must not be cut.
+      await p.click('[data-go="back"]');
+      await p.click('#countSeg [data-v="6"]');
+      const ptap = await p.evaluate(() => [...document.querySelectorAll('#seats .addp')].filter(b => b.getBoundingClientRect().height < 40).length);
+      if (ptap) fails.push(`${tag} tracker "+ Partner" buttons under 40 px tall: ${ptap}`);
+      await p.click('#start');
+      await p.waitForSelector('.panel');
+      const cut6 = await cut(p, '.panel:not([data-pi="0"]) .nm, .panel .b');
+      if (cut6.length) fails.push(`${tag} tracker (6 players) cut-off text: ${cut6.join(', ')}`);
+      const ssp6 = await spill(p, w);
+      if (ssp6.length) fails.push(`${tag} tracker six-player table spills: ${ssp6.join(', ')}`);
+      if (await p.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1)) fails.push(`${tag} tracker six-player table scrolls`);
+      if (w === 375) await p.screenshot({ path: `${out}tracker-six-${tag}.png` });
     } catch (e) {
       fails.push(`${tag}: ${e.message.split('\n')[0]}`);
     }

@@ -68,13 +68,16 @@ const KINDS = [
 // Kinds that are one named deck out of several, so the deck's name has to match too.
 const NAMED = new Set(['commander-deck', 'commander-kit', 'theme-deck']);
 
+const SET_WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
 export function sealedKind(title) {
   const t = norm(title).replace(/[–—]/g, '-').replace(/\s*-\s*$/, '')
     // "Star Trek Play Booster - BOX" is a box; "Commmander" is a typo seen in the wild.
     .replace(/\bbooster\s*[-|:]\s*(box|display)\b/g, 'booster $1').replace(/\bcommm+ander\b/g, 'commander');
   const hit = KINDS.find(([re]) => re.test(t));
   const kind = hit ? hit[1] : null;
-  const setOf = Number((t.match(/set of (\d)/) || [])[1]) || 0;
+  // "Set of 4" and "Set of Four" are both in store titles.
+  const setWord = (t.match(/set of (\d+|two|three|four|five|six|seven|eight)\b/) || [])[1];
+  const setOf = Number(setWord) || SET_WORDS[setWord] || 0;
   const info = {
     kind: setOf ? 'deck-set' : kind,
     setOf,

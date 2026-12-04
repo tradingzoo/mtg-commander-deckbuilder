@@ -38,6 +38,11 @@ test('sealedKind: store and TCGplayer wordings land on the same labels', () => {
   assert.equal(k('BOOSTER BOX BATTLE FOR ZENDIKAR'), 'booster-box');
   assert.equal(k('Reality Fracture - Secret Lair Bundle -'), 'secret-lair');
   assert.equal(k('Commander 2019 - Set of 4'), 'deck-set');
+  // Stores also write the number as a word; it must not fall back to a single "Commander deck".
+  assert.equal(k('Final Fantasy Commander Deck - Set of Four'), 'deck-set');
+  assert.equal(sealedKind('Final Fantasy Commander Deck - Set of Four').setOf, 4);
+  assert.equal(sealedKind('Lorwyn Eclipsed Commander Decks [Set of Two]').setOf, 2);
+  assert.equal(sealedKind('Commander 2019 - Set of 4').setOf, 4);
   assert.equal(k('Bloomburrow - Tin (Skunk)'), null);
   assert.ok(sealedKind('FINAL FANTASY - Play Booster Display Case').isCase);
   assert.equal(sealedKind('FINAL FANTASY - Collector Booster Display (Japanese)').lang, 'ja');

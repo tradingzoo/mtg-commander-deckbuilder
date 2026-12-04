@@ -16,21 +16,37 @@ export function frontFace(name) {
   return String(name || '').split(' // ')[0].trim();
 }
 
-// Same rule EDHREC uses for URLs: "Atraxa, Praetors' Voice" -> "atraxa-praetors-voice"
+// Same rule EDHREC uses for URLs: "Atraxa, Praetors' Voice" -> "atraxa-praetors-voice",
+// "Minsc & Boo, Timeless Heroes" -> "minsc-boo-timeless-heroes" (punctuation never leaves a double dash).
 export function slugify(name) {
   return frontFace(name)
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9-]/g, '');
+    .replace(/æ/g, 'ae').replace(/œ/g, 'oe')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/[\s-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
-// Accepts a commander name, or an EDHREC link such as
+// "Tymna the Weaver + Thrasios, Triton Hero" (or with a single " / ") is a partner pair.
+// "A // B" stays one two-faced card, which is how Scryfall writes those.
+export function partnerNames(input) {
+  const text = String(input || '').trim();
+  if (/edhrec\.com/i.test(text) || text.includes('//')) return [];
+  const parts = text.split(/\s*\+\s*|\s+\/\s+/).map(p => p.trim()).filter(Boolean);
+  return parts.length === 2 ? parts : [];
+}
+
+// Accepts a commander name, a partner pair, or an EDHREC link such as
 // https://edhrec.com/commanders/krenko-mob-boss  or  .../average-decks/krenko-mob-boss/core
 export function slugFromInput(input) {
   const text = String(input || '').trim();
   const m = text.match(/edhrec\.com\/(?:commanders|average-decks|decks)\/([a-z0-9-]+)/i);
   if (m) return m[1].toLowerCase();
+  const pair = partnerNames(text).map(slugify).filter(Boolean);
+  // EDHREC files a pair under the two names in alphabetical order.
+  if (pair.length === 2) return pair.sort().join('-');
   return slugify(text);
 }
 
@@ -44,27 +60,87 @@ export function filtersFromInput(input) {
   };
 }
 
-const SECTION_HEADERS = /^(commander|commanders|deck|decklist|main|mainboard|sideboard|maybeboard|companion|tokens?|lands?|creatures?|instants?|sorcer(y|ies)|artifacts?|enchantments?|planeswalkers?|battles?|other)\s*:?\s*(\(\d+\))?$/i;
+// Section and category headers from Moxfield, Archidekt, Arena, MTGO and Forge exports. Forge writes them as "[Main]".
+const HEADER_WORDS = 'commanders?|deck|decklist|main|mainboard|sideboard|maybeboard|maybe|considering|companion|tokens?|lands?|creatures?|instants?|sorcer(?:y|ies)|artifacts?|enchantments?|planeswalkers?|battles?|other|about|metadata|avatar|planes|schemes|conspiracy|dungeons?|attractions?|stickers?';
+const SECTION_HEADERS = new RegExp(`^\\[?(?:${HEADER_WORDS})\\]?\\s*:?\\s*(?:\\(\\d+\\))?$`, 'i');
+const SIDE_HEADER = /^\[?(?:sideboard|maybeboard|maybe|considering)\]?\s*:?\s*(?:\(\d+\))?$/i;
+const CMDR_HEADER = /^\[?commanders?\]?\s*:?\s*(?:\(\d+\))?$/i;
+// A custom Archidekt category such as "Ramp (10)": no quantity in front, a count at the end.
+const COUNTED_HEADER = /^\D.*\(\d+\)$/;
+// Forge deck files keep "Name=My deck" style lines under [metadata].
+const KEY_VALUE = /^[A-Za-z][A-Za-z ]{0,20}=/;
 
-// "1 Sol Ring", "1x Sol Ring", "Sol Ring", "1 Sol Ring (CMM) 410 *F*", "1 Sol Ring [CMM]"
+function isHeader(line) {
+  return SECTION_HEADERS.test(line) || COUNTED_HEADER.test(line);
+}
+
+// One line -> { qty, name }, or null for anything that is not a card.
+// Reads "1 Sol Ring", "1x Sol Ring", "Sol Ring", "Sol Ring x2", "1 Sol Ring (CMM) 410 *F*", "1 Sol Ring [CMM]",
+// Archidekt "1x Sol Ring (c21) 263 *F* [Ramp] ^Have,#37d67a^", Forge "1 Sol Ring|CMM|1" and "SB: 1 Sol Ring".
+function parseLine(raw) {
+  let line = String(raw || '').trim().replace(/^SB:\s*/i, '');
+  if (!line || line.startsWith('//') || line.startsWith('#')) return null;
+  if (isHeader(line) || KEY_VALUE.test(line)) return null;
+  let qty = 1;
+  const q = line.match(/^(\d+)\s*x?\s+(.*)$/i);
+  // A huge leading number is part of a name ("1996 World Champion"), not a quantity.
+  if (q && Number(q[1]) <= 250) { qty = parseInt(q[1], 10); line = q[2]; }
+  line = line.replace(/\|.*$/, '');                 // Forge: |SET|art number
+  for (let before = ''; before !== line;) {         // the extras come in any order, so peel until nothing changes
+    before = line;
+    line = line
+      .replace(/\s+\*[A-Z]+\*$/i, '')                         // *F* foil, *E* etched
+      .replace(/\s+\^[^^]*\^$/, '')                           // Archidekt ^colour tags^
+      .replace(/\s+\[[^\]]*\]$/, '')                          // [SET] or [categories]
+      .replace(/\s+\([A-Za-z0-9]{2,6}\)(?:\s+\S{1,12})?$/, '') // (SET) 123, (SLD) 1234★, (PLST) KHM-7
+      .replace(/\s+#\S.*$/, '')                               // #tags
+      .trim();
+  }
+  if (!q) {
+    const tail = line.match(/^(.*\S)\s+x(\d+)$/i);   // "Sol Ring x2"
+    if (tail) { line = tail[1]; qty = parseInt(tail[2], 10); }
+  }
+  if (!line || qty <= 0) return null;
+  return { qty, name: line };
+}
+
+function addEntry(list, e) {
+  const found = list.find(x => x.name.toLowerCase() === e.name.toLowerCase());
+  if (found) found.qty += e.qty; else list.push({ ...e });
+}
+
+// Every card in the text as [{ qty, name }], whatever section it sits in.
 export function parseDecklist(text) {
   const out = [];
-  for (let raw of String(text || '').split(/\r?\n/)) {
-    let line = raw.trim();
-    if (!line || line.startsWith('//') || line.startsWith('#')) continue;
-    if (SECTION_HEADERS.test(line)) continue;
-    let qty = 1;
-    const q = line.match(/^(\d+)\s*x?\s+(.*)$/i);
-    if (q) { qty = parseInt(q[1], 10); line = q[2]; }
-    line = line
-      .replace(/\s+\*[A-Z]+\*\s*$/i, '')          // *F* foil marks
-      .replace(/\s+\[[^\]]*\]\s*$/, '')           // [SET] or [tags]
-      .replace(/\s+\([A-Z0-9]{2,6}\)(\s+[\w-]+)?\s*$/i, '') // (SET) 123
-      .replace(/\s+#\S.*$/, '')                   // Archidekt #tags
-      .trim();
-    if (!line || qty <= 0) continue;
-    const found = out.find(e => e.name.toLowerCase() === line.toLowerCase());
-    if (found) found.qty += qty; else out.push({ qty, name: line });
+  let afterAbout = false;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    // Arena exports start "About" then "Name My Deck": that second line is the deck's name, not a card.
+    if (afterAbout && /^name\s/i.test(line)) { afterAbout = false; continue; }
+    if (line) afterAbout = /^about$/i.test(line);
+    const e = parseLine(raw);
+    if (e) addEntry(out, e);
+  }
+  return out;
+}
+
+// The same cards sorted into commander / main / side, each [{ qty, name }], using the section headers
+// ("Commander", "Sideboard", "Maybeboard", Forge's "[Main]") and "SB:" lines.
+// A commander block ends at the first blank line, so a list with no "Deck" header still splits correctly.
+export function parseDeckSections(text) {
+  const out = { commanders: [], main: [], side: [] };
+  let section = 'main';
+  let afterAbout = false;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) { if (section === 'commanders' && out.commanders.length) section = 'main'; continue; }
+    if (afterAbout && /^name\s/i.test(line)) { afterAbout = false; continue; }
+    afterAbout = /^about$/i.test(line);
+    if (SIDE_HEADER.test(line)) { section = 'side'; continue; }
+    if (CMDR_HEADER.test(line)) { section = 'commanders'; continue; }
+    if (isHeader(line)) { section = 'main'; continue; }
+    const e = parseLine(raw);
+    if (e) addEntry(out[/^SB:/i.test(line) ? 'side' : section], e);
   }
   return out;
 }
@@ -159,8 +235,11 @@ export function lookup(cards, name) {
   return cards.get(name.toLowerCase()) || cards.get(frontFace(name).toLowerCase()) || null;
 }
 
-export function summarize(entries, cards, commanderName = '') {
-  const cmdr = frontFace(commanderName).toLowerCase();
+// commanders: one name, or a list of names. Each one found in the list is left out of the 99, once.
+// EDHREC names a partner pair "A // B", so both halves of such a name count.
+export function summarize(entries, cards, commanders = '') {
+  const cmdrs = new Set((Array.isArray(commanders) ? commanders : [commanders])
+    .flatMap(n => String(n || '').split(' // ')).map(n => n.trim().toLowerCase()).filter(Boolean));
   const types = Object.fromEntries(TYPE_ORDER.map(t => [t, 0]));
   const roles = Object.fromEntries(ROLE_ORDER.map(r => [r, 0]));
   const lists = {};               // category -> [{qty, name}]
@@ -168,13 +247,16 @@ export function summarize(entries, cards, commanderName = '') {
   const curve = [0, 0, 0, 0, 0, 0, 0, 0]; // 0..6, 7+
   let total = 0, basics = 0, cmcSum = 0, cmcCount = 0;
   const unknown = [];
-  let commanderSeen = false;
 
-  for (const { qty, name } of entries) {
+  for (const entry of entries) {
+    const { name } = entry;
+    let { qty } = entry;
     const card = lookup(cards, name);
-    if (cmdr && frontFace(name).toLowerCase() === cmdr && !commanderSeen) {
-      commanderSeen = true;
-      if (qty <= 1) continue;        // the commander itself isn't part of the 99
+    const key = frontFace(name).toLowerCase();
+    if (cmdrs.has(key)) {
+      cmdrs.delete(key);
+      qty -= 1;                      // the commander itself isn't part of the 99
+      if (qty <= 0) continue;
     }
     total += qty;
     if (!card) { unknown.push(name); types.Other += qty; add('Other', qty, name); continue; }

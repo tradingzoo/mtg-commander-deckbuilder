@@ -33,6 +33,9 @@ export const CARDS = [
     { type_line: 'Enchantment — Saga', oracle_text: '(As this Saga enters and after your draw step, add a lore counter.)\nI — Create a 2/2 red Goblin Shaman creature token with "Whenever this creature attacks, create a Treasure token."\nII — You may discard up to two cards. If you do, draw that many cards.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.' },
     { type_line: 'Enchantment Creature — Goblin Shaman', oracle_text: '{1}, {T}: Create a token that\'s a copy of another target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step.' },
   ], expect: ['Ramp', 'Card draw'] },
+  // A partner pair (real oracle text), for the two-commander average deck below.
+  { name: 'Thrasios, Triton Hero', type_line: 'Legendary Creature — Merfolk Wizard', cmc: 2, color_identity: ['G', 'U'], oracle_text: "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner (You can have two commanders if both have partner.)", expect: ['Card draw'] },
+  { name: 'Tymna the Weaver', type_line: 'Legendary Creature — Human Cleric', cmc: 3, color_identity: ['B', 'W'], oracle_text: 'Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)', expect: ['Card draw'] },
 ];
 
 // Average deck for the mock commander (commander line included, like EDHREC).
@@ -82,6 +85,19 @@ export const EDHREC = {
     container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 85 } } },
   },
   'commanders/krenko': { redirect: '/commanders/krenko-mob-boss' },
+  // A partner pair: EDHREC files it under both names in alphabetical order, names it "A // B",
+  // and lists both commanders in the deck.
+  'average-decks/thrasios-triton-hero-tymna-the-weaver': {
+    deck: {
+      commander_v2: [['Thrasios, Triton Hero', 1], ['Tymna the Weaver', 1]],
+      cards: { Artifact: [['Sol Ring', 1], ['Arcane Signet', 1]], Land: [['Command Tower', 1], ['Mountain', 30]] },
+    },
+    container: { json_dict: { card: { name: 'Thrasios, Triton Hero // Tymna the Weaver', sanitized: 'thrasios-triton-hero-tymna-the-weaver', color_identity: ['G', 'W', 'U', 'B'], num_decks: 11615 } } },
+  },
+  'commanders/thrasios-triton-hero-tymna-the-weaver': {
+    land: 31, creature: 0,
+    container: { json_dict: { card: { name: 'Thrasios, Triton Hero // Tymna the Weaver', sanitized: 'thrasios-triton-hero-tymna-the-weaver', color_identity: ['G', 'W', 'U', 'B'], num_decks: 11615 } } },
+  },
   'average-decks/krenko': { redirect: '/average-decks/krenko-mob-boss' },
 };
 
