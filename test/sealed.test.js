@@ -382,3 +382,17 @@ test('matchProduct: a "Draft Booster Box" of a set with one kind of booster is i
   assert.equal(pickName('Kaldheim Draft Booster Box', KHM), 'Kaldheim - Draft Booster Box');
   assert.equal(pickName('Kaldheim Set Booster Box', KHM), 'Kaldheim - Set Booster Display');
 });
+
+test('"Jump Start" in two words is Jumpstart; a "Scene Box Set" is no single scene box', () => {
+  assert.equal(sealedKind('Magic the Gathering - Foundations - Jump Start Booster BOX').kind, 'jumpstart-box');
+  const idx = setIndex([{ groupId: 1, name: 'Foundations' }, { groupId: 2, name: 'Foundations Jumpstart' }, { groupId: 3, name: 'Jumpstart' }]);
+  assert.equal(findSet('Magic the Gathering - Foundations - Jump Start Booster BOX', idx).key, 'foundations jumpstart');
+  assert.equal(findSet('Magic the Gathering - Foundations Play Booster Box', idx).key, 'foundations');
+  const FJ = ['Magic: The Gathering Foundations - Jumpstart Booster Pack', 'Magic: The Gathering Foundations - Jumpstart Booster Display', 'Magic: The Gathering Foundations - Jumpstart Booster Display Case'];
+  assert.equal(pickName('Magic the Gathering - Foundations - Jump Start Booster BOX', FJ), 'Magic: The Gathering Foundations - Jumpstart Booster Display');
+  // Before, the title fell back to the main set and was priced as its play booster display.
+  assert.equal(pickName('Magic the Gathering - Foundations - Jump Start Booster BOX', ['Magic: The Gathering Foundations - Play Booster Display']), null);
+  const ATLA = ['Avatar: The Last Airbender - Scene Box (The Black Sun Invasion)', 'Avatar: The Last Airbender - Scene Box (Tea Time at the Jasmine Dragon)'];
+  assert.equal(pickName('Avatar: The Last Airbender Scene Box Set', ATLA), null);
+  assert.equal(pickName('Avatar: The Last Airbender - Tea Time Jasmine Dragon Scene Box', ATLA), 'Avatar: The Last Airbender - Scene Box (Tea Time at the Jasmine Dragon)');
+});

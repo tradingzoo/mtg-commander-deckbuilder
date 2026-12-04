@@ -74,7 +74,9 @@ export function sealedKind(title) {
   // "(New)" is a store's condition note, not part of the name.
   const t = norm(title).replace(/[–—]/g, '-').replace(/\(new\)/g, ' ').replace(/\s+/g, ' ').trim().replace(/\s*-\s*$/, '')
     // "Star Trek Play Booster - BOX" is a box; "Commmander" is a typo seen in the wild.
-    .replace(/\bbooster\s*[-|:]\s*(box|display)\b/g, 'booster $1').replace(/\bcommm+ander\b/g, 'commander');
+    .replace(/\bbooster\s*[-|:]\s*(box|display)\b/g, 'booster $1').replace(/\bcommm+ander\b/g, 'commander')
+    // "Jump Start" in two words is still Jumpstart, not the set's main booster.
+    .replace(/\bjump start\b/g, 'jumpstart');
   const hit = KINDS.find(([re]) => re.test(t));
   const kind = hit ? hit[1] : null;
   // "Set of 4" and "Set of Four" are both in store titles.
@@ -146,7 +148,7 @@ export function setIndex(groups) {
 
 export function findSet(title, index) {
   // "Spiderman" is how one store spells it; "Core Set 2013" is TCGplayer's "Magic 2013 (M13)".
-  const t = ` ${words(title).replace(/\bspiderman\b/g, 'spider man').replace(/\bcore set (201[0-5])\b/g, 'magic $1')} `;
+  const t = ` ${words(title).replace(/\bspiderman\b/g, 'spider man').replace(/\bcore set (201[0-5])\b/g, 'magic $1').replace(/\bjump start\b/g, 'jumpstart')} `;
   return index.find(s => !s.generic && t.includes(` ${s.key} `))
     || (index.short || []).find(a => t.includes(` ${a.name} `))?.set
     || index.find(s => s.generic && t.includes(` ${s.key} `)) || null;
@@ -214,6 +216,8 @@ export function matchProduct(title, candidates) {
       if (hits.length) return hits[0].c;
       continue;
     }
+    // A "Scene Box Set" is all of the set's scene boxes together: no single box is its price.
+    if (kind === 'scene-box' && /scene box(es)? set\b/.test(tw)) return null;
     if (hits.length) return sameVariant(hits, title).c;
   }
   // No "Set of N" on TCGplayer: for most sets it sells one of each deck as the "Commander Deck Display".
