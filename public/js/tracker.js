@@ -209,7 +209,9 @@ function paint() {
     const om = el.querySelector('.outmark');
     om.hidden = !p.out;
     // On a narrow tile the reason drops to its own line (tracker.css), so the mark never gets cut off.
-    if (p.out) om.innerHTML = `Out<span class="sep"> · </span><span class="why">${esc(p.outWhy)}</span>`;
+    // Narrow tiles also get the short reason ("Cmdr damage"), the same words as the badge.
+    const why = p.outWhy === 'Commander damage' ? '<span class="long">Commander damage</span><span class="short">Cmdr damage</span>' : esc(p.outWhy);
+    if (p.out) om.innerHTML = `Out<span class="sep"> · </span><span class="why">${why}</span>`;
   });
   $('#undoBtn').disabled = !undo.length;
   tick();

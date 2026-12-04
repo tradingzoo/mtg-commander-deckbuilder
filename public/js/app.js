@@ -45,6 +45,10 @@ async function loadCards(names) {
   return notFound;
 }
 
+// "A · B · C" as parts that wrap without leaving a dot hanging at the end of a line (.dots in style.css).
+// The parts are HTML already; the dots a screen reader hears are real text, the ones on screen are drawn.
+const dots = (parts) => `<span>${parts.map(x => `<span>${x}</span>`).join('<span class="sr"> · </span>')}</span>`;
+
 // The commander names of an /api/edhrec answer: two for a partner pair.
 function commandersOf(data, fallback = '') {
   if (data?.commanders?.length) return data.commanders;
@@ -314,7 +318,7 @@ function render() {
     <div>
       <h2>${esc(c.name || data.slug)}</h2>
       <p><span class="pips">${pips}</span> ${c.num_decks ? `· ${Number(c.num_decks).toLocaleString()} decks on EDHREC` : ''}</p>
-      <p>${filters ? 'Filter: ' + esc(filters) + ' · ' : ''}<a href="${esc(data.edhrec_url)}" target="_blank" rel="noopener">Open on EDHREC</a></p>
+      <p class="dots">${dots([...(filters ? filters.split(' · ').map((f, i) => esc(i ? f : 'Filter: ' + f)) : []), `<a href="${esc(data.edhrec_url)}" target="_blank" rel="noopener">Open on EDHREC</a>`])}</p>
     </div>`;
 
   $('#table').classList.toggle('hide-mine', !mine);
@@ -360,7 +364,7 @@ function renderFacts() {
   $('#facts').innerHTML = `<div class="wrap">${facts.map(([v, l]) => `<div><b>${esc(v)}</b><small>${esc(l)}</small></div>`).join('')}</div>`;
   $('#mbarTitle').textContent = data.commander.name || data.slug;
   // The second half stays together, so on a narrow phone the line breaks between the two facts.
-  $('#mbarSub').innerHTML = `${esc(b ? `Bracket ${b.number} · ${b.name}` : 'All brackets')} · <span class="nb">average list: Bracket ${esc(avg.signals.floor.bracket)}+</span>`;
+  $('#mbarSub').innerHTML = `<span class="dots">${dots([...(b ? [`Bracket ${b.number}`, esc(b.name)] : ['All brackets']), `average list: Bracket ${esc(avg.signals.floor.bracket)}+`])}</span>`;
   $('#mbar').hidden = false;
 }
 

@@ -160,7 +160,12 @@ footer a { color: #dcab4c; }
 .mbar div { min-width: 0; }
 .mbar b { font: 400 1.15rem/1.1 var(--f-display); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mbar small { color: var(--muted); display: block; font-size: .78rem; }
-.mbar .nb { white-space: nowrap; }
+/* "A · B" where the dot belongs to the second part: when the line wraps, the dot slides off the left edge
+   and is hidden, so no dot is left hanging at the end or the start of a line. */
+.dots { display: block; overflow: hidden; }
+.dots > span { display: flex; flex-wrap: wrap; margin-left: -.8em; }
+.dots > span > span:not(.sr) { position: relative; padding-left: .8em; white-space: nowrap; }
+.dots > span > span:not(.sr)::before { content: "·"; position: absolute; left: 0; width: .8em; text-align: center; }
 @media (min-width: 700px) { .mbar { display: none !important; } }
 
 /* Gentle fade-in for sections as they appear */

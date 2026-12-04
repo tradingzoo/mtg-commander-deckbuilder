@@ -83,7 +83,14 @@ try {
       // The filter reads as a bracket name ("Bracket 2 · Core"), on the commander card and on the phone bar.
       const lab = await p.evaluate(() => ({ cmdr: document.querySelector('#cmdr').textContent, bar: document.querySelector('#mbarSub').textContent }));
       if (!/Bracket 2 · Core/.test(lab.cmdr) || /Filter: core/i.test(lab.cmdr)) fails.push(`${tag} commander card filter label is wrong: "${lab.cmdr.replace(/\s+/g, ' ').trim().slice(0, 90)}"`);
-      if (!/Bracket 2 · Core · average list: Bracket \d\+/.test(lab.bar)) fails.push(`${tag} phone bar label is wrong: "${lab.bar}"`);
+      if (!/^Bracket 2 · Core · average list: Bracket \d\+$/.test(lab.bar)) fails.push(`${tag} phone bar label is wrong: "${lab.bar}"`);
+      // No dot is left hanging where one of those lines wraps: each part after the first starts a line or follows a dot.
+      const hang = await p.evaluate(() => [...document.querySelectorAll('.dots > span')].filter(row => {
+        if (!row.getBoundingClientRect().width) return false;
+        const clip = row.parentElement.getBoundingClientRect();
+        return [...row.querySelectorAll(':scope > span:not(.sr)')].some(it => { const r = it.getBoundingClientRect(); return r.right > clip.right + 1; });
+      }).length);
+      if (hang) fails.push(`${tag} a filter label runs past its box`);
       // Labels, table headings and the paste box all use the body typeface (no typewriter font).
       const mono = await p.evaluate(() => [...document.querySelectorAll('.eyebrow, th, #mydeck')].filter(el => /mono|courier|menlo/i.test(getComputedStyle(el).fontFamily)).map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')));
       if (mono.length) fails.push(`${tag} typewriter font still on: ${[...new Set(mono)].join(', ')}`);
