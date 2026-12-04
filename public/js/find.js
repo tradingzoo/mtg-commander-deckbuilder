@@ -1,7 +1,11 @@
-// Card finder page: type a card, see Bangkok store stock in baht, then online prices.
+// Card finder page: type a card, see local store stock (Bangkok in baht, or Brisbane in Australian dollars), then online prices.
+import { setupRegion, money } from './region.js';
+
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const baht = (n) => (n == null ? '' : '฿' + Number(n).toLocaleString('en-US', { maximumFractionDigits: n % 1 ? 2 : 0 }));
+let lastName = '';
+const region = setupRegion(() => { if (lastName) find(lastName); });
+const where = () => (region() === 'au' ? 'Brisbane and Queensland' : 'Thai');
 const safeUrl = (u) => (/^https:\/\//.test(u || '') ? u : '#');
 
 function setStatus(msg, isError = false) {
@@ -23,15 +27,23 @@ $('#card').addEventListener('input', (e) => {
   }, 250);
 });
 
-function storeHtml(s) {
+function storeHtml(s, cur) {
+  const price = (n) => money(n, cur);
+  if (s.linkOnly) {
+    return `<div class="card store">
+    <div class="store-top"><h3>${esc(s.name)}${s.area ? `<small class="area">${esc(s.area)}</small>` : ''}</h3><span class="tag link">Check their site</span></div>
+    <p class="note">This store blocks automatic stock checks, so tap below to search it yourself.</p>
+    <a class="note" href="${esc(safeUrl(s.searchUrl))}" target="_blank" rel="noopener">Search ${esc(s.site)}</a>
+  </div>`;
+  }
   const tag = !s.ok ? '<span class="tag err">Couldn\'t check</span>'
-    : s.inStock ? `<span class="tag in">In stock · from ${esc(baht(s.cheapest))}</span>`
+    : s.inStock ? `<span class="tag in">In stock · from ${esc(price(s.cheapest))}</span>`
       : '<span class="tag out">Not in stock</span>';
   const rows = s.listings.slice(0, 8).map(l => `
     <li class="${l.inStock ? '' : 'sold'}">
       <div><a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.name)}</a>
         <small>${esc([l.set, l.finish].filter(Boolean).join(' · '))}</small></div>
-      <div class="price">${l.price != null ? esc(baht(l.price)) : '–'}
+      <div class="price">${l.price != null ? esc(price(l.price)) : '–'}
         <small>${l.inStock ? (l.qty ? `${esc(l.qty)} left` : 'in stock') : 'sold out'}</small></div>
     </li>`).join('');
   let note = '';
@@ -39,45 +51,55 @@ function storeHtml(s) {
   else if (!s.listings.length && s.outOfStockCount) note = `<p class="note">They list ${s.outOfStockCount} matching ${s.outOfStockCount === 1 ? 'copy' : 'copies'}, all sold out right now.</p>`;
   else if (!s.listings.length) note = '<p class="note">No listing for this card.</p>';
   return `<div class="card store">
-    <div class="store-top"><h3>${esc(s.name)}${s.area && s.area !== 'Bangkok' ? `<small class="area">${esc(s.area)}</small>` : ''}</h3>${tag}</div>
+    <div class="store-top"><h3>${esc(s.name)}${s.area && s.area !== 'Bangkok' && s.area !== 'Brisbane' ? `<small class="area">${esc(s.area)}</small>` : ''}</h3>${tag}</div>
     ${rows ? `<ul class="listings">${rows}</ul>` : ''}${note}
     <a class="note" href="${esc(safeUrl(s.searchUrl))}" target="_blank" rel="noopener">Open ${esc(s.site)} search</a>
   </div>`;
 }
 
-function onlineHtml(o, links) {
-  const thb = (usd) => (o.usdToThb ? ` <small>≈ ${esc(baht(Math.round(usd * o.usdToThb)))}</small>` : '');
-  const eurThb = (eur) => (o.usdToThb && o.eurToUsd ? thb(eur * o.eurToUsd) : '');
+function onlineHtml(o, links, cur) {
+  const rate = cur === 'au' ? o.usdToAud : o.usdToThb;
+  const thb = (usd) => (rate ? ` <small>≈ ${esc(money(cur === 'au' ? Math.round(usd * rate * 100) / 100 : Math.round(usd * rate), cur))}</small>` : '');
+  const eurThb = (eur) => (rate && o.eurToUsd ? thb(eur * o.eurToUsd) : '');
   const rows = [];
   if (o.usd) rows.push(`<li><div><a href="${esc(safeUrl(o.usd.url))}" target="_blank" rel="noopener">TCGplayer</a><small>${esc(o.usd.set)} · US</small></div>
     <div class="price">$${o.usd.price.toFixed(2)}${thb(o.usd.price)}</div></li>`);
   if (o.eur) rows.push(`<li><div><a href="${esc(safeUrl(o.eur.url))}" target="_blank" rel="noopener">Cardmarket</a><small>${esc(o.eur.set)} · Europe</small></div>
     <div class="price">€${o.eur.price.toFixed(2)}${eurThb(o.eur.price)}</div></li>`);
-  rows.push(`<li><div><a href="${esc(safeUrl(links.hareruya))}" target="_blank" rel="noopener">Hareruya</a><small>Japan · ships to Thailand</small></div><div class="price"><small>search</small></div></li>`);
+  rows.push(`<li><div><a href="${esc(safeUrl(links.hareruya))}" target="_blank" rel="noopener">Hareruya</a><small>Japan · ships to ${cur === 'au' ? 'Australia' : 'Thailand'}</small></div><div class="price"><small>search</small></div></li>`);
   rows.push(`<li><div><a href="${esc(safeUrl(links.cardkingdom))}" target="_blank" rel="noopener">Card Kingdom</a><small>US</small></div><div class="price"><small>search</small></div></li>`);
-  return `<ul class="listings">${rows.join('')}</ul>${o.usdToThb ? `<p class="note">Baht at $1 = ฿${o.usdToThb.toFixed(2)}.</p>` : ''}`;
+  const note = cur === 'au'
+    ? (o.usdToAud ? `<p class="note">Australian dollars at US$1 = A$${o.usdToAud.toFixed(2)}.</p>` : '')
+    : (o.usdToThb ? `<p class="note">Baht at $1 = ฿${o.usdToThb.toFixed(2)}.</p>` : '');
+  return `<ul class="listings">${rows.join('')}</ul>${note}`;
 }
 
 function render(d) {
   $('#cardHead').innerHTML = `${d.card.image ? `<img class="cardimg" src="${esc(d.card.image)}" alt="">` : ''}
     <div><h2>${esc(d.card.name)}</h2><p>${esc(d.card.type_line)}</p>
     <p><a href="${esc(safeUrl(d.card.scryfall_uri))}" target="_blank" rel="noopener">Scryfall</a></p></div>`;
-  $('#stores').innerHTML = d.stores.map(storeHtml).join('');
-  $('#onlineList').innerHTML = onlineHtml(d.online, d.links);
+  const cur = d.region === 'au' ? 'au' : 'th';
+  $('#stores').innerHTML = d.stores.map(s => storeHtml(s, cur)).join('');
+  $('#onlineList').innerHTML = onlineHtml(d.online, d.links, cur);
   $('#results').hidden = false;
 }
 
 async function find(name) {
+  lastName = name;
+  const r0 = region();
   $('#go').disabled = true;
-  setStatus(`Checking 7 Thai stores for ${name}…`);
+  setStatus(`Checking ${where()} stores for ${name}…`);
   try {
-    const r = await fetch(`/api/find?name=${encodeURIComponent(name)}`);
+    const r = await fetch(`/api/find?name=${encodeURIComponent(name)}${r0 === 'au' ? '&region=au' : ''}`);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`);
+    if (r0 !== region()) return; // switched region while this was loading
     render(d);
-    const n = d.stores.filter(s => s.inStock).length;
-    setStatus(n ? `In stock at ${n} of ${d.stores.length} Thai stores.` : 'Not in stock in Thailand right now. Online prices are below.');
-    history.replaceState(null, '', `?card=${encodeURIComponent(d.card.name)}`);
+    const checked = d.stores.filter(s => !s.linkOnly);
+    const n = checked.filter(s => s.inStock).length;
+    const place = r0 === 'au' ? 'around Brisbane' : 'in Thailand';
+    setStatus(n ? `In stock at ${n} of ${checked.length} ${where()} stores.` : `Not in stock ${place} right now. Online prices are below.`);
+    history.replaceState(null, '', `?card=${encodeURIComponent(d.card.name)}${r0 === 'au' ? '&region=au' : ''}`);
     $('#cardHead').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
     setStatus(e.message, true);

@@ -1,7 +1,7 @@
 {
-  "name": "Card Finder · Thailand",
+  "name": "Card Finder",
   "short_name": "Card Finder",
-  "description": "Where to buy Magic cards and sealed product in Thailand, in baht.",
+  "description": "Where to buy Magic cards and sealed product in Thailand or Brisbane.",
   "start_url": "/find.html",
   "display": "standalone",
   "background_color": "#f2f1ec",

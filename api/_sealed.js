@@ -69,7 +69,9 @@ const KINDS = [
 const NAMED = new Set(['commander-deck', 'commander-kit', 'theme-deck']);
 
 export function sealedKind(title) {
-  const t = norm(title).replace(/[–—]/g, '-').replace(/\s*-\s*$/, '');
+  const t = norm(title).replace(/[–—]/g, '-').replace(/\s*-\s*$/, '')
+    // "Star Trek Play Booster - BOX" is a box; "Commmander" is a typo seen in the wild.
+    .replace(/\bbooster\s*[-|:]\s*(box|display)\b/g, 'booster $1').replace(/\bcommm+ander\b/g, 'commander');
   const hit = KINDS.find(([re]) => re.test(t));
   const kind = hit ? hit[1] : null;
   const setOf = Number((t.match(/set of (\d)/) || [])[1]) || 0;
@@ -180,12 +182,18 @@ export function referenceFor(product) {
 
 // ---------- Store readers: each returns [{ title, price, qty, url }] for sealed MTG they have in stock ----------
 
-// Shopify: /collections/{handle}/products.json lists a collection, 250 at a time, prices in baht.
-export function parseShopifyCollection(json, base) {
+// Shopify: /collections/{handle}/products.json lists a collection, 250 at a time, prices in the store's currency.
+// anyType: the store files sealed Magic under a generic type ("Trading Card Games", "Booster Box"), so we only drop
+// singles, accessories and other games instead of requiring a Magic type.
+const ACCESSORY = /sleeve|deck ?box|playmat|binder|dice|token set|storage|card case|puzzle|apparel|t-shirt|figure/i;
+export function parseShopifyCollection(json, base, { anyType = false } = {}) {
   const out = [];
   for (const p of json?.products || []) {
     const type = p.product_type || '';
-    if (/single/i.test(type) || (type && !/mtg|magic|sealed/i.test(type)) || NOT_MTG.test(`${type} ${p.title}`)) continue;
+    const tags = Array.isArray(p.tags) ? p.tags.join(' ') : String(p.tags || '');
+    if (/single/i.test(type) || NOT_MTG.test(`${type} ${p.title}`)) continue;
+    if (anyType ? (/accessor/i.test(type) || ACCESSORY.test(p.title) || /inventory type: singles|mtg singles/i.test(tags))
+      : (type && !/mtg|magic|sealed/i.test(type))) continue;
     const v = (p.variants || []).filter(x => x.available).sort((a, b) => money(a.price) - money(b.price))[0];
     if (!v) continue;
     const extra = v.title && !/default title/i.test(v.title) ? ` (${v.title})` : '';
@@ -194,12 +202,12 @@ export function parseShopifyCollection(json, base) {
   return out;
 }
 
-const shopify = (base, handles) => async () => {
+const shopify = (base, handles, opts = {}) => async () => {
   const seen = new Map();
   await pool(handles, 3, async (h) => {
     for (let page = 1; page <= 4; page++) {
       const json = await get(`${base}/collections/${h}/products.json?limit=250&page=${page}`);
-      for (const o of parseShopifyCollection(json, base)) seen.set(o.key, o);
+      for (const o of parseShopifyCollection(json, base, opts)) seen.set(o.key, o);
       if ((json?.products || []).length < 250) break;
     }
   });
@@ -303,6 +311,32 @@ export const SEALED_STORES = [
   { id: 'sabai', name: 'Sabai Cards', site: 'sabaicards.com', page: 'https://sabaicards.com/products/sealed', run: sabai },
 ];
 
+// Brisbane and Queensland stores (Australian dollars). All Shopify. Stores that block automated checks
+// (MTG Mate, More Than Meeples, Mind Games) are listed with a link to their sealed page.
+const AU = { anyType: true };
+export const SEALED_STORES_AU = [
+  { id: 'goodgames', name: 'Good Games', site: 'goodgames.com.au', area: 'Online · stores across Brisbane', page: 'https://www.goodgames.com.au/collections/magic-the-gathering',
+    run: shopify('https://www.goodgames.com.au', ['magic-the-gathering', 'magic-the-gathering-secret-lair', 'mtg-premium-collection'], AU) },
+  { id: 'vault', name: 'Vault Games', site: 'vaultgames.com.au', area: 'Brisbane City & Clayfield', page: 'https://vaultgames.com.au/collections/magic-the-gathering',
+    run: shopify('https://vaultgames.com.au', ['magic-the-gathering', 'magic-the-gathering-commander', 'mtg-new-releases', 'magic-the-gathering-final-fantasy',
+      'magic-the-gathering-the-hobbit', 'magic-the-gathering-star-trek', 'magic-the-gathering-reality-fracture', 'magic-the-gathering-edge-of-eternities',
+      'magic-the-gathering-tarkir-dragonstorm', 'magic-the-gathering-x-avatar-the-last-airbender', 'magic-x-teenage-mutant-ninja-turtles',
+      'magic-x-marvel-super-heroes', 'magic-x-marvels-spiderman', 'magic-aetherdrift', 'magic-the-gathering-foundations', 'magic-the-gathering-fallout'], AU) },
+  { id: 'raptor', name: 'Raptor Games', site: 'raptorgames.com', area: 'Wynnum, Brisbane', page: 'https://raptorgames.com/collections/magic-the-gathering',
+    run: shopify('https://raptorgames.com', ['magic-the-gathering'], AU) },
+  { id: 'playmantis', name: 'Playmantis', site: 'playmantis.com.au', area: 'Annerley, Brisbane', page: 'https://playmantis.com.au/collections/magic-the-gathering-all-sealed-products',
+    run: shopify('https://playmantis.com.au', ['magic-the-gathering-all-sealed-products'], AU) },
+  { id: 'everson', name: 'Everson Emporium', site: 'eetcg.com.au', area: 'Booval, Ipswich', page: 'https://eetcg.com.au/collections/magic-the-gathering-tcg',
+    run: shopify('https://eetcg.com.au', ['magic-the-gathering-tcg'], AU) },
+  { id: 'wargamershub', name: 'WarGamers Hub', site: 'wargamershub.com.au', area: 'Caboolture · ships', page: 'https://www.wargamershub.com.au/collections/magic-the-gathering',
+    run: shopify('https://www.wargamershub.com.au', ['magic-the-gathering'], AU) },
+  { id: 'wonderland', name: 'Wonderland Games', site: 'wonderlandgames.com.au', area: 'Helensvale, Gold Coast · ships', page: 'https://www.wonderlandgames.com.au/collections/magic-the-gathering-sealed',
+    run: shopify('https://www.wonderlandgames.com.au', ['magic-the-gathering-sealed'], AU) },
+  { id: 'mtgmate', name: 'MTG Mate', site: 'mtgmate.com.au', area: 'Banyo, Brisbane · ships', page: 'https://www.mtgmate.com.au/', linkOnly: true },
+  { id: 'morethanmeeples', name: 'More Than Meeples', site: 'morethanmeeples.com.au', area: 'Fortitude Valley, Brisbane', page: 'https://morethanmeeples.com.au/', linkOnly: true },
+  { id: 'mindgames', name: 'Mind Games', site: 'mindgamesbrisbane.com', area: 'Brisbane City & Southport', page: 'https://www.mindgamesbrisbane.com/product-category/collectible-card-games/magic-the-gathering/', linkOnly: true },
+];
+
 // Store kind label for people: "collector-box" -> "Collector booster box".
 export const KIND_LABEL = {
   'collector-box': 'Collector booster box', 'collector-pack': 'Collector booster', 'play-box': 'Play booster box', 'play-pack': 'Play booster',
@@ -314,8 +348,13 @@ export const KIND_LABEL = {
 };
 
 // The whole catalogue: every store's in-stock sealed MTG with a reference price where we can find one.
-export async function sealedCatalog({ usdToThb }) {
-  const storeResults = await Promise.all(SEALED_STORES.map(async (s) => {
+// region 'th' prices in baht, 'au' in Australian dollars; `rate` is US dollars to that currency.
+export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') {
+  const au = region === 'au';
+  const rate = au ? usdToAud : usdToThb;
+  const defaultArea = au ? 'Brisbane' : 'Bangkok';
+  const storeResults = await Promise.all((au ? SEALED_STORES_AU : SEALED_STORES).map(async (s) => {
+    if (s.linkOnly) return { s, ok: true, items: [] };
     try { return { s, ok: true, items: await s.run() }; }
     catch (e) { return { s, ok: false, items: [], error: e.name === 'AbortError' ? 'Timed out' : 'Could not read the store page' }; }
   }));
@@ -337,18 +376,23 @@ export async function sealedCatalog({ usdToThb }) {
   const offers = all.map(o => {
     const k = sealedKind(o.title);
     const match = o.set ? matchProduct(o.title, setProducts.get(o.set.key)) : null;
-    const ref = referenceFor(match);
-    const refThb = ref && usdToThb ? Math.round(ref.usd * usdToThb) : null;
+    let ref = referenceFor(match);
+    // A store price under a third or over 2.5x the reference means we matched the wrong product (a deck bundle
+    // against a single bundle, a box against a pack), so show no comparison rather than a silly one.
+    const roughLocal = ref && rate ? ref.usd * rate : null;
+    if (roughLocal && (o.price > roughLocal * 2.5 || o.price < roughLocal / 3)) ref = null;
+    const refLocal = ref && rate ? (au ? Math.round(ref.usd * rate * 100) / 100 : Math.round(ref.usd * rate)) : null;
     return {
       title: o.title, kind: k.kind, kindLabel: KIND_LABEL[k.kind] || 'Other sealed', set: o.set ? o.set.groups[0].name.replace(/^Commander:\s*/i, '') : null,
-      store: o.store.name, storeId: o.store.id, area: o.store.area || 'Bangkok', price: o.price, qty: o.qty, url: o.url,
-      ref: ref ? { usd: ref.usd, thb: refThb, source: ref.source, name: ref.name, url: ref.url } : null,
-      discountPct: refThb ? Math.round(((refThb - o.price) / refThb) * 1000) / 10 : null,
+      store: o.store.name, storeId: o.store.id, area: o.store.area || defaultArea, price: o.price, qty: o.qty, url: o.url,
+      ref: ref ? { usd: ref.usd, local: refLocal, ...(au ? {} : { thb: refLocal }), source: ref.source, name: ref.name, url: ref.url } : null,
+      discountPct: refLocal ? Math.round(((refLocal - o.price) / refLocal) * 1000) / 10 : null,
     };
   });
 
   return {
     offers,
-    stores: storeResults.map(({ s, ok, items, error }) => ({ id: s.id, name: s.name, site: s.site, area: s.area || 'Bangkok', page: s.page, ok, count: items.length, error })),
+    stores: storeResults.map(({ s, ok, items, error }) => ({ id: s.id, name: s.name, site: s.site, area: s.area || defaultArea, page: s.page, ok,
+      linkOnly: !!s.linkOnly, count: s.linkOnly ? null : items.length, error })),
   };
 }

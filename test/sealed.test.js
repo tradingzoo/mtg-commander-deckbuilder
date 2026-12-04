@@ -181,3 +181,36 @@ test('finder pages stay separate: no links into the deckbuilder', async () => {
     assert.match(html, /href="\/find-deals\.html"/);
   }
 });
+
+test('sealedKind: Australian wordings', () => {
+  assert.equal(sealedKind('Magic: The Gathering® | Star Trek Play Booster - BOX').kind, 'play-box');
+  assert.equal(sealedKind('Teenage Mutant Ninja Turtles Collector Booster | Display').kind, 'collector-box');
+});
+
+test('AU collections: generic product types kept, singles and accessories dropped', async () => {
+  const { GOODGAMES_SEALED } = await import('./sealed-fixtures.js');
+  const gg = parseShopifyCollection(GOODGAMES_SEALED, 'https://www.goodgames.com.au', { anyType: true });
+  assert.deepEqual(gg.map(o => [o.title, o.price]), [['Magic: The Gathering - FINAL FANTASY Play Booster Box', 399],
+    ['Magic: The Gathering Lorwyn Eclipsed Commander Deck - Blight Curse', 79.95]]);
+  assert.equal(parseShopifyCollection(GOODGAMES_SEALED, '').length, 0, 'without anyType the generic type is skipped, as for Thai stores');
+});
+
+test('GET /api/sealed?region=au: Brisbane stores in AUD with the US price converted', async () => {
+  const { status, body } = await call('/api/sealed?region=au');
+  assert.equal(status, 200);
+  assert.equal(body.region, 'au');
+  assert.equal(body.currency, 'AUD');
+  assert.equal(body.fx.usdToLocal, 1.5);
+  const ids = body.stores.map(s => s.id);
+  assert.ok(ids.includes('goodgames') && ids.includes('mtgmate') && !ids.includes('power9'));
+  assert.deepEqual(body.stores.filter(s => s.linkOnly).map(s => s.id), ['mtgmate', 'morethanmeeples', 'mindgames']);
+  const o = (t) => body.offers.find(x => x.title === t);
+  const ff = o('Magic: The Gathering - FINAL FANTASY Play Booster Box');
+  assert.equal(ff.ref.local, 380.09); // 253.39 * 1.5
+  assert.equal(ff.ref.thb, undefined);
+  assert.equal(ff.discountPct, -5);
+  assert.equal(ff.area, 'Online · stores across Brisbane');
+  assert.equal(o('Magic: The Gathering Lorwyn Eclipsed Commander Deck - Blight Curse').ref.local, 78);
+  assert.equal(o('Magic: The Gathering® | FINAL FANTASY Play Booster - BOX').kind, 'play-box');
+  assert.equal(o('FINAL FANTASY Commmander Deck Bundle').ref, null);
+});
