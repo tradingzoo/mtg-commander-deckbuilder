@@ -156,7 +156,9 @@ export function findSet(title, index) {
 // candidates: [{ productId, name, url, market }] from the set's groups.
 const QUALIFIERS = [/special edition/, /premium/, /compleat/, /anniversary/, /\bfoil\b/, /\bretail\b/, /\bhobby\b/, /mini/];
 const NOT_DECK_SET = /theme|prerelease|booster|\btins?\b|bundle|challenger|planeswalker deck|intro pack/;
-const FALLBACK = { 'booster-box': ['booster-box', 'play-box', 'draft-box'], 'booster-pack': ['booster-pack', 'play-pack', 'draft-pack'] };
+// A set with one kind of booster: the store may say "Draft Booster Box" where TCGplayer says "Booster Box", or the other way round.
+const FALLBACK = { 'booster-box': ['booster-box', 'play-box', 'draft-box'], 'booster-pack': ['booster-pack', 'play-pack', 'draft-pack'],
+  'draft-box': ['draft-box', 'booster-box'], 'draft-pack': ['draft-pack', 'booster-pack'] };
 
 // Several products of one kind in a set are variants: a prerelease pack per college or clan ("[Prismari]", "Abzan").
 // Take the one with the fewest words the store's title does not have, then the shortest name. "Mishra" matches "Mishra's".
@@ -179,7 +181,14 @@ function namedDeck(hits, want, title) {
   const tw = words(title).split(' ');
   const own = (k, c) => { const before = new Set(words(c.name.split(/commander|theme deck/i)[0]).split(' ')); return k.deck.split(' ').filter(w => w.length >= 3 && !before.has(w) && !/^[ivx]+$/.test(w)); };
   const rev = hits.map(h => ({ h, w: own(h.k, h.c) })).filter(({ w }) => w.length && w.every(x => tw.includes(x)));
-  if (rev.length) return rev.sort((a, b) => (b.w.length - a.w.length) || (a.h.c.name.length - b.h.c.name.length))[0].h;
+  const best = (list) => list.sort((a, b) => (b.w.length - a.w.length) || (a.h.c.name.length - b.h.c.name.length))[0].h;
+  if (rev.length) return best(rev);
+  // Both names put the deck first ("Fallout - Mutant Menace Commander Deck"): the words that tell a deck from the
+  // set's other decks must all be in the title.
+  const names = hits.map(h => words(h.c.name).split(' '));
+  const tell = hits.map((h, i) => ({ h, w: names[i].filter(w => w.length >= 3 && !/^[ivx]+$/.test(w) && !names.every(n => n.includes(w))) }))
+    .filter(({ w }) => w.length && w.every(x => tw.includes(x)));
+  if (tell.length) return best(tell);
   return !want.deck && hits.length === 1 ? hits[0] : null;
 }
 

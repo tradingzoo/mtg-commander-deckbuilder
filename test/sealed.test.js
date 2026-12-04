@@ -356,3 +356,29 @@ test('store readers: a seat at a draft or league is not a sealed product', () =>
   const kept = parseShopifyCollection({ products: titles.map(shopItem) }, 'https://vaultgames.com.au', { anyType: true }).map(o => o.title);
   assert.deepEqual(kept, ['Magic the Gathering - Star Trek Draft Night', 'Odyssey - Tournament Pack', 'Theros - Event Deck - Inspiring Heroics']);
 });
+
+test('matchProduct: both names put the deck before "Commander Deck"', () => {
+  const FALLOUT = ['Universes Beyond: Fallout - Scrappy Survivors Commander Deck', 'Universes Beyond: Fallout - Mutant Menace Commander Deck',
+    'Universes Beyond: Fallout - Hail, Caesar Commander Deck', 'Universes Beyond: Fallout - Science! Commander Deck', 'Universes Beyond: Fallout Commander Deck Case'];
+  // Yannick uses TCGplayer's own name.
+  assert.equal(pickName('Universes Beyond: Fallout - Mutant Menace Commander Deck', FALLOUT), 'Universes Beyond: Fallout - Mutant Menace Commander Deck');
+  assert.equal(pickName('Fallout Hail Caesar Commander Deck', FALLOUT), 'Universes Beyond: Fallout - Hail, Caesar Commander Deck');
+  assert.equal(pickName('Fallout Commander Deck', FALLOUT), null);                       // names no deck: no guess
+  const WH = ['Universes Beyond: Warhammer 40,000 - Necron Dynasties Commander Deck', 'Universes Beyond: Warhammer 40,000 - Necron Dynasties Commander Deck (Collector\'s Edition)',
+    'Universes Beyond: Warhammer 40,000 - Tyranid Swarm Commander Deck (Collector\'s Edition)', 'Universes Beyond: Warhammer 40,000 - Tyranid Swarm Commander Deck'];
+  assert.equal(pickName('Universes Beyond: Warhammer 40,000 - Tyranid Swarm Commander Deck (Collector\'s Edition)', WH), 'Universes Beyond: Warhammer 40,000 - Tyranid Swarm Commander Deck (Collector\'s Edition)');
+  assert.equal(pickName('Universes Beyond: Warhammer 40,000 - Necron Dynasties Commander Deck', WH), 'Universes Beyond: Warhammer 40,000 - Necron Dynasties Commander Deck');
+  const BG = ['Commander Legends: Battle for Baldur\'s Gate - Party Time Commander Deck', 'Commander Legends: Battle for Baldur\'s Gate - Party Time Commander Deck (Minimal Packaging)',
+    'Commander Legends: Battle for Baldur\'s Gate - Draconic Dissent Commander Deck', 'Commander Legends: Battle for Baldur\'s Gate - Draconic Dissent Commander Deck (Minimal Packaging)'];
+  assert.equal(pickName('Commander Legends: Battle for Baldur\'s Gate - Draconic Dissent Commander Deck', BG), 'Commander Legends: Battle for Baldur\'s Gate - Draconic Dissent Commander Deck');
+});
+
+test('matchProduct: a "Draft Booster Box" of a set with one kind of booster is its "Booster Box"', () => {
+  const DM = ['Double Masters - Booster Box', 'Double Masters - Booster Pack', 'Double Masters - VIP Edition Box', 'Double Masters - Booster Box Case'];
+  assert.equal(pickName('Double Masters - Draft Booster Box', DM), 'Double Masters - Booster Box');
+  assert.equal(pickName('Double Masters - Draft Booster Pack', DM), 'Double Masters - Booster Pack');
+  // A set that has both keeps them apart.
+  const KHM = ['Kaldheim - Draft Booster Box', 'Kaldheim - Set Booster Display', 'Kaldheim - Collector Booster Display'];
+  assert.equal(pickName('Kaldheim Draft Booster Box', KHM), 'Kaldheim - Draft Booster Box');
+  assert.equal(pickName('Kaldheim Set Booster Box', KHM), 'Kaldheim - Set Booster Display');
+});
