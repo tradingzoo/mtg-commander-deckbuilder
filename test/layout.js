@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const PORT = 3456;
-const SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [780, 360]];
+const SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360]];
 
 const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
@@ -152,6 +152,12 @@ try {
         // Every price fits its own box and its row (long prices once ran out of a squeezed box on phones).
         const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li .price')].filter(b => { const a = b.closest('li').getBoundingClientRect(), r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.right > a.right + 1 || r.left < a.left - 1; }).length);
         if (outside) fails.push(`${tag} ${name}: ${outside} prices do not fit their row`);
+        // A US product priced far from the store's is named, not compared, and is never a deal.
+        if (pg.includes('region=au')) {
+          const farRows = await p.$$eval('#offers li', ls => ls.map(l => l.innerText.replace(/\s+/g, ' ')).filter(t => /FINAL FANTASY Gift Bundle/.test(t)));
+          if (pg.startsWith('find-sealed') && !(farRows.length === 1 && /Not compared\. Closest US product: FINAL FANTASY - Gift Bundle, US\$244\.58/.test(farRows[0]) && !/No US price found|% (over|under)/i.test(farRows[0]))) fails.push(`${tag} ${name}: the far-priced bundle should name its US product without comparing: ${farRows.join(' | ')}`);
+          if (pg.startsWith('find-deals') && farRows.length) fails.push(`${tag} ${name}: a far-priced product is listed as a deal`);
+        }
         if (w === 390 || w === 800) await p.screenshot({ path: `${out}${name}-${tag}.png`, fullPage: true });
       }
       await p.evaluate(() => localStorage.removeItem('finderRegion'));

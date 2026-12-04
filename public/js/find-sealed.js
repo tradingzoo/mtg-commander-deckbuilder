@@ -45,6 +45,8 @@ function badge(o) {
 function offerHtml(o) {
   const ref = o.ref
     ? `<small>US price: ${o.ref.source === 'msrp' ? 'MSRP' : 'TCGplayer market'} <a href="${esc(safeUrl(o.ref.url))}" target="_blank" rel="noopener">US$${o.ref.usd.toFixed(2)}</a>${(o.ref.local ?? o.ref.thb) ? ` ≈ ${esc(price(o.ref.local ?? o.ref.thb))}` : ''}</small>`
+    // A US product was found, but its price is so far from the store's that the two may not be the same thing: name it, compare nothing.
+    : o.far ? `<small>Not compared. Closest US product: <a href="${esc(safeUrl(o.far.url))}" target="_blank" rel="noopener">${esc(o.far.name)}</a>, US$${o.far.usd.toFixed(2)}${o.far.local ? ` ≈ ${esc(price(o.far.local))}` : ''}, far from this price.</small>`
     : '<small>No US price found</small>';
   const left = o.qty ? `<small>${esc(o.qty)} left</small>` : '';
   return `<li>

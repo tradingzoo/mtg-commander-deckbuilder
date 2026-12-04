@@ -114,4 +114,6 @@ export const WARGAMERS_SEALED = { products: [
   { title: 'Magic: The Gathering® | FINAL FANTASY Play Booster - BOX', handle: 'wg-ff-box', product_type: 'Cards', variants: [{ title: 'Default Title', price: '380.00', available: true }] },
   // A deck bundle against a single bundle's price would read as 300% over; no comparison instead.
   { title: 'FINAL FANTASY Commmander Deck Bundle', handle: 'wg-ff-deck-bundle', product_type: 'Cards', variants: [{ title: 'Default Title', price: '599.00', available: true }] },
+  // The right product at a price far from the US one: named on the page, not compared.
+  { title: 'FINAL FANTASY Gift Bundle', handle: 'wg-ff-gift-bundle', product_type: 'Cards', variants: [{ title: 'Default Title', price: '1200.00', available: true }] },
 ] };

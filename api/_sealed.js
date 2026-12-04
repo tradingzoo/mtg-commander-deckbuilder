@@ -216,6 +216,8 @@ export function matchProduct(title, candidates) {
       if (hits.length) return hits[0].c;
       continue;
     }
+    // A "Commander Deck Bundle" is the set's commander decks sold together, not the set's bundle of boosters.
+    if (kind === 'bundle' && /comm+ander (decks? )?bundle/.test(tw)) return null;
     // A "Scene Box Set" is all of the set's scene boxes together: no single box is its price.
     if (kind === 'scene-box' && /scene box(es)? set\b/.test(tw)) return null;
     if (hits.length) return sameVariant(hits, title).c;
@@ -474,13 +476,17 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
     // A store price under a third or over 2.5x the reference means we matched the wrong product (a deck bundle
     // against a single bundle, a box against a pack), so show no comparison rather than a silly one.
     const roughLocal = ref && rate ? ref.usd * rate : null;
-    if (roughLocal && (o.price > roughLocal * 2.5 || o.price < roughLocal / 3)) ref = null;
-    const refLocal = ref && rate ? (au ? Math.round(ref.usd * rate * 100) / 100 : Math.round(ref.usd * rate)) : null;
+    // That product is still named on the page ("far"), with no comparison, so "No US price found" is only said when none was.
+    let far = null;
+    if (roughLocal && (o.price > roughLocal * 2.5 || o.price < roughLocal / 3)) { far = ref; ref = null; }
+    const toLocal = (usd) => (au ? Math.round(usd * rate * 100) / 100 : Math.round(usd * rate));
+    const refLocal = ref && rate ? toLocal(ref.usd) : null;
     return {
       title: o.title, kind: k.kind, kindLabel: KIND_LABEL[k.kind] || 'Other sealed', set: o.set ? o.set.groups[0].name.replace(/^Commander:\s*/i, '') : null,
       store: o.store.name, storeId: o.store.id, area: o.store.area || defaultArea, price: o.price, qty: o.qty, url: o.url,
       ref: ref ? { usd: ref.usd, local: refLocal, ...(au ? {} : { thb: refLocal }), source: ref.source, name: ref.name, url: ref.url } : null,
       discountPct: refLocal ? Math.round(((refLocal - o.price) / refLocal) * 1000) / 10 : null,
+      ...(far ? { far: { usd: far.usd, local: toLocal(far.usd), source: far.source, name: far.name, url: far.url } } : {}),
     };
   });
 

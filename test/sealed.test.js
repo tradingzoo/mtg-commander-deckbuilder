@@ -250,7 +250,15 @@ test('GET /api/sealed?region=au: Brisbane stores in AUD with the US price conver
   assert.equal(ff.area, 'Online · stores across Brisbane');
   assert.equal(o('Magic: The Gathering Lorwyn Eclipsed Commander Deck - Blight Curse').ref.local, 78);
   assert.equal(o('Magic: The Gathering® | FINAL FANTASY Play Booster - BOX').kind, 'play-box');
+  // A bundle of commander decks is not the set's bundle: no US product at all.
   assert.equal(o('FINAL FANTASY Commmander Deck Bundle').ref, null);
+  assert.equal(o('FINAL FANTASY Commmander Deck Bundle').far, undefined);
+  // The right product at over 2.5 times its US price: no comparison and no deal, but the product is named.
+  const far = o('FINAL FANTASY Gift Bundle');
+  assert.equal(far.ref, null);
+  assert.equal(far.discountPct, null);
+  assert.deepEqual([far.far.name, far.far.usd, far.far.local], ['FINAL FANTASY - Gift Bundle', 244.58, 366.87]);
+  assert.equal(ff.far, undefined);
 });
 
 // ---- Added 4 Dec 2026 (third pass): store titles and TCGplayer names as they stood that day ----
@@ -318,6 +326,10 @@ test('matchProduct: a named bundle is not the plain bundle, and a display of pac
   const FF = ['FINAL FANTASY - Bundle', 'FINAL FANTASY - Gift Bundle', 'FINAL FANTASY - Chocobo Bundle', 'FINAL FANTASY - Chocobo Bundle (Japanese)'];
   assert.equal(pickName('Final Fantasy - Chocobo Bundle', FF), 'FINAL FANTASY - Chocobo Bundle');
   assert.equal(pickName('Final Fantasy Bundle', FF), 'FINAL FANTASY - Bundle');
+  // A bundle of the set's commander decks is neither of them.
+  assert.equal(pickName('Aetherdrift Commander Deck Bundle', ['Aetherdrift - Bundle', 'Aetherdrift - Finish Line Bundle']), null);
+  assert.equal(pickName('Marvel Super Heroes Collector Commander Bundle', ['Marvel Super Heroes - Bundle']), null);
+  assert.equal(pickName('Nauctis: The Sunken Realm Commmander Deck Bundle', ['Nauctis: The Sunken Realm - Bundle']), null);
   assert.equal(pickName('Secrets of Strixhaven - Codex Bundle', ['Secrets of Strixhaven - Bundle', 'Secrets of Strixhaven - Codex Bundle']), 'Secrets of Strixhaven - Codex Bundle');
   const ELD = ['Throne of Eldraine - Collector Booster Pack', 'Throne of Eldraine - Collector Booster Pack Display [12 Packs]'];
   assert.equal(pickName('Throne of Eldraine - Collector Booster Pack Display [12 Packs]', ELD), 'Throne of Eldraine - Collector Booster Pack Display [12 Packs]');
