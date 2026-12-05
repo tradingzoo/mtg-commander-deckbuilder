@@ -78,6 +78,8 @@ try {
       if (await p.locator('nav.links').isVisible()) fails.push(`${tag} header section links show before a search`);
       const ph = await p.$eval('#commander', el => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(el).font; return c.measureText(el.placeholder).width > el.clientWidth; });
       if (ph) fails.push(`${tag} commander hint text is cut off`);
+      // A field under 16 px makes iPhones zoom the page on focus.
+      if (w <= 640) { const small = await p.$$eval('input:not([type=hidden]), select, textarea', els => els.filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.name || e.tagName)); if (small.length) fails.push(`${tag} fields under 16 px (iPhone zooms): ${small.join(', ')}`); }
       const homeTaps = await smallTaps(p, 'header.top a');
       if (homeTaps.length) fails.push(`${tag} home small tap areas: ${homeTaps.join(', ')}`);
       await p.fill('#commander', 'https://edhrec.com/commanders/krenko-mob-boss/core');
@@ -107,6 +109,9 @@ try {
       if (mono.length) fails.push(`${tag} typewriter font still on: ${[...new Set(mono)].join(', ')}`);
       await p.click('#crossGo');
       await p.waitForSelector('table.cross', { timeout: 5000 });
+      // Every column of the brackets table shows, the last one (cEDH or "You") included, with no hidden sideways scroll.
+      const cross = await p.$eval('table.cross', t => { const box = t.closest('.scroll'), r = box.getBoundingClientRect(), ths = [...t.querySelectorAll('thead th')], last = ths[ths.length - 1].getBoundingClientRect(); return { cols: ths.length, hidden: box.scrollWidth > box.clientWidth + 1 || last.right > r.right + 1, last: ths[ths.length - 1].textContent }; });
+      if (cross.hidden) fails.push(`${tag} brackets table hides columns off the right edge (last: "${cross.last}", ${cross.cols} columns)`);
       await p.click('#table tr.cat');
       // The same rows open from the keyboard, and the focus stays on the row.
       await p.locator('#table tr.cat[data-key="Removal"] .rowbtn').focus();
@@ -117,6 +122,12 @@ try {
       // A paste that names its own commander is not docked a second time for the searched commander:
       // Krenko sits in this deck's 99, and stays counted after a fresh search too.
       const mineTotal = () => p.evaluate(() => { const tds = [...document.querySelectorAll('#table tr')].find(tr => /Cards \(excluding commander\)/.test(tr.textContent))?.querySelectorAll('td'); return tds ? [...tds].map(td => td.textContent.trim()).join(' | ') : ''; });
+      // A plain list with the commander in it (a Moxfield export): the commander is taken out, and the status says so.
+      await p.fill('#mydeck', '1 Krenko, Mob Boss\n1 Sol Ring\n35 Mountain');
+      await p.click('#compare');
+      await p.waitForFunction(() => /Compared 36 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
+      const plain = await p.textContent('#compareStatus');
+      if (!/^Compared 36 cards \(1 commander left out\)/.test(plain)) fails.push(`${tag} a plain list does not say its commander was left out: "${plain}"`);
       await p.fill('#mydeck', 'Commander\n1 Sol Ring\n\nDeck\n1 Krenko, Mob Boss\n35 Mountain');
       await p.click('#compare');
       await p.waitForFunction(() => /Compared 36 cards|Compared 35 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
