@@ -598,7 +598,7 @@ function renderLove() {
     picks = lesserPicks(picks, 40).filter(p => { const pc = lookup(cardCache, p.name); return !pc || pickReason(pc, card, cmd); });
     return { name, picks: picks.slice(0, 12) };
   }));
-  const shownPicks = new Set();
+  const shownPicks = new Map();   // lowercase card name -> the loved card it is shown under
   $('#lovePanels').innerHTML = order.map((name) => {
     const card = lookup(cardCache, name) || { name };
     const d = loveData.get(name.toLowerCase()) || { loading: true };
@@ -618,7 +618,7 @@ function renderLove() {
     else if (d.error) parts.push(`<p class="status error">${esc(d.error)}</p>`);
     else {
       const picks = lists.find(l => l.name === name).picks.slice(0, MAX_PICKS);
-      picks.forEach(p => shownPicks.add(p.name.toLowerCase()));
+      picks.forEach(p => shownPicks.set(p.name.toLowerCase(), lshort));
       wantPics.push(...picks.map(p => p.name).filter(n => !lookup(cardCache, n) && !lovePicsAsked.has(n.toLowerCase())));
       if (picks.length) {
         parts.push(`<h4>Lesser-played cards that go with both</h4><p class="lsub">How much more often players run each with ${esc(lshort)}, and its share of ${esc(dir[0]?.where || short)} decks.</p><ul class="ltiles scroll">${picks.map(p => {
@@ -637,9 +637,12 @@ function renderLove() {
         const inAvg = new Set((state.avgEntries || []).map(e => frontFace(e.name).toLowerCase()));
         const statOf = (n) => dir.find(c => c.name === n) || all.find(c => c.name === n);
         // Lesser-played only: not in the average deck, and in under 15% of the commander's decks.
-        const ties = (d.ties || []).map(t => ({ ...t, label: tieLabel(t, d.tieWords) })).filter(t => t.label && !skip.has(t.name.toLowerCase()) && !shownPicks.has(t.name.toLowerCase())
-          && !inAvg.has(frontFace(t.name).toLowerCase()) && !(statOf(t.name) && statOf(t.name).decks / statOf(t.name).of >= PICK_MAX_SHARE)).slice(0, MAX_PICKS);
-        ties.forEach(t => shownPicks.add(t.name.toLowerCase()));
+        const labelled = (d.ties || []).map(t => ({ ...t, label: tieLabel(t, d.tieWords) })).filter(t => t.label && !skip.has(t.name.toLowerCase()));
+        const fit = labelled.filter(t => !inAvg.has(frontFace(t.name).toLowerCase()) && !(statOf(t.name) && statOf(t.name).decks / statOf(t.name).of >= PICK_MAX_SHARE));
+        const ties = fit.filter(t => !shownPicks.has(t.name.toLowerCase())).slice(0, MAX_PICKS);
+        ties.forEach(t => shownPicks.set(t.name.toLowerCase(), lshort));
+        // Why the row is empty, truthfully: shown under another loved card, all common already, or none at all.
+        const elsewhere = [...new Set(fit.map(t => shownPicks.get(t.name.toLowerCase())).filter(Boolean))];
         const [cw, lw] = d.tieWords;
         if (ties.length) {
           parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><ul class="ltiles scroll">${ties.map(t => {
@@ -647,7 +650,12 @@ function renderLove() {
             return tileWrap(t.uri, `${tileImg(t.image)}<span class="tname">${esc(t.name)}</span><span class="twhy">${esc(t.label)}</span><span class="tlift">${st ? `In ${share1(st.decks / st.of)} of ${esc(st.where)} decks` : `Rarely played with ${esc(short)}`}</span>`);
           }).join('')}</ul>`);
         } else if (d.ties_error) parts.push(`<p class="status error">${esc(d.ties_error)}</p>`);
-        else parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><p class="muted">None that ${esc(short)} decks rarely play: the ones that exist are already common in them.</p>`);
+        else {
+          const why = fit.length ? `They are shown under ${elsewhere.join(' and ')} above.`
+            : labelled.length ? `Every one of them is already common in ${short} decks.`
+              : `No card in ${short}'s colours does both.`;
+          parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><p class="muted">${esc(why)}</p>`);
+        }
       }
       // Combos with this card.
       const cs = combos ? combosFor(card.name, combos) : [];

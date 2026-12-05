@@ -23,7 +23,8 @@ test('love: caresAbout and isWords read real rules text', () => {
     'Mjölnir, Storm Hammer': [['attack'], ['equipment', 'artifact']],
     'Cloud, Midgar Mercenary': [['equipment'], ['soldier']],
     'Magda, Brazen Outlaw': [['dwarf', 'dragon', 'treasure'], ['dwarf']],
-    'Goldspan Dragon': [['treasure', 'artifact', 'attack'], ['dragon']],
+    // "Sacrifice this artifact" in the ability it gives Treasures is about the Treasure itself.
+    'Goldspan Dragon': [['treasure', 'attack'], ['dragon']],
     'Sword of the Animist': [['attack'], ['equipment', 'artifact']],
     'Esper Sentinel': [[], ['soldier', 'artifact']],
     'Puresteel Paladin': [['equipment', 'artifact'], ['knight']],
@@ -37,6 +38,11 @@ test('love: caresAbout and isWords read real rules text', () => {
     assert.deepEqual(isWords(C[name]), is, `${name} is`);
   }
   assert.deepEqual(caresAbout(KRENKO), ['goblin', 'token']);
+  // "this Equipment" / "this artifact" is the card itself (current Scryfall wording), and evasion is not caring.
+  for (const name of ['Sword of Fire and Ice', 'Batterskull', 'Eldrazi Monument', 'Skirk Shaman', 'Lightning Greaves']) {
+    assert.deepEqual(caresAbout(C[name]).filter(w => w !== 'attack'), [], `${name} cares about nothing on the list`);
+  }
+  assert.equal(pickReason(C['Lightning Greaves'], C['Sword of Fire and Ice'], DAIN), 'Equipment, like Sword of Fire and Ice');
   assert.deepEqual(caresAbout(null), []);
 });
 

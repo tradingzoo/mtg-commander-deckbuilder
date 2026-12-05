@@ -83,6 +83,10 @@ function text(card) {
   const name = String(card?.name || '').split(' // ')[0];
   const short = name.split(',')[0].trim();
   for (const n of [name, short]) if (n) t = t.split(n).join('CARDNAME');
+  // Current rules text says "this Equipment" / "this artifact" for the card itself: that is about itself too.
+  t = t.replace(/\bthis (?:equipment|artifact|creature|enchantment|vehicle|land|permanent|token|spell|card)\b/gi, 'CARDNAME');
+  // "can't be blocked except by artifact creatures" is evasion, not caring about artifacts.
+  t = t.replace(/can't be blocked except by[^.]*\./gi, ' ');
   return t;
 }
 
