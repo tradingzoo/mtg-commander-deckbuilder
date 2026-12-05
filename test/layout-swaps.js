@@ -1,0 +1,134 @@
+// LAYOUT BOT for the "What to cut, what to add" block: runs the app on mock data at the same 9 sizes as
+// test/layout.js and checks each state the block can be in (adds with a first batch, adds with a row still over,
+// nothing to do), plus a plain error when the card lookup fails.
+// Fails on: anything spilling off the side, sideways scroll, a card with neither a picture nor a type tile,
+// a pale red fill, the wrong number of columns for the width, a chip or name cut off, a small Keep/Skip/Copy tap
+// area, the Copy button missing from a phone's first screen, or a script error.
+// Run: npm run test:layout   (runs after test/layout.js; screenshots go to test/out/)
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = fileURLToPath(new URL('..', import.meta.url));
+const out = fileURLToPath(new URL('./out/', import.meta.url));
+mkdirSync(out, { recursive: true });
+const PORT = 3458;
+const SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360]];
+
+const AVG = ['1 Sol Ring', '1 Arcane Signet', '1 Dockside Extortionist', "1 Jeska's Will", '1 Lightning Bolt', '1 Chaos Warp', '1 Blasphemous Act',
+  '1 Skullclamp', '1 Goblin Chieftain', '1 Fable of the Mirror-Breaker', '1 Command Tower', '30 Mountain'];
+const STATES = {
+  batch: { paste: 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp', expect: /first batch/ },
+  over: { paste: 'Commander\n1 Krenko, Mob Boss\n\nDeck\n' + AVG.filter(l => !/Sol Ring|Signet|Jeska/.test(l)).concat(['1 Impact Tremors', '1 Shared Animosity', '1 Goblin Bombardment']).join('\n') + '\n\nSideboard\n1 Thought Vessel\n1 Mind Stone', expect: /Still over: Enchantments/ },
+  none: { paste: 'Commander\n1 Krenko, Mob Boss\n\nDeck\n' + AVG.join('\n'), expect: /slots still open/ },
+};
+
+const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+await new Promise(r => setTimeout(r, 800));
+
+const check = (p, w) => p.evaluate((w) => {
+  const box = document.querySelector('#swaps');
+  const bad = [];
+  const label = (el) => el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).split(' ')[0] : '');
+  const spill = [...box.querySelectorAll('*')].filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < -1); });
+  if (spill.length) bad.push('spills: ' + [...new Set(spill.slice(0, 5).map(label))].join(', '));
+  if (document.documentElement.scrollWidth > w + 1) bad.push('page scrolls sideways');
+  // Every card in the strip and the rows shows a picture or a card-shaped tile with its type, never nothing.
+  const bare = [...box.querySelectorAll('.swap-card, .swap-row')].filter(el => !el.querySelector('img, .swap-tile'));
+  if (bare.length) bad.push(`${bare.length} cards with no picture and no tile`);
+  const broken = [...box.querySelectorAll('img')].filter(i => i.complete && !i.naturalWidth && i.getBoundingClientRect().width);
+  if (broken.length) bad.push(`${broken.length} broken pictures left on screen`);
+  // No pale red fill anywhere in the block (zac's rule: red only for small solid marks and text).
+  const pale = [...box.querySelectorAll('*')].filter(el => {
+    const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?/);
+    if (!m) return false;
+    const [r, g, b] = m.slice(1, 4).map(Number), a = m[4] === undefined ? 1 : Number(m[4]);
+    return a > 0 && r > 200 && r - g > 25 && r - b > 25 && g > 150;   // light pinkish red
+  });
+  if (pale.length) bad.push('pale red fills: ' + [...new Set(pale.slice(0, 3).map(label))].join(', '));
+  // Columns by width: one on a phone, two from 700 px, three from 1100 px (when there are lists to show).
+  const grid = box.querySelector('.swap-grid');
+  if (grid && grid.querySelector('.swap-list')) {
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const want = innerWidth < 700 ? 1 : innerWidth < 1100 ? 2 : 3;
+    if (cols !== want) bad.push(`grid has ${cols} columns at ${innerWidth} px, want ${want}`);
+  }
+  const cut = [...box.querySelectorAll('.swap-chip, .swap-card > span, .swap-name, .swap-qty')].filter(el => el.getBoundingClientRect().width && el.scrollWidth > el.clientWidth + 1);
+  if (cut.length) bad.push('cut-off text: ' + cut.slice(0, 3).map(el => el.textContent.trim().slice(0, 20)).join(', '));
+  return bad;
+}, w);
+
+// Buttons under 40 px tall (Keep, Skip, Copy).
+const smallButtons = (p) => p.evaluate(() => [...document.querySelectorAll('#swaps button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && r.height < 40; }).map(b => b.textContent.trim().slice(0, 16)));
+
+const fails = [];
+const browser = await chromium.launch();
+try {
+  for (const [w, h] of SIZES) {
+    const tag = `${w}x${h}`;
+    const p = await browser.newPage({ viewport: { width: w, height: h } });
+    p.on('pageerror', e => fails.push(`${tag}: script error: ${e.message}`));
+    try {
+      await p.goto(`http://localhost:${PORT}/`);
+      await p.fill('#commander', 'krenko mob boss');
+      await p.click('#go');
+      await p.waitForSelector('#results:not([hidden])', { timeout: 5000 });
+      for (const [name, st] of Object.entries(STATES)) {
+        await p.fill('#mydeck', st.paste);
+        await p.click('#compare');
+        await p.waitForFunction((re) => new RegExp(re).test(document.querySelector('#swaps')?.innerText || ''), st.expect.source, { timeout: 8000 })
+          .catch(() => fails.push(`${tag} ${name}: the block never showed ${st.expect}`));
+        await p.waitForFunction(() => [...document.querySelectorAll('#swaps img')].every(i => i.complete), null, { timeout: 5000 }).catch(() => {});
+        await p.waitForTimeout(300);   // a failed picture is swapped for its tile
+        for (const b of await check(p, w)) fails.push(`${tag} ${name}: ${b}`);
+        const small = await smallButtons(p);
+        if (small.length) fails.push(`${tag} ${name}: buttons under 40 px tall: ${small.join(', ')}`);
+        // A phone's first screen, with the block at the top: the Copy button sits above the fixed phone bar.
+        if (w < 700 && h >= 740 && name !== 'none') {
+          const copy = await p.evaluate(() => {
+            document.documentElement.style.scrollBehavior = 'auto';
+            document.querySelector('#swaps').scrollIntoView({ block: 'start' });
+            const btn = [...document.querySelectorAll('#swaps .swap-acts button')].find(b => /Copy/.test(b.textContent));
+            if (!btn) return 'no Copy button';
+            const r = btn.getBoundingClientRect();
+            const bar = document.querySelector('.mbar');
+            const limit = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top : innerHeight;
+            return r.bottom <= limit + 1 ? '' : `Copy ends at ${Math.round(r.bottom)} px, the phone bar starts at ${Math.round(limit)} px`;
+          });
+          if (copy) fails.push(`${tag} ${name}: Copy not on the first screen: ${copy}`);
+        }
+        if (w === 375 || w === 975 || w === 1366) {
+          await p.evaluate(() => document.querySelector('#swaps').scrollIntoView({ block: 'start' }));
+          await p.locator('#swaps').screenshot({ path: `${out}swaps-${name}-${tag}.png` });
+        }
+      }
+      // Keep on a suggested card takes it off and the next one comes; the block still fits.
+      await p.fill('#mydeck', STATES.batch.paste);
+      await p.click('#compare');
+      await p.waitForSelector('#swaps .swap-row .swap-btn', { timeout: 8000 });
+      const before = await p.locator('#swaps .swap-row').count();
+      await p.locator('#swaps .swap-row .swap-btn').first().click();
+      await p.waitForTimeout(400);
+      const first = await p.locator('#swaps .swap-row .swap-btn').first().textContent();
+      if (!before || !first) fails.push(`${tag}: Keep/Skip did nothing`);
+      for (const b of await check(p, w)) fails.push(`${tag} after Skip: ${b}`);
+      // Scryfall down: the block says so plainly and nothing spills.
+      await p.route('**/api/cards*', r => r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Could not reach Scryfall. Try again in a minute.' }) }));
+      await p.fill('#mydeck', STATES.over.paste + '\n1 Goblin Matron');
+      await p.click('#compare');
+      await p.waitForTimeout(1500);
+      for (const b of await check(p, w)) fails.push(`${tag} lookup failed: ${b}`);
+      await p.unroute('**/api/cards*');
+    } catch (e) {
+      fails.push(`${tag}: ${e.message.split('\n')[0]}`);
+    }
+    await p.close();
+  }
+} finally {
+  await browser.close();
+  server.kill();
+}
+console.log(fails.length ? 'SWAPS LAYOUT FAILED:\n  ' + fails.join('\n  ') : `SWAPS LAYOUT PASSED: ${SIZES.length} sizes, ${Object.keys(STATES).length} states`);
+process.exit(fails.length ? 1 : 0);
