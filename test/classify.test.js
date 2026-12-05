@@ -238,3 +238,19 @@ test('summary: both partners are left out of the 99, whether named as a list or 
   // A second copy of the commander's name in the list still counts once.
   assert.equal(summarize(parseDecklist('2 Krenko, Mob Boss\n1 Sol Ring'), cards, 'Krenko, Mob Boss').total, 2);
 });
+
+test('paste: a partner pair with no blank line after it stays two commanders when that pair was searched', () => {
+  const text = 'Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n1 Sol Ring\n1 Command Tower\n30 Island';
+  const pair = ['Thrasios, Triton Hero', 'Tymna the Weaver'];
+  const d = parseDeckSections(text, pair);
+  assert.deepEqual(d.commanders.map(e => e.name), ['Tymna the Weaver', 'Thrasios, Triton Hero']);
+  assert.equal(d.main.reduce((n, e) => n + e.qty, 0), 32);
+  // Without the searched pair the parser can't tell, and keeps one commander as before.
+  assert.equal(parseDeckSections(text).commanders.length, 1);
+});
+
+test('paste: an Arena "Companion" section is left out of the 99, like a sideboard', () => {
+  const d = parseDeckSections('Commander\n1 Kaheera, the Orphanguard\n\nCompanion\n1 Lurrus of the Dream-Den\n\nDeck\n1 Sol Ring\n30 Plains');
+  assert.deepEqual(d.side.map(e => e.name), ['Lurrus of the Dream-Den']);
+  assert.equal(d.main.reduce((n, e) => n + e.qty, 0), 31);
+});
