@@ -80,12 +80,12 @@ test('adds: sideboard first, then a card that closes two rows before one that cl
   assert.deepEqual(r.adds[0].fills, ['Removal', 'Instant']);
   assert.equal(r.adds[0].gapText, 'Removal: you run 1, the average runs 4.');
   assert.deepEqual(r.adds[0].why, [
-    'Also an instant: you run 0, the average runs 2.',
+    'Also an instant: 1 with the other swaps here, the average runs 2.',
     'In your sideboard.',
     '50% of 1,000 decks with this commander run it, against 47% of all decks in these colours.',
   ]);
-  // The second add is written from the rows as the first swap left them.
-  assert.equal(r.adds[1].why[0], 'Also an instant: 1 with the changes here, the average runs 2.');
+  // Each reason counts the row with every other swap made, never halfway through: both instants read the same.
+  assert.equal(r.adds[1].why[0], 'Also an instant: 1 with the other swaps here, the average runs 2.');
   assert.equal(r.unmet.length, 0);
   assert.equal(r.stop, null);
 });
@@ -110,7 +110,7 @@ test('cuts: the lowest synergy goes first, never the lowest share of decks', () 
   const r = swaps(W1);
   const c = r.cuts.find(x => x.name === 'Shared Animosity');
   assert.equal(c.group, 'room');
-  assert.equal(c.why[0], 'Enchantments: 3 with the changes here, the average runs 2.');
+  assert.equal(c.why[0], 'Enchantments: 3 with the other swaps here, the average runs 2.');
   assert.ok(!names(r.cuts).includes('Impact Tremors'));
 });
 
@@ -122,10 +122,26 @@ test('never offered: a card in the list, the commander, a card outside the colou
   assert.ok(names(open.adds).includes('Generous Gift'));
 });
 
+test('a reason\'s numbers match the recount: the row without this card, with every other swap made', () => {
+  // Cut A and add B in the same row type would once read "3 with the changes here" on one and a halfway count on the other.
+  for (const r of [swaps(W1), swaps(W3), swaps(W7), swaps(W11), swaps(W12)]) {
+    const end = Object.fromEntries(r.recount.map(x => [x.label, x.after]));
+    for (const s of [...r.adds, ...r.cuts]) {
+      for (const line of [s.gapText, ...s.why]) {
+        const m = line.match(/^(?:Also an? |It is an? )?([A-Za-z ]+?)(?: too)?: (\d+) with the other swaps here/);
+        if (!m) continue;
+        const sign = s.kind === 'add' ? 1 : -1;
+        const label = Object.keys(end).find(l => l.toLowerCase().startsWith(m[1].toLowerCase().slice(0, 5)));
+        if (label) assert.equal(Number(m[2]) + sign * s.qty, end[label], `${s.name}: ${line}`);
+      }
+    }
+  }
+});
+
 test('every suggestion carries the row it answers, with both numbers', () => {
   for (const r of [swaps(W1), swaps(W3), swaps(W7), swaps(W11), swaps(W12)]) {
     for (const s of [...r.adds, ...r.cuts]) {
-      assert.match(s.gapText, /^[A-Z][a-z ]+: (you run \d+|\d+ with the changes here), the average runs \d+\.$/, s.name);
+      assert.match(s.gapText, /^[A-Z][a-z ]+: (you run \d+|\d+ with the other swaps here), the average runs \d+\.$/, s.name);
       assert.ok(Array.isArray(s.why));
     }
   }

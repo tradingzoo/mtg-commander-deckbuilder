@@ -139,9 +139,22 @@ export function suggestSwaps(input) {
   const now = (k) => rows[k].diff + added[k] - cut[k];
   const count = (k) => rows[k].mine + added[k] - cut[k];
   const touched = (k) => added[k] > 0 || cut[k] > 0;
-  // A row's numbers as words: the list's own, or its numbers with the swaps listed so far.
-  const numbers = (k) => (touched(k) ? `${count(k)} with the changes here, the average runs ${rows[k].avg}` : `you run ${rows[k].mine}, the average runs ${rows[k].avg}`);
+  // A row's numbers as words. They are written once every swap is chosen (see `settle` below), so a reason
+  // never shows a halfway count: the list's own number when no other swap touches the row, otherwise the
+  // number with all the other swaps made. `level` adds ", so this leaves you level" when the end count is the average.
+  const MARK = '\u0001';
+  const numbers = (k, level = false) => `${MARK}${k}|${level ? 1 : 0}${MARK}`;
   const rowLine = (k) => `${LABELS[k]}: ${numbers(k)}.`;
+  const settle = (s) => {
+    const sign = s.kind === 'add' ? 1 : -1;
+    const words = (text) => text.replace(new RegExp(`${MARK}([^|]+)\\|([01])${MARK}`, 'g'), (_, k, level) => {
+      const end = count(k), without = end - sign * s.qty;
+      const lead = without === rows[k].mine ? `you run ${rows[k].mine}` : `${without} with the other swaps here`;
+      return `${lead}, the average runs ${rows[k].avg}${level === '1' && end === rows[k].avg ? ', so this leaves you level' : ''}`;
+    });
+    s.why = s.why.map(words);
+    s.gapText = words(s.gapText);
+  };
   // How far a row that started 2 or more short still is from the average.
   const need = (k) => (rows[k].diff <= -GAP ? Math.max(0, -now(k)) : 0);
 
@@ -255,7 +268,7 @@ export function suggestSwaps(input) {
   const applyCut = (o) => { for (const k of rowsFor(o.c)) cut[k] += 1; o.c.cutQty += 1; cutQty += 1; };
   const undoCut = (o) => { for (const k of rowsFor(o.c)) cut[k] -= 1; o.c.cutQty -= 1; cutQty -= 1; };
 
-  // The words for a suggestion are written from the rows as they stood just before it.
+  // The words for a suggestion; the row numbers in them are filled in once every swap is chosen.
   const describeAdd = (o, slot) => {
     const { c, fills } = o;
     // Listed under the biggest gap it closes (a role before a type on a tie).
@@ -285,7 +298,7 @@ export function suggestSwaps(input) {
     if (c.basic) why.push(`You run ${c.qty} ${c.name}; the average list runs ${avgLands.get(c.key)?.qty || 0}.`);
     else {
       if (!c.roles.length && c.type !== 'Land') why.push('It fills none of the six roles in the table.');
-      for (const r of c.roles) why.push(`It is ${ONE[r]} too: ${numbers(r)}${count(r) - 1 === rows[r].avg ? ', so this leaves you level' : ''}.`);
+      for (const r of c.roles) why.push(`It is ${ONE[r]} too: ${numbers(r, true)}.`);
       why.push(backing(c, stats.size));
     }
     return {
@@ -351,6 +364,8 @@ export function suggestSwaps(input) {
     }
     if (!done) { stop = capped ? 'cap' : 'pair'; break; }
   }
+
+  for (const s of [...adds, ...cuts]) settle(s);
 
   // ---------- the recount ----------
   const unmet = gaps.short.filter(g => need(g.key) > 0).map(g => ({ ...g, left: need(g.key) }));
