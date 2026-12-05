@@ -121,6 +121,46 @@ try {
       await p.waitForSelector('#combos .combo', { timeout: 5000 });
       const ctaps = await smallTaps(p, '.combo .meta a');
       if (ctaps.length) fails.push(`${tag} combo link small tap areas: ${ctaps.join(', ')}`);
+      // Deck links (mock answers). The link box and its button are tap-sized.
+      const lr = await p.evaluate(() => ['#deckLink', '#deckLinkGo'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().height)));
+      if (lr.some(x => x < 44)) fails.push(`${tag} deck link box or Import button under 44 px tall: ${lr.join(', ')}`);
+      const deckState = () => p.evaluate(() => ({ h2: document.querySelector('#cmdr h2')?.textContent || '', cmp: document.querySelector('#compareStatus').textContent,
+        link: document.querySelector('#deckLinkStatus').textContent, card: document.querySelector('#deckCard').hidden ? '' : document.querySelector('#deckCard').innerText.replace(/\s+/g, ' ') }));
+      // a. An Archidekt link in the box for another commander: the partners' average loads, then Compare runs.
+      await p.selectOption('#bracket', '');   // the mock data has the partners' average for all decks only
+      await p.fill('#deckLink', 'https://archidekt.com/decks/1727139/tnt');
+      await p.click('#deckLinkGo');
+      await p.waitForFunction(() => /^Compared 98 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 8000 }).catch(() => {});
+      let ds = await deckState();
+      if (!/Thrasios/.test(ds.h2) || !/^Compared 98 cards \(\d+ sideboard or maybeboard cards and 2 commanders left out\)/.test(ds.cmp) || !/^Imported 98 cards from Archidekt/.test(ds.link)) fails.push(`${tag} Archidekt link import: ${JSON.stringify(ds)}`);
+      if (!/TnT cEDH/.test(ds.card) || !/Open on Archidekt/.test(ds.card)) fails.push(`${tag} Archidekt deck card: "${ds.card.slice(0, 120)}"`);
+      const dtaps = await smallTaps(p, '#deckCard a, #deckCard button');
+      if (dtaps.length) fails.push(`${tag} deck card small tap areas: ${dtaps.join(', ')}`);
+      const dsp = await spill(p, w);
+      if (dsp.length) fails.push(`${tag} deck card spills: ${dsp.join(', ')}`);
+      if (w === 320 || w === 800) await p.locator('#yours').screenshot({ path: `${out}deck-link-${tag}.png` });
+      // b. A Moxfield link pasted on its own into the list box, then Compare: Krenko loads back, no deck name made up.
+      // After an import the list folds away behind "Show and edit the list"; it opens again with one tap.
+      if (!(await p.locator('#mydeck').isHidden()) || !(await p.locator('#editList').isVisible())) fails.push(`${tag} the list did not fold away after an import`);
+      const etaps = await smallTaps(p, '#editList');
+      if (etaps.length) fails.push(`${tag} "Show and edit the list" small tap area`);
+      await p.click('#editList');
+      await p.fill('#mydeck', 'moxfield.com/decks/mockKrenko1');
+      await p.click('#compare');
+      await p.waitForFunction(() => /Krenko/.test(document.querySelector('#cmdr h2')?.textContent) && /^Compared/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 8000 }).catch(() => {});
+      ds = await deckState();
+      if (!/^Compared \d+ cards \(1 commander left out\)/.test(ds.cmp) || !/Krenko, Mob Boss · Moxfield/.test(ds.card)) fails.push(`${tag} Moxfield link pasted in the list box: ${JSON.stringify(ds)}`);
+      // c. Wrong or unreadable links get a plain message where they were typed.
+      await p.fill('#deckLink', 'https://moxfield.com/users/someone');
+      await p.click('#deckLinkGo');
+      if (!/no deck in it/.test(await p.textContent('#deckLinkStatus'))) fails.push(`${tag} a link with no deck gave no message`);
+      await p.fill('#deckLink', 'moxfield.com/decks/mockBusy01');
+      await p.click('#deckLinkGo');
+      await p.waitForFunction(() => document.querySelector('#deckLinkStatus.error') && /busy/.test(document.querySelector('#deckLinkStatus').textContent), null, { timeout: 5000 }).catch(() => fails.push(`${tag} a busy site gave no message`));
+      await p.evaluate(() => scrollTo(0, 0));
+      await p.fill('#commander', 'https://archidekt.com/decks/99999/gone');
+      await p.click('#go');
+      await p.waitForFunction(() => document.querySelector('#status.error') && /private/.test(document.querySelector('#status').textContent), null, { timeout: 5000 }).catch(() => fails.push(`${tag} a missing deck in the commander box gave no message`));
       const sp = await spill(p, w);
       if (sp.length) fails.push(`${tag} results spill: ${sp.join(', ')}`);
       if (w === 390 || w === 800) await p.screenshot({ path: `${out}layout-${tag}.png`, fullPage: true });

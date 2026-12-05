@@ -35,11 +35,11 @@
       <div>
         <p class="eyebrow">Commander · EDH</p>
         <h1>What the average deck runs</h1>
-        <p class="lede">Lands, creatures, spells, removal and ramp for any commander, in every bracket. Paste your list to see how yours compares.</p>
+        <p class="lede">Lands, creatures, spells, removal and ramp for any commander, in every bracket. Paste your list or a Moxfield or Archidekt link to see how yours compares.</p>
       </div>
       <form id="search" class="quick" autocomplete="off">
-        <label class="wide">Commander
-          <input id="commander" name="commander" list="suggest" placeholder="Name or EDHREC link" required>
+        <label class="wide">Commander or deck link
+          <input id="commander" name="commander" list="suggest" placeholder="Name, EDHREC or deck link" required>
         </label>
         <datalist id="suggest"></datalist>
         <label>Bracket
@@ -117,8 +117,16 @@
         <div class="head">
           <p class="eyebrow">Your deck</p>
           <h2>Compare your list</h2>
-          <p class="muted">Paste from Moxfield, Archidekt, Arena or Forge, or plain "1 Sol Ring" lines. A sideboard or maybeboard is left out. Compare it to the average, or find the combos it has and the ones it is one card from.</p>
+          <p class="muted">Import a public Moxfield or Archidekt deck by its link, or paste a list (Moxfield, Archidekt, Arena, Forge or "1 Sol Ring" lines). Sideboards are left out.</p>
         </div>
+        <form id="deckLinkForm" class="linkrow" autocomplete="off" novalidate>
+          <label for="deckLink" class="sr">Moxfield or Archidekt deck link</label>
+          <input id="deckLink" type="text" inputmode="url" placeholder="Moxfield or Archidekt link" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go">
+          <button type="submit" id="deckLinkGo" class="btn dark">Import</button>
+        </form>
+        <p id="deckLinkStatus" class="status" role="status"></p>
+        <div id="deckCard" class="card deckcard" hidden></div>
+        <button type="button" id="editList" class="linkbtn" aria-controls="mydeck" aria-expanded="false" hidden>Show and edit the list</button>
         <label for="mydeck" class="sr">Your decklist</label>
         <textarea id="mydeck" rows="8" placeholder="1 Sol Ring&#10;1 Arcane Signet&#10;30 Mountain&#10;..."></textarea>
         <div class="btnrow">
@@ -146,5 +154,6 @@
   </div>
 
   <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/import-ui.js"></script>
 </body>
 </html>
