@@ -128,11 +128,80 @@ export function offColour(card, colours) {
 }
 
 // "Dáin of the Ancient Halls" -> "Dáin", "Krenko, Mob Boss" -> "Krenko".
-export function shortName(name) {
-  return String(name || '').split(' // ')[0].split(',')[0].split(/ (?:of|the) /)[0].trim();
+// Only a commander's name is cut at " of " ("Sword of the Animist" stays whole).
+export function shortName(name, { commander = false } = {}) {
+  const first = String(name || '').split(' // ')[0].split(',')[0];
+  return (commander ? first.split(/ (?:of|the) /)[0] : first).trim();
 }
 
 const pctText = (x) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 100)}%`);
+
+// What a card does, in a few words, read from its rules text ("counts your artifacts").
+// Each entry: [pattern, words it is about (for the deck count), phrase]. At most two phrases.
+const DOES = [
+  [/search your library for an? (equipment|artifact|dwarf|dragon|vehicle|aura) card/i, (m) => [m[1].toLowerCase()], (m) => `finds you ${/^[aeiou]/i.test(m[1]) ? 'an' : 'a'} ${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}`],
+  [/number of (artifacts|dwarves|dragons|equipment|treasures|vehicles)\b[^.]*you control|for each (artifact|dwarf|dragon|equipment|treasure|vehicle) you control/i,
+    (m) => [{ artifacts: 'artifact', dwarves: 'dwarf', dragons: 'dragon', treasures: 'treasure', vehicles: 'vehicle' }[(m[1] || m[2]).toLowerCase()] || (m[1] || m[2]).toLowerCase()],
+    (m) => `counts your ${({ artifact: 'artifacts', dwarf: 'Dwarves', dragon: 'Dragons', treasure: 'Treasures', vehicle: 'Vehicles', equipment: 'Equipment' })[(m[2] || '').toLowerCase()] || (m[1].toLowerCase() === 'dwarves' ? 'Dwarves' : m[1].toLowerCase() === 'dragons' ? 'Dragons' : m[1].toLowerCase() === 'equipment' ? 'Equipment' : m[1].toLowerCase())}`],
+  [/whenever an? (equipment|artifact|dwarf|dragon|vehicle)\b[^.]*enters/i, (m) => [m[1].toLowerCase()], (m) => `rewards each ${m[1].toLowerCase() === 'artifact' ? 'artifact' : m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()} you play`],
+  [/triggers? an additional time/i, () => [], () => 'doubles its triggers'],
+  [/additional combat phase/i, () => ['combat'], () => 'gives extra combats'],
+  [/whenever equipped creature attacks/i, () => ['attack'], () => 'triggers each time the equipped creature attacks'],
+  [/whenever (?:CARDNAME|this creature|a creature you control|another creature you control) attacks/i, () => ['attack'], () => 'triggers when it attacks'],
+  [/create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes Treasure'],
+  [/creature tokens?/i, () => ['token'], () => 'makes creature tokens'],
+];
+
+export function doesWhat(card) {
+  const t = text(card);
+  const out = [];
+  for (const [re, about, phrase] of DOES) {
+    const m = t.match(re);
+    if (m) out.push({ about: about(m), phrase: phrase(m) });
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+// The reason a loved card fits, read from both cards' rules text, with the deck count that backs it:
+// "Craterclaw Colossus counts your artifacts, and the average Dáin Equipment deck has 19."
+export function reasonLine(loved, commander, { commanderShort, dirLabel, avgCards = [] } = {}) {
+  if (!loved || !commander) return '';
+  const short = commanderShort || shortName(commander.name, { commander: true });
+  const lshort = shortName(loved.name);
+  const does = doesWhat(loved);
+  const deck = `the average ${short}${dirLabel ? ` ${dirLabel}` : ''} deck`;
+  const count = (w) => (TIE_WORDS[w] ? avgCards.reduce((k, e) => k + (e.card && e.card.name !== loved.name && TIE_WORDS[w].has(e.card) ? (e.qty || 1) : 0), 0) : 0);
+  // It is the very thing the commander counts (a Dwarf for Dáin).
+  const isIt = caresAbout(commander).find(w => w !== 'attack' && isWords(loved).includes(w));
+  if (isIt) return `${lshort} is ${aWord(isIt)}, and ${short} counts ${TIE_WORDS[isIt].label}${does.length ? `; it also ${does[0].phrase}` : ''}.`;
+  if (!does.length) return whyLine(loved, commander, { commanderShort: short, dirLabel, avgCards });
+  const what = does.map(d => d.phrase).join(' and ');
+  const word = does.flatMap(d => d.about).find(w => w !== 'attack' && count(w) >= 3);
+  if (word) return `${lshort} ${what}, and ${deck} has ${count(word)} ${TIE_WORDS[word].noun}.`;
+  if (does.some(d => d.about.includes('attack')) && caresAbout(commander).includes('attack')) return `${lshort} ${what}, and ${short} wants to attack every turn.`;
+  return `${lshort} ${what}.`;
+}
+
+const COLOUR_NAMES = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+// "blue and black"
+export function colourWords(list) {
+  const w = (list || []).map(c => COLOUR_NAMES[c] || c);
+  return w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : (w[0] || 'colourless');
+}
+
+// Picks for every loved card at once, each card shown under one loved card only: the one it is
+// played with most often (highest lift). lists: [{ name, picks }] in display order.
+export function shareOut(lists) {
+  const best = new Map();
+  for (const { name, picks } of lists) {
+    for (const p of picks) {
+      const k = p.name.toLowerCase();
+      if (!best.has(k) || p.lift > best.get(k).lift) best.set(k, { lift: p.lift, owner: name });
+    }
+  }
+  return lists.map(({ name, picks }) => ({ name, picks: picks.filter(p => best.get(p.name.toLowerCase()).owner === name) }));
+}
 
 // The share line: "In 31% of Dáin Equipment decks" or "Not in EDHREC's Dáin decks: a surprise pick."
 export function shareLine(stat, where, commanderShort) {
@@ -144,7 +213,7 @@ export function shareLine(stat, where, commanderShort) {
 // avgCards: [{card, qty}] of the average deck being looked at (the direction's, or all decks').
 export function whyLine(loved, commander, { commanderShort, dirLabel, avgCards = [] } = {}) {
   if (!loved || !commander) return '';
-  const short = commanderShort || shortName(commander.name);
+  const short = commanderShort || shortName(commander.name, { commander: true });
   const cCares = caresAbout(commander);
   const lCares = caresAbout(loved);
   const lIs = isWords(loved);
