@@ -166,9 +166,10 @@ $('#search').addEventListener('submit', async (e) => {
 
     render();
     if (fromChip) setStatus($('#status'), '');
-    setStatus(status, [note, missing.length ? `${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : ''].filter(Boolean).join(' '));
-    if (note && !fromChip) setStatus($('#dirStatus'), note);
-    else if (!fromChip) setStatus($('#dirStatus'), '');
+    // The fallback note goes in the Direction card only, where the page scrolls to.
+    setStatus(status, [fromChip ? note : '', missing.length ? `${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : ''].filter(Boolean).join(' '));
+    if (!fromChip) setStatus($('#dirStatus'), note);
+    $('#tryExample').hidden = true;   // the example is for an empty page
     $('#results').hidden = false;
     $('#sectionLinks').hidden = false;   // the header links only work once the sections exist
     if (!fromChip) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -510,7 +511,8 @@ function renderDirection() {
   // The banner shows a card from inside the direction (a Dwarf for Dwarves) when one of them is.
   const leadWord = themeWord(themeLabel());
   const withArt = defining.map(d => lookup(cardCache, d.name)).filter(card => card?.art);
-  const lead = withArt.find(card => mentions(card, leadWord)) || withArt[0];
+  // No art rather than a card from outside the direction (a Dragon for Dwarves).
+  const lead = leadWord ? withArt.find(card => mentions(card, leadWord)) : withArt[0];
   const lines = [`<div class="dirtop">${lead ? `<figure><img src="${esc(lead.art)}" alt="" loading="lazy"><figcaption>${esc(lead.name)}${lead.artist ? ` · art by ${esc(lead.artist)}` : ''}</figcaption></figure>` : ''}
     <div><h3>${esc(themeLabel())}</h3><p class="muted">${n ? `${Number(n).toLocaleString()} deck${n === 1 ? '' : 's'} built this way` : ''}${where ? ` · ${esc(where)}` : ''}${all ? ` · out of ${Number(all.data.commander.num_decks || 0).toLocaleString()}` : ''}</p></div></div>`];
   if (n && n < SMALL_SAMPLE) lines.push(`<p class="warnline">Only ${n} deck${n === 1 ? '' : 's'} built this way, so these numbers are rough.</p>`);
@@ -530,11 +532,14 @@ function renderDirection() {
       : '<p class="note">Nothing moves by 2 or more cards against all decks.</p>');
     if (n && n < TINY_SAMPLE) {
       lines.push(`<p class="note">Too few decks to say which cards define it.</p>`);
-    } else if (defining.length) {
+    } else if (defining.length < 3) {
+      lines.push(`<p class="note">Few cards set ${esc(themeLabel())} apart: most ${esc(c.name || 'of these')} decks already lean this way. The hidden gems below show what else fits.</p>`);
+    }
+    if (n >= TINY_SAMPLE && defining.length) {
       lines.push(`<h4>Cards that define it</h4><ul class="defgrid">${defining.map(d => {
         const card = lookup(cardCache, d.name);
         const img = card?.image ? `<img src="${esc(card.image)}"${card.image_normal ? ` srcset="${esc(card.image)} 146w, ${esc(card.image_normal)} 488w" sizes="(max-width: 480px) 45vw, 170px"` : ''} alt="" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>';
-        return `<li>${img}<span>${esc(d.name)}</span><small>${pct(d.here)} of these decks<br>${d.atLeast ? 'at least ' : ''}${pct(d.everywhere)} of all decks</small></li>`;
+        return `<li>${img}<span>${esc(d.name)}</span><small>${pct(d.here)} of these decks<br>${d.atLeast ? `at least ${Math.floor(d.everywhere * 100)}%` : pct(d.everywhere)} of all decks</small></li>`;
       }).join('')}</ul>`);
     }
   } else {
