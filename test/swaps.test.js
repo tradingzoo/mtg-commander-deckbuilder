@@ -362,6 +362,38 @@ test('brackets: no extra turn in Bracket 1, no mass land denial below Bracket 4'
   assert.deepEqual(at(4), ['Blood Moon', 'Final Fortune']);
 });
 
+// ---------- world 13: which board wipe to add ----------
+// Average (10): 6 Plains, 2 board wipes, Sol Ring, Goblin Chieftain. The list: 6 Plains, Sol Ring, Goblin Chieftain and two
+//   more creatures, so 2 wipes short. Ori is in the most decks but clears only artifacts and enchantments; Kindred Judgment
+//   clears creatures but costs 7; Settle the Wreckage clears creatures for 4.
+const W13 = {
+  target: 10, identity: ['R', 'W'],
+  avg: ['6 Plains', '1 Settle the Wreckage', '1 Kindred Judgment', '1 Sol Ring', '1 Goblin Chieftain'],
+  main: ['6 Plains', '1 Sol Ring', '1 Goblin Chieftain', '1 Goblin Warchief', '1 Goblin Matron'],
+  pool: [played('Ori, Plate Stacker', 0.62, 0.55), played('Kindred Judgment', 0.06, 0.04), played('Settle the Wreckage', 0.15, 0.12)],
+};
+
+test('wipes: one that clears creatures comes before one that does not, and a cheaper one before a 7-mana one', () => {
+  const r = swaps(W13);
+  assert.deepEqual(names(r.adds), ['Settle the Wreckage', 'Kindred Judgment']);
+  assert.ok(r.adds[1].why.includes('It costs 7 mana, so it comes late in a game.'));
+  // Offered on its own, Ori says what it clears.
+  const ori = swaps({ ...W13, pool: [played('Ori, Plate Stacker', 0.62, 0.55)] }).adds.find(s => s.name === 'Ori, Plate Stacker');
+  assert.ok(ori.why.includes('It clears artifacts and enchantments, not creatures.'), ori.why.join(' | '));
+});
+
+test('cuts: a role the list runs more of goes first in the reasons, and a "make room" cut names its row', () => {
+  // 2 over size; creatures run 3 against 1, and Goblin Matron is also a tutor the average list does not run.
+  const r = swaps({ target: 5, avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Siege-Gang Commander', '1 Goblin Matron', '1 Goblin Warchief'] });
+  const matron = r.cuts.find(c => c.name === 'Goblin Matron');
+  assert.ok(matron, names(r.cuts).join(', '));
+  assert.equal(matron.why[0], 'It is a tutor: you run 1, the average runs 0, so this leaves you level.');
+  // A list where every extra card has a needed role: the cut says which row it comes from.
+  const room = swaps({ target: 6, avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Goblin Chieftain', '1 Enlightened Tutor', '1 Gamble'], identity: ['R', 'W'] });
+  assert.match(room.cuts[0].why[0], /^Makes room for the adds\. .* so this one comes from creatures\. Creatures: you run 1, the average runs 1\.$/);
+  for (const c of [...r.cuts, ...room.cuts]) for (const w of c.why) assert.doesNotMatch(w, /Nothing else can go/);
+});
+
 // ---------- worlds 11 and 12: lands ----------
 const W11 = {
   target: 12,

@@ -234,7 +234,8 @@ const RX = {
   impulse: /exile the top (?:\w+ )?cards? of your library[^.]*\.[^.]*\byou may (?:play|cast)\b|exile the top (?:\w+ )?cards? of your library\. (?:until|during)[^.]*you may (?:play|cast)/,
 
   targetedKill: /\b(?:destroy|exile) (?:(?:up to )?(?:one|two|three|four|five|x|\d+) )?(?:other |another )?target\b/,
-  damage: /damage to (?:any target|any other target|(?:up to \w+ )?(?:other |another )?target (?:[\w\s,-]{0,30})?(?:creature|planeswalker|permanent|battle)s?)/,
+  // "damage equal to its power to up to one target creature" (Thorin, Mountain-king; bite spells) counts too.
+  damage: /damage (?:equal to [\w\s'-]{1,40}? )?to (?:any target|any other target|(?:up to \w+ )?(?:other |another )?target (?:[\w\s,-]{0,30})?(?:creature|planeswalker|permanent|battle)s?)/,
   bounce: /return (?:up to \w+ )?(?:other |another )?target (?:[\w\s,-]{0,30})?(?:creature|permanent|artifact|enchantment|planeswalker)s? [^.]*to (?:its|their) (?:owner's|owners'|owner) hands?/,
   shrink: /target (?:[\w\s]{0,30})?creature[^.]{0,40} gets -(?:\d+|x)\/-(?:\d+|x)/,
   fight: /\bfights? (?:up to one )?(?:another )?target\b|\bfight each other\b/,

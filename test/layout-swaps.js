@@ -119,12 +119,14 @@ try {
       const first = await p.locator('#swaps .swap-row .swap-btn').first().textContent();
       if (!before || !first) fails.push(`${tag}: Keep/Skip did nothing`);
       for (const b of await check(p, w)) fails.push(`${tag} after Skip: ${b}`);
+      if (w === 375 || w === 1366) await p.locator('#swaps').screenshot({ path: `${out}swaps-after-skip-${tag}.png` });
       // Scryfall down: the block says so plainly and nothing spills.
       await p.route('**/api/cards*', r => r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Could not reach Scryfall. Try again in a minute.' }) }));
       await p.fill('#mydeck', STATES.over.paste + '\n1 Goblin Matron');
       await p.click('#compare');
       await p.waitForTimeout(1500);
       for (const b of await check(p, w)) fails.push(`${tag} lookup failed: ${b}`);
+      if (w === 375 || w === 1366) await p.locator('#swaps').screenshot({ path: `${out}swaps-lookup-failed-${tag}.png` });
       await p.unroute('**/api/cards*');
     } catch (e) {
       fails.push(`${tag}: ${e.message.split('\n')[0]}`);

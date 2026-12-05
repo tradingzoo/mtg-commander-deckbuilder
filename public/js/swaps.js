@@ -14,6 +14,7 @@ export const HEAVY_MV = 0.25;    // average mana value this far above the averag
 export const MAX_ROWS = 8;       // suggestions shown per list
 export const SMALL_SAMPLE = 30;  // under this many decks EDHREC's numbers are rough
 export const STAPLE = 0.5;       // a card this share of all decks in the colours run is never offered as a cut
+export const LATE = 6;           // a role card at this mana value or more is said to come late, and waits behind cheaper ones
 
 // The rows as the breakdown table names them, and how one card of a row reads inside a sentence.
 export const LABELS = {
@@ -69,6 +70,10 @@ export function gapLine(row) {
 // row for protection, so the list's numbers can never show it is spare: it is never offered as a cut.
 const PROTECTS = /\b(?:hexproof|indestructible|shroud|ward|protection from|phases? out)\b/i;
 const protects = (c) => !c.roles.length && PROTECTS.test(c.card?.oracle_text || '');
+// The card's rules text, both faces.
+const textOf = (c) => c.card?.oracle_text || (c.card?.card_faces || []).map(f => f.oracle_text || '').join('\n');
+// A wipe that touches creatures (Kindred Judgment), not only artifacts and enchantments (Ori, Plate Stacker).
+const hitsCreatures = (c) => /\bcreatures?\b/i.test(textOf(c));
 
 const band = (c) => Math.floor(Math.max(0, c.synergy || 0) * 10 + 1e-9);
 
@@ -204,8 +209,11 @@ export function suggestSwaps(input) {
   // already runs extra card draw). Such a card waits behind one that only fills what is short.
   const strain = (c) => rowsFor(c).filter(k => now(k) + 1 >= GAP).length;
   // Adds that close a row that is 2 or more short, best first: the card that closes two rows at once,
-  // then a card the player already has, then a card that pushes no other row over, then EDHREC's synergy,
-  // then how many decks play it.
+  // then a card the player already has, then a wipe that hits creatures before one that does not, then a role
+  // card under 6 mana before a costlier one, then a card that pushes no other row over, then EDHREC's
+  // synergy, then how many decks play it.
+  const partWipe = (c, fills) => (fills.includes('Board wipes') && !hitsCreatures(c) ? 1 : 0);
+  const late = (c, fills) => (fills.some(k => rows[k].kind === 'role') && c.cmc >= LATE ? 1 : 0);
   const gapAdds = () => {
     const out = [];
     for (const c of cands.values()) {
@@ -213,7 +221,7 @@ export function suggestSwaps(input) {
       if (c.type === 'Land' && !(need('Land') > 0)) continue;   // a land only ever fills a land shortfall
       const fills = rowsFor(c).filter(k => need(k) > 0);
       if (!fills.length) continue;
-      out.push({ c, fills, rank: [fills.length, c.side ? 1 : 0, -strain(c), band(c), c.share || 0] });
+      out.push({ c, fills, rank: [fills.length, c.side ? 1 : 0, -partWipe(c, fills), -late(c, fills), -strain(c), band(c), c.share || 0] });
     }
     return out.sort(byRank);
   };
@@ -278,6 +286,8 @@ export function suggestSwaps(input) {
     if (slot) why.push(`Your list has ${size.total} cards, so this needs no cut. ${rowLine(primary)}`);
     for (const k of fills) if (k !== primary) why.push(`Also ${ONE[k]}: ${numbers(k)}.`);
     if (c.basicGap) why.push(`The average list runs ${c.basicGap.avg} ${c.name}; you run ${c.basicGap.mine}.`);
+    if (c.roles.includes('Board wipes') && !hitsCreatures(c)) why.push(/artifacts? and enchantments?/i.test(textOf(c)) ? 'It clears artifacts and enchantments, not creatures.' : 'It does not clear creatures.');
+    if (c.roles.length && c.cmc >= LATE) why.push(`It costs ${c.cmc} mana, so it comes late in a game.`);
     if (c.side) why.push('In your sideboard.');
     if (!c.basic) { const b = backing(c, 0); if (b) why.push(b); }
     if (c.flags.gameChanger) {
@@ -295,11 +305,15 @@ export function suggestSwaps(input) {
     const { c, tier } = o;
     const why = [];
     if (tier === 2) why.push(rowLine(c.type));
-    if (tier === 1) why.push(`Nothing else can go without touching a role you are short of or level on. ${rowLine(c.type)}`);
+    if (tier === 1) why.push(`Makes room for the adds. Every card in the rows you run 2 or more extra of has a role you need, so this one comes from ${LABELS[c.type].toLowerCase()}. ${rowLine(c.type)}`);
     if (c.basic) why.push(`You run ${c.qty} ${c.name}; the average list runs ${avgLands.get(c.key)?.qty || 0}.`);
     else {
       if (!c.roles.length && c.type !== 'Land') why.push('It fills none of the six roles in the table.');
-      for (const r of c.roles) why.push(`It is ${ONE[r]} too: ${numbers(r, true)}.`);
+      // A role the list runs more of than the average is the stronger reason, so it goes first.
+      for (const r of c.roles) {
+        if (rows[r].mine > rows[r].avg) why.unshift(`It is ${ONE[r]}: ${numbers(r, true)}.`);
+        else why.push(`It is ${ONE[r]} too: ${numbers(r, true)}.`);
+      }
       why.push(backing(c, stats.size));
     }
     return {
