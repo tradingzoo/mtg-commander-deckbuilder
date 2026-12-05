@@ -13,7 +13,23 @@ npm run dev      # live data   → http://localhost:3000
 npm run mock     # built-in test data, no internet needed
 npm test         # card roles, bracket signals, decklist parsing, API routes
 npm run test:layout  # layout bot: phones 320-412 px, tablet, landscape (needs Playwright)
+npm run test:pages   # plain visit to every page at 375/975/1366 px; each must open and fit the screen (needs Playwright)
+npm run walk -- <url> <outDir>  # page walk at 375/975/1366 px: pictures and a log to read (needs Playwright)
 ```
+
+## Automatic checks
+
+Every pull request, and every change to `main`, runs three things on GitHub by itself (`.github/workflows/checks.yml`): `npm test`, the layout bot, and a plain visit to every page in `public/` at 375, 975 and 1366 px (`test/pages.cjs`), so a new page is never passed unseen and no page may be wider than a laptop screen. On a pull request, look for the line **Tests and layout checks**. Other lines there, such as Vercel's, say nothing about the tests.
+
+- Green: all three passed.
+- Red: something failed. Do not merge until you have read why. The run's Summary page says in plain words what failed, and whether it was the change or the check's own setup. If it was the setup, run the check again ("Re-run jobs"). If it stops the same way twice, the check needs fixing and the change is still unchecked.
+- No such line: the pull request has not been checked. That happens when it was opened before the check existed and nothing has been pushed to it since, or when it clashes with `main`. The next push to it starts the check.
+
+The run keeps the layout pictures and logs for 14 days. A red check is a warning. GitHub refuses the merge only while a merge rule on `main` requires this check (Settings, then Branches or Rules).
+
+The layout bot checks the sizes listed at the top of `test/layout.js` (when this was written: phones, an 800 px tablet and a phone on its side). Wider screens are looked at by the walk below.
+
+`npm run walk` (`test/walk.cjs`) is the longer look the weekly overseer check uses. It opens the deckbuilder, the card finder and the game tracker at 375, 975 and 1366 px, uses each the way a person would, takes pictures, and ends its log with a SUMMARY of anything worth a second look: a flow that ends in an error message or a wrong number, parts spilling off the side, cut-off text, small tap areas, script errors, failed requests. Given an earlier run, it lists what is new since then. It does not pass or fail; someone reads it. Point it at the live site (the default) or at `npm run dev`, never at `npm run mock`. Give each walk a folder of its own.
 
 ## Put it online (free)
 
