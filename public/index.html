@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Commander Deckbuilder</title>
-  <meta name="description" content="Average lands, removal, ramp, draw and card types for any Commander deck in each bracket, from EDHREC and Scryfall.">
+  <meta name="description" content="Pick a build direction for any Commander deck, such as equipment, tokens or Dwarves, and see its numbers and the cards that define it, from EDHREC and Scryfall.">
   <meta name="theme-color" content="#fbfaf7">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
@@ -22,6 +22,7 @@
         Commander Deckbuilder
       </a>
       <nav class="links" id="sectionLinks" aria-label="Sections" hidden>
+        <a href="#direction">Directions</a>
         <a href="#breakdown">Breakdown</a>
         <a href="#across">Brackets</a>
         <a href="#yours">Your deck</a>
@@ -34,8 +35,8 @@
     <div class="wrap">
       <div>
         <p class="eyebrow">Commander · EDH</p>
-        <h1>What the average deck runs</h1>
-        <p class="lede">Lands, creatures, spells, removal and ramp for any commander, in every bracket. Paste your list or a Moxfield or Archidekt link to see how yours compares.</p>
+        <h1>Pick a direction for your commander</h1>
+        <p class="lede">See the ways people build any commander, like equipment, tokens or Dwarves. Pick one to see its numbers and the cards that define it. Paste your list or a Moxfield or Archidekt link to see how yours compares.</p>
       </div>
       <form id="search" class="quick" autocomplete="off">
         <label class="wide">Commander or deck link
@@ -59,13 +60,27 @@
             <option value="expensive">Expensive</option>
           </select>
         </label>
-        <button type="submit" id="go" class="btn">Get averages</button>
+        <button type="submit" id="go" class="btn">Find directions</button>
       </form>
       <p id="status" class="status" role="status"></p>
     </div>
   </section>
 
   <div id="results" hidden>
+    <section id="direction" class="tight dirsec" aria-labelledby="dirTitle">
+      <div class="wrap">
+        <div class="card dircard">
+          <p class="eyebrow" id="dirEyebrow">Directions</p>
+          <h2 id="dirTitle">Which way to build</h2>
+          <p class="muted">Each direction is EDHREC's average of the decks built that way. Pick one and everything below follows it.</p>
+          <div id="dirChips" class="chips" role="group" aria-label="Build directions"></div>
+          <button type="button" id="dirMore" class="linkbtn" hidden>More directions</button>
+          <p id="dirStatus" class="status" role="status"></p>
+          <div id="dirInfo" class="dirinfo"></div>
+        </div>
+      </div>
+    </section>
+
     <div id="facts" class="facts"></div>
 
     <section class="tight">

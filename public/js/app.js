@@ -3,12 +3,17 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
+import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, themeWord, mentions } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const cardCache = new Map();   // lowercase name -> card
-const state = { avg: null, mine: null, commander: null, open: new Set(), cross: null };
+// theme: the chosen build direction (EDHREC theme slug) or null for all decks. all: the all-decks answer and
+// summary at the same filters, kept while a direction is chosen so the page can say what the direction changes.
+const state = { avg: null, mine: null, commander: null, open: new Set(), cross: null, theme: null, all: null };
+// Set by a tap on a direction chip just before the search runs again; undefined = not a chip tap.
+let nextTheme;
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -89,22 +94,43 @@ $('#search').addEventListener('submit', async (e) => {
   if (linked.budget) $('#budget').value = linked.budget;
   const bracket = $('#bracket').value;
   const budget = $('#budget').value;
-  const status = $('#status');
+  // The direction: a chip tap, else one in an EDHREC link, else the one already chosen for this commander
+  // (or remembered from the last visit). A different commander starts at all decks.
+  const fromChip = nextTheme !== undefined;
+  const last = store.get('last');
+  const theme = fromChip ? nextTheme
+    : themeFromInput(input) || (state.commander ? (state.commander.slug === slug ? state.theme : null)
+      : (last?.theme && slugFromInput(last.input || '') === slug ? last.theme : null)) || null;
+  nextTheme = undefined;
+  // A chip tap reports in the Direction card, where the person is looking; a search reports under the form.
+  const status = fromChip ? $('#dirStatus') : $('#status');
   if (!slug) return setStatus(status, 'Enter a commander name.', true);
 
   $('#go').disabled = true;
-  setStatus(status, 'Getting the average deck from EDHREC…');
+  document.querySelectorAll('#dirChips button').forEach(b => { b.disabled = true; });
+  setStatus(status, theme ? 'Getting this direction\'s decks from EDHREC…' : 'Getting the average deck from EDHREC…');
   try {
     const params = new URLSearchParams({ slug });
     if (bracket) params.set('bracket', bracket);
     if (budget) params.set('budget', budget);
-    const data = await api(`/api/edhrec?${params}`);
+    const themed = new URLSearchParams(params);
+    if (theme) themed.set('theme', theme);
+    // With a direction, all decks at the same filters come too: the page compares the two.
+    const [data, allData] = await Promise.all([
+      api(`/api/edhrec?${themed}`),
+      theme ? api(`/api/edhrec?${params}`).catch(() => null) : Promise.resolve(null),
+    ]);
 
     const entries = parseDecklist(data.deck.join('\n'));
-    setStatus(status, `Looking up ${entries.length} cards on Scryfall…`);
-    const missing = await loadCards(entries.map(x => x.name));
+    const allEntries = allData ? parseDecklist(allData.deck.join('\n')) : [];
+    setStatus(status, `Looking up ${new Set([...entries, ...allEntries].map(x => x.name)).size} cards on Scryfall…`);
+    const missing = await loadCards([...entries, ...allEntries].map(x => x.name));
 
     state.commander = data;
+    state.lastInput = input;
+    state.theme = theme || null;
+    state.all = allData ? { data: allData, entries: allEntries, summary: analyze(allEntries, commandersOf(allData, input)) } : null;
+    state.avgEntries = entries;
     state.avg = analyze(entries, commandersOf(data, input));
     state.open.clear();
     state.cross = null;
@@ -113,17 +139,20 @@ $('#search').addEventListener('submit', async (e) => {
     // An emptied paste box means that deck is gone: a new search does not keep comparing it.
     if (!$('#mydeck').value.trim()) { state.mine = null; state.mineEntries = null; setStatus($('#compareStatus'), ''); }
     if (state.mineEntries) state.mine = analyze(state.mineEntries, state.mineOwnCommander ? [] : commandersOf(data, input));
-    store.set('last', { input, bracket, budget });
+    store.set('last', { input, bracket, budget, theme: state.theme });
 
     render();
+    if (fromChip) setStatus($('#status'), '');
     setStatus(status, missing.length ? `Done. ${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : '');
     $('#results').hidden = false;
     $('#sectionLinks').hidden = false;   // the header links only work once the sections exist
-    $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!fromChip) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    announceTheme();
   } catch (err) {
     setStatus(status, err.message, true);
   } finally {
     $('#go').disabled = false;
+    document.querySelectorAll('#dirChips button').forEach(b => { b.disabled = false; });
   }
 });
 
@@ -316,7 +345,7 @@ function render() {
   const pips = (c.color_identity.length ? c.color_identity : ['C']).map(x => `<span class="pip ${esc(x)}">${esc(x)}</span>`).join('');
   const b0 = bracketById(data.bracket);
   const BUDGET_LABELS = { budget: 'Budget', expensive: 'Expensive' };
-  const filters = [b0 ? `Bracket ${b0.number} · ${b0.name}` : data.bracket, BUDGET_LABELS[data.budget] || data.budget].filter(Boolean).join(' · ');
+  const filters = [b0 ? `Bracket ${b0.number} · ${b0.name}` : data.bracket, BUDGET_LABELS[data.budget] || data.budget, themeLabel() && `Direction: ${themeLabel()}`].filter(Boolean).join(' · ');
   $('#cmdr').innerHTML = `
     ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : ''}
     <div>
@@ -353,7 +382,85 @@ function render() {
   renderBracketNote();
   renderFacts();
   renderCurve();
+  renderDirection();
 }
+
+// ---------- directions (EDHREC themes) ----------
+
+const theme = () => (state.theme ? state.commander?.themes?.find(t => t.slug === state.theme) || { slug: state.theme, value: state.theme, count: null } : null);
+const themeLabel = () => theme()?.value || '';
+const themeDecks = () => Number(state.commander?.commander?.num_decks) || theme()?.count || 0;
+const DIR_SHOWN = 8;
+let dirAll = false;   // "More directions" opened
+
+// Lets other parts of the page (the cut and add block) follow the chosen direction.
+function announceTheme() {
+  const t = theme();
+  document.dispatchEvent(new CustomEvent('cdb:theme', { detail: { slug: t ? t.slug : null, value: t ? t.value : 'All decks', count: t ? themeDecks() : Number(state.commander?.commander?.num_decks) || null } }));
+}
+
+function renderDirection() {
+  const data = state.commander;
+  const themes = data.themes || [];
+  const allCount = state.all ? state.all.data.commander.num_decks : data.commander.num_decks;
+  const sel = state.theme;
+  $('#dirEyebrow').textContent = `Directions · ${data.commander.name || data.slug}`;
+  const chip = (slug, label, count) => `<button type="button" class="chip" data-theme="${esc(slug)}" aria-pressed="${(slug || null) === sel ? 'true' : 'false'}">${esc(label)}${count ? `<small>${Number(count).toLocaleString()}</small>` : ''}</button>`;
+  // The chosen direction always shows, even when it is past the first eight.
+  const shown = dirAll ? themes : themes.filter((t, i) => i < DIR_SHOWN || t.slug === sel);
+  $('#dirChips').innerHTML = chip('', 'All decks', allCount) + shown.map(t => chip(t.slug, t.value, t.count)).join('');
+  $('#dirMore').hidden = dirAll || themes.length <= shown.length;
+  $('#dirMore').textContent = `More directions (${themes.length - shown.length})`;
+  if (!themes.length) $('#dirChips').insertAdjacentHTML('beforeend', '<p class="note">EDHREC lists no directions for this commander yet.</p>');
+
+  const b = bracketById(data.bracket);
+  const where = [b ? `Bracket ${b.number}` : '', data.budget ? ({ budget: 'budget', expensive: 'expensive' }[data.budget]) : ''].filter(Boolean).join(', ');
+  if (!sel) {
+    $('#dirInfo').innerHTML = `<p class="muted">Showing all ${allCount ? Number(allCount).toLocaleString() + ' ' : ''}decks${where ? ` (${esc(where)})` : ''}. Pick a direction to see what changes and the cards that define it.</p>`;
+    return;
+  }
+  const n = themeDecks();
+  const lines = [`<h3>${esc(themeLabel())} <small>${n ? `${Number(n).toLocaleString()} deck${n === 1 ? '' : 's'}` : ''}${where ? ` · ${esc(where)}` : ''}</small></h3>`];
+  if (n && n < SMALL_SAMPLE) lines.push(`<p class="warnline">Only ${n} deck${n === 1 ? '' : 's'} built this way, so these numbers are rough.</p>`);
+  if (state.all) {
+    const a = state.all.summary, t = state.avg;
+    const rows = metrics().filter(r => !r.group && !r.sub && !/^Bracket floor|^Cards \(/.test(r.label))
+      .map(r => ({ label: r.label, a: r.get(a), b: r.get(t), mv: r.label === 'Average mana value' }));
+    // The direction's own word first ("Cards about Equipment"), whenever either deck has any.
+    const word = themeWord(themeLabel());
+    const about = (list) => list.reduce((n, e) => n + (commandersOf(data).includes(e.name) ? 0 : mentions(lookup(cardCache, e.name), word) ? e.qty : 0), 0);
+    const own = word ? { label: `Cards about ${themeLabel()}`, a: about(state.all.entries), b: about(state.avgEntries || []) } : null;
+    const moved = [...(own && (own.a || own.b) ? [{ ...own, d: own.b - own.a }] : []), ...shifts(rows)];
+    lines.push('<h4>What this direction changes</h4>');
+    lines.push(moved.length
+      ? `<ul class="shiftlist">${moved.map(r => `<li><span>${esc(r.label)}</span><b>${fmt(r.a)} → ${fmt(r.b)}</b><i class="${r.d > 0 ? 'up' : 'down'}">${r.d > 0 ? '+' : '−'}${fmt(Math.abs(Number(r.d.toFixed(2))))}</i></li>`).join('')}</ul>`
+      : '<p class="note">No row moves by 2 or more cards against all decks.</p>');
+    const defining = definingCards(data.cards, state.all.data.cards, { exclude: commandersOf(data) });
+    if (defining.length) {
+      lines.push(`<h4>Cards that define it</h4><ul class="defining">${defining.map(c => `<li><span>${esc(c.name)}</span><small>${pct(c.here)} of ${esc(themeLabel())} decks · ${pct(c.everywhere)} of all</small></li>`).join('')}</ul>`);
+    }
+  } else {
+    lines.push('<p class="note">All decks could not be loaded, so the changes are not shown. Try again in a minute.</p>');
+  }
+  $('#dirInfo').innerHTML = lines.join('');
+}
+
+$('#dirChips').addEventListener('click', (e) => {
+  const btn = e.target.closest('button.chip');
+  if (!btn || btn.disabled) return;
+  const slug = btn.dataset.theme || null;
+  if (slug === state.theme) return;
+  nextTheme = slug;
+  // Search again for the commander on screen, even if the box now holds something else.
+  if (state.lastInput != null) $('#commander').value = state.lastInput;
+  $('#search').requestSubmit();
+});
+
+$('#dirMore').addEventListener('click', () => {
+  dirAll = true;
+  renderDirection();
+  $('#dirChips button.chip:nth-of-type(' + (DIR_SHOWN + 2) + ')')?.focus();
+});
 
 // Facts strip under the hero, and the sticky bar on phones.
 function renderFacts() {
@@ -368,7 +475,7 @@ function renderFacts() {
   $('#facts').innerHTML = `<div class="wrap">${facts.map(([v, l]) => `<div><b>${esc(v)}</b><small>${esc(l)}</small></div>`).join('')}</div>`;
   $('#mbarTitle').textContent = data.commander.name || data.slug;
   // The second half stays together, so on a narrow phone the line breaks between the two facts.
-  $('#mbarSub').innerHTML = `<span class="dots">${dots([...(b ? [`Bracket ${b.number}`, esc(b.name)] : ['All brackets']), `average list: Bracket ${esc(avg.signals.floor.bracket)}+`])}</span>`;
+  $('#mbarSub').innerHTML = `<span class="dots">${dots([...(b ? [`Bracket ${b.number}`, esc(b.name)] : ['All brackets']), ...(themeLabel() ? [esc(themeLabel())] : []), `average list: Bracket ${esc(avg.signals.floor.bracket)}+`])}</span>`;
   $('#mbar').hidden = false;
 }
 
@@ -415,11 +522,12 @@ $('#crossGo').addEventListener('click', async () => {
   const status = $('#crossStatus');
   if (!data) return;
   $('#crossGo').disabled = true;
-  setStatus(status, 'Getting all five bracket averages from EDHREC…');
+  setStatus(status, state.theme ? `Getting all five bracket averages for ${themeLabel()} from EDHREC…` : 'Getting all five bracket averages from EDHREC…');
   try {
     const results = await Promise.allSettled(BRACKETS.map(b => {
       const params = new URLSearchParams({ slug: data.slug, bracket: b.id });
       if (data.budget) params.set('budget', data.budget);
+      if (state.theme) params.set('theme', state.theme);
       return api(`/api/edhrec?${params}`);
     }));
     const decks = results.map(r => (r.status === 'fulfilled' ? r.value : null));

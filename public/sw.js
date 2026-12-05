@@ -1,6 +1,6 @@
 // Offline shell: the app screens load without signal; deckbuilder data still needs a connection.
-const CACHE = 'deckbuilder-v16';
-const SHELL = ['/', '/index.html', '/style.css', '/js/app.js', '/js/classify.js', '/js/brackets.js', '/js/combos.js', '/js/deck-import.js', '/js/import-ui.js', '/find.html', '/js/find.js', '/find-sealed.html', '/find-deals.html', '/js/find-sealed.js', '/js/region.js', '/find.webmanifest', '/manifest.webmanifest', '/icons/icon-192.png',
+const CACHE = 'deckbuilder-v17';
+const SHELL = ['/', '/index.html', '/style.css', '/js/app.js', '/js/classify.js', '/js/brackets.js', '/js/combos.js', '/js/deck-import.js', '/js/import-ui.js', '/js/directions.js', '/find.html', '/js/find.js', '/find-sealed.html', '/find-deals.html', '/js/find-sealed.js', '/js/region.js', '/find.webmanifest', '/manifest.webmanifest', '/icons/icon-192.png',
   '/tracker.html', '/tracker.css', '/js/tracker.js', '/js/tracker-core.js', '/tracker.webmanifest', '/icons/tracker-192.png', '/icons/tracker-180.png'];
 
 self.addEventListener('install', (e) => {

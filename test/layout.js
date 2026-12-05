@@ -82,6 +82,32 @@ try {
       if (w <= 640) { const small = await p.$$eval('input:not([type=hidden]), select, textarea', els => els.filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.name || e.tagName)); if (small.length) fails.push(`${tag} fields under 16 px (iPhone zooms): ${small.join(', ')}`); }
       const homeTaps = await smallTaps(p, 'header.top a');
       if (homeTaps.length) fails.push(`${tag} home small tap areas: ${homeTaps.join(', ')}`);
+      // Directions: chips with deck counts, a tap reloads the page for that direction and tells the page (cdb:theme).
+      await p.evaluate(() => { window.__themes = []; document.addEventListener('cdb:theme', e => window.__themes.push(e.detail)); });
+      await p.fill('#commander', 'Krenko, Mob Boss');
+      await p.click('#go');
+      await p.waitForSelector('#results:not([hidden]) #dirChips .chip', { timeout: 5000 });
+      const chips = await p.$$eval('#dirChips .chip', els => els.map(e => [e.dataset.theme, e.getAttribute('aria-pressed'), e.textContent.trim()]));
+      if (chips.length !== 6 || chips[0][1] !== 'true' || !/^All decks/.test(chips[0][2]) || !/Goblins\s*4,100/.test(chips[1][2])) fails.push(`${tag} direction chips wrong: ${JSON.stringify(chips)}`);
+      const chipTaps = await smallTaps(p, '#dirChips .chip, #dirMore');
+      if (chipTaps.length) fails.push(`${tag} direction chips under 40 px tall: ${chipTaps.join(', ')}`);
+      await p.click('#dirChips .chip[data-theme="goblins"]');
+      await p.waitForFunction(() => document.querySelector('.chip[data-theme="goblins"]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.chip').disabled, null, { timeout: 5000 })
+        .catch(() => fails.push(`${tag} tapping a direction did not select it`));
+      const dir = await p.evaluate(() => ({ info: document.querySelector('#dirInfo').innerText, cmdr: document.querySelector('#cmdr').textContent, facts: document.querySelector('#facts').textContent, ev: window.__themes.at(-1) }));
+      if (!/What this direction changes/i.test(dir.info) || !/Cards that define it/i.test(dir.info) || !/Goblin Chieftain/.test(dir.info)) fails.push(`${tag} direction details missing: "${dir.info.replace(/\s+/g, ' ').slice(0, 120)}"`);
+      if (!/Direction: Goblins/.test(dir.cmdr) || !/4,100/.test(dir.facts)) fails.push(`${tag} the page does not follow the direction (commander card or facts)`);
+      if (dir.ev?.slug !== 'goblins' || dir.ev?.count !== 4100) fails.push(`${tag} cdb:theme event wrong: ${JSON.stringify(dir.ev)}`);
+      const dirSpill = await spill(p, w);
+      if (dirSpill.length) fails.push(`${tag} direction card spills: ${dirSpill.join(', ')}`);
+      await p.screenshot({ path: `${out}${tag}-direction.png`, fullPage: false });
+      await p.click('#dirChips .chip[data-theme="burn"]');
+      await p.waitForFunction(() => /rough/.test(document.querySelector('#dirInfo').textContent), null, { timeout: 5000 }).catch(() => fails.push(`${tag} a direction with 8 decks gives no small-sample warning`));
+      await p.click('#dirChips .chip[data-theme=""]');
+      await p.waitForFunction(() => document.querySelector('.chip[data-theme=""]')?.getAttribute('aria-pressed') === 'true' && /Showing all/.test(document.querySelector('#dirInfo').textContent), null, { timeout: 5000 })
+        .catch(() => fails.push(`${tag} All decks did not go back`));
+      if ((await p.evaluate(() => window.__themes.at(-1)))?.slug !== null) fails.push(`${tag} cdb:theme does not say all decks`);
+
       await p.fill('#commander', 'https://edhrec.com/commanders/krenko-mob-boss/core');
       await p.click('#go');
       await p.waitForSelector('#results:not([hidden])', { timeout: 5000 });

@@ -304,3 +304,33 @@ footer a { color: var(--brand-2); }
 .rswitch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tag.link { background: #f3e6c8; color: var(--mine); }
 .listings li > div.price { flex: none; } /* long prices ("A$1,299.95") never squeeze into the name column */
+
+/* Direction picker (EDHREC themes): chips with deck counts, what the direction changes, the cards that define it */
+.dirsec { padding-block: 1.25rem .25rem; }
+.dircard h2 { font-size: clamp(1.6rem, 5vw, 2.1rem); margin-bottom: .35rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+.chip { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: .5rem .95rem; border-radius: 999px;
+  border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); font: 600 .95rem/1.1 var(--f-body); cursor: pointer; }
+.chip small { font-weight: 500; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip:hover { border-color: var(--brand-2); }
+.chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.chip[aria-pressed="true"] small { color: var(--on-brand); opacity: .85; }
+.chip:disabled { opacity: .6; cursor: progress; }
+.dircard #dirMore { margin-top: .25rem; }
+.dircard #dirStatus { margin-top: .4rem; }
+.dirinfo { display: flex; flex-direction: column; gap: .6rem; }
+.dirinfo h3 { font: 400 1.45rem/1.15 var(--f-display); }
+.dirinfo h3 small { font: 500 .9rem/1 var(--f-body); color: var(--muted); margin-left: .25rem; }
+.dirinfo h4 { font: 500 .74rem/1 var(--f-label); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); margin: .6rem 0 0; }
+.warnline { color: var(--warn); font-weight: 600; }
+.shiftlist, .defining { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
+.shiftlist li, .defining li { display: flex; align-items: baseline; gap: .6rem; padding: .45rem 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.shiftlist li:last-child, .defining li:last-child { border-bottom: 0; }
+.shiftlist span, .defining span { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.shiftlist b { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shiftlist i { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+.shiftlist i.up, .shiftlist i.down { color: var(--ink); } /* a change is neither good nor bad here */
+.defining small { flex: none; color: var(--muted); font-size: .85rem; text-align: right; }
+@media (max-width: 480px) { .defining li { flex-direction: column; gap: .1rem; } .defining small { text-align: left; } }
+@media (min-width: 900px) { .dirinfo .shiftlist, .dirinfo .defining { grid-template-columns: 1fr 1fr; column-gap: 2rem; } .shiftlist li:last-child, .defining li:last-child { border-bottom: 1px solid var(--line); } .defining li { flex-direction: column; gap: .1rem; } .defining small { text-align: left; } }
+#results { scroll-margin-top: 4.25rem; }
