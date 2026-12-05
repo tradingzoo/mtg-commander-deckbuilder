@@ -1,5 +1,5 @@
 // Offline shell: the app screens load without signal; deckbuilder data still needs a connection.
-const CACHE = 'deckbuilder-v10';
+const CACHE = 'deckbuilder-v11';
 const SHELL = ['/', '/index.html', '/style.css', '/js/app.js', '/js/classify.js', '/js/brackets.js', '/js/combos.js', '/find.html', '/js/find.js', '/find-sealed.html', '/find-deals.html', '/js/find-sealed.js', '/js/region.js', '/find.webmanifest', '/manifest.webmanifest', '/icons/icon-192.png',
   '/tracker.html', '/tracker.css', '/js/tracker.js', '/js/tracker-core.js', '/tracker.webmanifest', '/icons/tracker-192.png', '/icons/tracker-180.png'];
 
