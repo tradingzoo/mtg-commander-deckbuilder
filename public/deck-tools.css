@@ -192,6 +192,8 @@ details.dk-menu[open] > summary { background: var(--surface); }
 .dk-total b { font: 700 clamp(1.9rem, 8vw, 2.4rem)/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; white-space: nowrap; transition: opacity .25s ease; }
 .dk-total span { color: var(--muted); font-size: .88rem; }
 /* the second total is a quiet reference beside the big one */
+.dk-totals:has(.dk-big ~ .dk-small) { column-gap: 1.3rem; }
+.dk-total.dk-big { flex-basis: 8rem; }
 .dk-total.dk-small { flex-grow: 0; }
 .dk-big ~ .dk-small { padding-left: 1.1rem; border-left: 1px solid var(--line); align-self: end; }
 .dk-total.dk-small b { font-size: clamp(1.25rem, 5vw, 1.5rem); }
