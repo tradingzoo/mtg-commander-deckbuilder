@@ -1,0 +1,265 @@
+# Runs by itself on every pull request and on every change to main: the unit tests, the layout bot, and a plain
+# visit to any page the layout bot does not open yet.
+# Green means all of them passed. Red means something failed: do not merge until you have read why. The run's
+# Summary page says in plain words what failed, and whether it was the change or the check's own setup.
+#
+# Notes for whoever edits this file:
+# - If a merge rule (branch protection or a ruleset) is ever switched on for main, it will look for this job's
+#   name, "Tests and layout checks". Rename the job and the rule together, or pull requests will wait for the
+#   old name forever.
+# - PLAYWRIGHT_VERSION is kept the same as the Playwright in Claude's cloud sessions, so a thread's own
+#   `npm run test:layout` and this check agree. To see that version: node -p "require('playwright/package.json').version"
+# - GitHub's own actions are used by their major tag (@v7), which takes their fixes by itself. Pinning them to
+#   a commit and letting Dependabot raise them was weighed and not taken: its pull requests are not drafts and
+#   would add noise for one owner. The weekly overseer check looks for a newer major instead.
+# - Every long step has its own time limit, shorter than the job's, so a hang still ends with a Summary.
+# - There are no devDependencies on purpose: Vercel would install them on every deploy.
+# - Nothing here deploys, merges or changes the app. It only reads the code and runs the checks.
+name: App checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# "shell: bash" also turns on pipefail, so a failing test still fails its step when the output is piped into a log file.
+defaults:
+  run:
+    shell: bash
+
+# A newer push to the same pull request stops that pull request's older run. Every other run (each change to
+# main, each run started by hand) is in a group of its own, so none of them is ever cut short or dropped.
+concurrency:
+  group: app-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Tests and layout checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PLAYWRIGHT_VERSION: '1.63.0'
+      # How long each part may run before it is stopped. Normal times: 3 s, 30 s, 45 s and a few seconds.
+      UNIT_LIMIT: 3m
+      INSTALL_LIMIT: 6m
+      BOT_LIMIT: 4m
+      PAGES_LIMIT: 3m
+    steps:
+      - name: Get the code
+        id: code
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        id: node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Unit tests (card roles, brackets, decklists, finder, tracker, API routes)
+        id: unit
+        run: |
+          mkdir -p test/out
+          code=0
+          timeout -k 10s "$UNIT_LIMIT" npm test 2>&1 | tee test/out/unit.log || code=$?
+          if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+            echo "STOPPED: the unit tests were still running after $UNIT_LIMIT" | tee -a test/out/unit.log
+          fi
+          [ "$code" = 0 ] || exit "$code"
+          # A run in which no test ran must not count as a pass.
+          if ! grep -Eq '^(# |ℹ )tests [1-9]' test/out/unit.log; then
+            echo "NO TESTS RAN" | tee -a test/out/unit.log
+            exit 1
+          fi
+
+      - name: Install Playwright and Chromium (for the layout bot)
+        id: setup
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        run: |
+          timeout -k 10s "$INSTALL_LIMIT" npm install --no-save --no-package-lock "playwright@${PLAYWRIGHT_VERSION}"
+          timeout -k 10s "$INSTALL_LIMIT" npx playwright install --with-deps chromium
+
+      - name: Layout bot (every main screen on test data, phone to tablet sizes)
+        id: layout
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          mkdir -p test/out
+          # One try of the layout bot. A try that hangs is stopped, so the run still ends with a report.
+          run_bot() {
+            local code=0
+            timeout -k 10s "$BOT_LIMIT" npm run test:layout 2>&1 | tee test/out/layout.log || code=$?
+            if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+              echo "STOPPED: the layout bot was still running after $BOT_LIMIT" | tee -a test/out/layout.log
+            fi
+            return "$code"
+          }
+          if run_bot; then
+            echo "first try passed"
+          else
+            # One more try, to tell a real layout fault from a slow machine.
+            mv test/out/layout.log test/out/layout-first-try.log
+            echo "The layout bot failed. Running it once more."
+            run_bot   # a second failure ends this step here, and the check is red
+            # Reached only when the second try passed. That is flagged, not hidden.
+            echo "::warning title=Layout bot is flaky::It failed on its first try and passed on its second, so this check is green. The first try's output is layout-first-try.log in the run's download."
+          fi
+          # The bot must say it passed. Silence must not count as a pass.
+          grep -q '^LAYOUT PASSED' test/out/layout.log
+
+      - name: Pages the layout bot does not open yet (a plain visit at 375, 975 and 1366 px)
+        id: pages
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          mkdir -p test/out
+          code=0
+          timeout -k 10s "$PAGES_LIMIT" npm run test:pages 2>&1 | tee test/out/pages.log || code=$?
+          if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+            echo "STOPPED: the page check was still running after $PAGES_LIMIT" | tee -a test/out/pages.log
+          fi
+          [ "$code" = 0 ] || exit "$code"
+          # It must say it passed. Silence must not count as a pass.
+          grep -q '^PAGES PASSED' test/out/pages.log
+
+      - name: Say what happened, in plain words
+        if: ${{ !cancelled() }}
+        env:
+          CODE: ${{ steps.code.outcome }}
+          NODE: ${{ steps.node.outcome }}
+          UNIT: ${{ steps.unit.outcome }}
+          SETUP: ${{ steps.setup.outcome }}
+          LAYOUT: ${{ steps.layout.outcome }}
+          PAGES: ${{ steps.pages.outcome }}
+        run: |
+          set +e   # this step only reports. It must never change the result of the check.
+          # Names of the failed tests, one per line. Node prints them as "not ok 12 - name" or "✖ name (1.2ms)",
+          # and its "✖ failing tests:" heading is not a test.
+          failed_tests() { grep -E '^[[:space:]]*(not ok [0-9]+ -|✖) ' test/out/unit.log 2>/dev/null | sed -E 's/^[[:space:]]*(not ok [0-9]+ - |✖ )//; s/ \([0-9.]+ ?ms\)$//' | grep -vx 'failing tests:' | sort -u; }
+          # The lines a check printed under its "... FAILED:" heading.
+          failed_list() { sed -n "/^$1 FAILED/,\$p" "$2" 2>/dev/null | sed 1d | sed -E 's/^[[:space:]]+//' | grep -v -e '^$' -e '^STOPPED: '; }
+          stopped() { grep -m1 '^STOPPED: ' "$1" 2>/dev/null | sed 's/^STOPPED: //'; }
+          # Three answers are possible: all passed; something the change answers for failed; or the check itself
+          # could not do its work (GitHub or a download failed), which says nothing about the change.
+          if [ "$UNIT" = success ] && [ "$LAYOUT" = success ] && [ "$PAGES" = success ]; then verdict=passed
+          elif [ "$UNIT" = failure ] || [ "$LAYOUT" = failure ] || [ "$PAGES" = failure ]; then verdict=failed
+          else verdict=stuck; fi
+          {
+            if [ "$verdict" = passed ]; then
+              echo "## Passed"
+              echo "- Unit tests: $(grep -E '^(# |ℹ )pass ' test/out/unit.log | sed -E 's/^(# |ℹ )pass //') passed, none failed."
+              echo "- Layout bot: $(grep '^LAYOUT PASSED' test/out/layout.log)."
+              echo "- Other pages: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
+              if [ -f test/out/layout-first-try.log ]; then echo "- Note: the layout bot failed on its first try and passed on its second. That is a flaky check, worth a look."; fi
+            else
+              if [ "$verdict" = failed ]; then
+                echo "## This change did not pass. Do not merge it."
+              else
+                echo "## The check itself could not run. This says nothing about the change."
+                echo "Run it again (the \"Re-run jobs\" button on this page). If it stops the same way a second time, the check's own setup needs fixing, and the change is still unchecked: do not merge on the strength of this run."
+              fi
+              if [ "$UNIT" = failure ]; then
+                echo "### Unit tests failed"
+                if [ -n "$(stopped test/out/unit.log)" ]; then
+                  echo "They were stopped: $(stopped test/out/unit.log). Something in the tests or in the change never finishes."
+                elif grep -q '^NO TESTS RAN' test/out/unit.log; then
+                  echo "No tests ran at all. The test command or the test files are broken."
+                elif [ -n "$(failed_tests)" ]; then
+                  echo '```'; failed_tests | sed -n '1,40p'; echo '```'
+                else
+                  echo "The test run stopped without naming a test. The last lines it printed:"
+                  echo '```'; tail -n 15 test/out/unit.log; echo '```'
+                fi
+              elif [ "$UNIT" = success ]; then
+                echo "- Unit tests passed."
+              else
+                echo "- Unit tests did not run."
+              fi
+              if [ "$CODE" != success ] || [ "$NODE" != success ]; then
+                echo "### The check could not start"
+                echo "GitHub could not fetch the code or set up Node, so nothing was tested. This is not a fault in the change."
+              elif [ "$SETUP" = failure ]; then
+                echo "### The check could not set itself up"
+                echo "Playwright or Chromium did not install, so the layout bot and the page check never ran. This is not a fault in the change."
+              fi
+              if [ "$LAYOUT" = failure ]; then
+                if [ -f test/out/layout-first-try.log ]; then echo "### Layout bot failed (twice in a row)"; else echo "### Layout bot failed"; fi
+                if [ -n "$(failed_list LAYOUT test/out/layout.log)" ]; then
+                  echo '```'; failed_list LAYOUT test/out/layout.log | sed -n '1,40p'; echo '```'
+                elif [ -n "$(stopped test/out/layout.log)" ]; then
+                  echo "It was stopped: $(stopped test/out/layout.log). A page or the bot itself never finishes."
+                else
+                  echo "It stopped without its usual list of faults. The last lines it printed:"
+                  echo '```'; tail -n 15 test/out/layout.log; echo '```'
+                fi
+                echo "Pictures and the full logs are in the run's download (\"check-output\")."
+              elif [ "$LAYOUT" = success ]; then
+                echo "- Layout bot passed."
+              else
+                echo "- Layout bot did not run."
+              fi
+              if [ "$PAGES" = failure ]; then
+                echo "### A page the layout bot does not open failed its plain visit"
+                if [ -n "$(failed_list PAGES test/out/pages.log)" ]; then
+                  echo '```'; failed_list PAGES test/out/pages.log | sed -n '1,40p'; echo '```'
+                elif [ -n "$(stopped test/out/pages.log)" ]; then
+                  echo "It was stopped: $(stopped test/out/pages.log). A page never finishes loading."
+                else
+                  echo "It stopped without its usual list of faults. The last lines it printed:"
+                  echo '```'; tail -n 15 test/out/pages.log; echo '```'
+                fi
+              elif [ "$PAGES" = success ]; then
+                echo "- Other pages passed: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
+              else
+                echo "- The page check did not run."
+              fi
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"   # tee: the same words also go into this step's log
+          # The same, as notes on the run and on the pull request's Checks tab.
+          if [ "$UNIT" = failure ]; then
+            if [ -n "$(stopped test/out/unit.log)" ]; then
+              echo "::error title=Unit tests were stopped::$(stopped test/out/unit.log)."
+            elif grep -q '^NO TESTS RAN' test/out/unit.log; then
+              echo "::error title=Unit tests::No tests ran at all. The test command or the test files are broken."
+            elif [ -n "$(failed_tests)" ]; then
+              failed_tests | sed -n '1,8p' | while IFS= read -r line; do echo "::error title=Unit test failed::${line}"; done
+            else
+              echo "::error title=Unit tests failed::The test run stopped without naming a test. See unit.log in the run's download."
+            fi
+          fi
+          if [ "$CODE" != success ] || [ "$NODE" != success ]; then
+            echo "::error title=The check could not start::GitHub could not fetch the code or set up Node, so nothing was tested. This is not a fault in the change. Run the check again."
+          elif [ "$SETUP" = failure ]; then
+            echo "::error title=The check could not set itself up::Playwright or Chromium did not install. This is not a fault in the change. Run the check again."
+          fi
+          if [ "$LAYOUT" = failure ]; then
+            if [ -n "$(failed_list LAYOUT test/out/layout.log)" ]; then
+              failed_list LAYOUT test/out/layout.log | sed -n '1,8p' | while IFS= read -r line; do echo "::error title=Layout check failed::${line}"; done
+            elif [ -n "$(stopped test/out/layout.log)" ]; then
+              echo "::error title=Layout bot was stopped::$(stopped test/out/layout.log)."
+            else
+              echo "::error title=Layout check failed::The layout bot stopped without its usual list of faults. See layout.log in the run's download."
+            fi
+          fi
+          if [ "$PAGES" = failure ]; then
+            if [ -n "$(failed_list PAGES test/out/pages.log)" ]; then
+              failed_list PAGES test/out/pages.log | sed -n '1,8p' | while IFS= read -r line; do echo "::error title=Page check failed::${line}"; done
+            elif [ -n "$(stopped test/out/pages.log)" ]; then
+              echo "::error title=Page check was stopped::$(stopped test/out/pages.log)."
+            else
+              echo "::error title=Page check failed::It stopped without its usual list of faults. See pages.log in the run's download."
+            fi
+          fi
+          exit 0
+
+      - name: Keep the pictures and logs (14 days)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: check-output
+          path: test/out/
+          if-no-files-found: ignore
+          retention-days: 14
