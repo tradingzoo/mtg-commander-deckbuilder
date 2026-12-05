@@ -444,7 +444,7 @@ function renderGems() {
   const rows = list.map(g => ({ ...g, card: lookup(cardCache, g.name) })).map(g => ({ ...g, tags: interactiveTags(g.card) }))
     .filter(g => !onlyInteractive || g.tags.length);
   const shown = rows.slice(0, gemsShown);
-  const where2 = label && !fromAll ? `${label} decks` : 'these decks';
+  const where2 = label && !fromAll ? `${label} decks` : `${b ? `Bracket ${b.number} ` : ''}decks`;
   $('#gemsList').innerHTML = shown.length ? shown.map(g => {
     const c = g.card;
     const img = c?.image ? `<img src="${esc(c.image)}"${c.image_normal ? ` srcset="${esc(c.image)} 146w, ${esc(c.image_normal)} 488w" sizes="(max-width: 480px) 30vw, 146px"` : ''} alt="" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>';
