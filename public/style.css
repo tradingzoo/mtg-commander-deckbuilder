@@ -258,6 +258,11 @@ footer a { color: var(--brand-2); }
   .swap-banner { grid-column: 2 !important; grid-row: 1 / span 2; align-self: start; width: 100%; height: auto; aspect-ratio: 626 / 457; object-fit: cover; border-radius: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
   .swap-banner[hidden] { display: none; }
   .swap-credit { margin: 0; font-size: .7rem; color: var(--muted); }
+  /* "Compare against": all decks or one EDHREC theme (a direction). */
+  .swap-theme { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin-top: .6rem; font: 600 .85rem/1.2 var(--f-body); color: var(--ink); }
+  .swap-theme[hidden] { display: none; }
+  .swap-theme select { min-height: 44px; max-width: 100%; padding: 0 .8rem; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: 600 .95rem/1.2 var(--f-body); }
+  .swap-theme select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   .swap-credit:empty { display: none; }
   @media (min-width: 700px) {
     .head.swap-art { grid-template-columns: minmax(0, 1fr) min(26%, 250px); column-gap: 2rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 1.4rem 1.6rem 1.2rem; }
@@ -395,6 +400,7 @@ footer a { color: var(--brand-2); }
   span.swap-name { text-decoration: none; }
   .swap-meta { margin-top: .2rem; font-size: .82rem; color: var(--muted); }
   .swap-flag { display: inline-block; margin-top: .35rem; padding: .22rem .5rem; border-radius: 999px; background: var(--surface); color: var(--brand); font: 600 .7rem/1.1 var(--f-body); }
+  .swap-flag + .swap-flag { margin-left: .35rem; }
   .swap-btn { min-height: 44px; min-width: 4.2rem; padding: 0 .95rem; border-radius: 999px; border: 1.5px solid var(--brand-2); background: transparent; color: var(--brand); font: 700 .88rem/1 var(--f-body); cursor: pointer; }
   .swap-btn:hover { background: var(--bg); }
   .swap-why { grid-column: 2 / -1; display: grid; gap: .3rem; min-width: 0; font-size: .9rem; line-height: 1.45; text-wrap: pretty; }

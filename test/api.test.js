@@ -93,7 +93,29 @@ test('edhrec: unknown commander is a friendly 404', async () => {
   assert.equal(r.headers['cache-control'], 'no-store');
 });
 
+test('edhrec: themes come back most decks first, and a theme reads EDHREC\'s {slug}/{bracket}/{theme} page', async () => {
+  const all = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss' });
+  assert.deepEqual(all.body.themes.map(t => t.slug), ['goblins', 'tokens', 'go-wide']);
+  assert.equal(all.body.theme, '');
+  assert.equal(all.body.theme_decks, null);
+  const r = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&bracket=core&theme=goblins' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.theme, 'goblins');
+  assert.equal(r.body.edhrec_url, 'https://edhrec.com/average-decks/krenko-mob-boss/core/goblins');
+  assert.ok(r.body.deck.includes('36 Mountain'));
+  assert.equal(r.body.edhrec_stats.creature, 34);
+  // tag_counts wins over the page's own taglinks, and a junk slug is dropped.
+  assert.deepEqual(r.body.themes, [{ slug: 'goblins', value: 'Goblins', count: 640 }, { slug: 'tokens', value: 'Tokens', count: 210 }]);
+  assert.equal(r.body.theme_decks, 640);
+  // A theme EDHREC has no page for: a friendly 404 that says filters were on.
+  const none = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&theme=voltron' });
+  assert.equal(none.status, 404);
+  assert.match(none.body.error, /with those filters/);
+});
+
 test('edhrec: rejects bad input', async () => {
+  assert.equal((await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&theme=../goblins' })).status, 400);
+  assert.equal((await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&theme=Goblins%2Fcore' })).status, 400);
   assert.equal((await call(edhrec, { url: '/api/edhrec?slug=../../etc' })).status, 400);
   assert.equal((await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&bracket=hacked' })).status, 400);
   assert.equal((await call(edhrec, { url: '/api/edhrec' })).status, 400);

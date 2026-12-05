@@ -9,7 +9,9 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const cardCache = new Map();   // lowercase name -> card
-const state = { avg: null, mine: null, commander: null, open: new Set(), cross: null };
+// theme: an EDHREC theme ("direction") slug such as "equipment", or '' for all decks. It belongs to one commander
+// (themeFor), so a search for another commander starts from all decks again.
+const state = { avg: null, mine: null, commander: null, open: new Set(), cross: null, theme: '', themeFor: '' };
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -101,12 +103,14 @@ $('#search').addEventListener('submit', async (e) => {
   const status = $('#status');
   if (!slug) return setStatus(status, 'Enter a commander name.', true);
 
+  const theme = state.themeFor === slug ? state.theme : '';
   $('#go').disabled = true;
-  setStatus(status, 'Getting the average deck from EDHREC…');
+  setStatus(status, theme ? 'Getting that direction\'s average deck from EDHREC…' : 'Getting the average deck from EDHREC…');
   try {
     const params = new URLSearchParams({ slug });
     if (bracket) params.set('bracket', bracket);
     if (budget) params.set('budget', budget);
+    if (theme) params.set('theme', theme);
     const data = await api(`/api/edhrec?${params}`);
 
     const entries = parseDecklist(data.deck.join('\n'));
@@ -129,10 +133,14 @@ $('#search').addEventListener('submit', async (e) => {
     setStatus(status, missing.length ? `Done. ${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : '');
     $('#results').hidden = false;
     $('#sectionLinks').hidden = false;   // the header links only work once the sections exist
-    $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // A new direction picked in the suggestions block keeps the reader there; a new search goes to the top of the results.
+    (state.themeJump && state.mine ? $('#swaps') : $('#results')).scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     setStatus(status, err.message, true);
+    // A direction EDHREC has no page for: stay on the one on screen, and put the picker back to it.
+    if (theme && state.commander) { state.theme = state.commander.theme || ''; swaps(); }
   } finally {
+    state.themeJump = false;
     $('#go').disabled = false;
   }
 });
@@ -431,6 +439,7 @@ $('#crossGo').addEventListener('click', async () => {
   try {
     const results = await Promise.allSettled(BRACKETS.map(b => {
       const params = new URLSearchParams({ slug: data.slug, bracket: b.id });
+      if (data.theme) params.set('theme', data.theme);
       if (data.budget) params.set('budget', data.budget);
       return api(`/api/edhrec?${params}`);
     }));
@@ -502,6 +511,16 @@ $('#table').addEventListener('click', (e) => {
 
 
 // ---------- start ----------
+
+// Picking a direction (an EDHREC theme) compares against that theme's average deck: the search runs again with it.
+// detail: { slug, value, count }; a null or empty slug means all decks.
+document.addEventListener('cdb:theme', (e) => {
+  if (!state.commander) return;
+  state.theme = e.detail?.slug || '';
+  state.themeFor = state.commander.slug;
+  state.themeJump = true;
+  $('#search').requestSubmit();
+});
 
 const last = store.get('last');
 if (last) {

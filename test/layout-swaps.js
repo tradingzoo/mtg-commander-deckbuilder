@@ -1,6 +1,6 @@
 // LAYOUT BOT for the "What to cut, what to add" block: runs the app on mock data at the same 9 sizes as
 // test/layout.js and checks each state the block can be in (adds with a first batch, adds with a row still over,
-// nothing to do), Keep/Skip, and a plain message when EDHREC's commander page cannot be reached.
+// nothing to do), Keep/Skip, picking a direction (an EDHREC theme), and a plain message when EDHREC's commander page cannot be reached.
 // Fails on: anything spilling off the side, sideways scroll, a card with neither a picture nor a type tile,
 // a pale red fill, the wrong number of columns for the width, a chip or name cut off, a small Keep/Skip/Copy tap
 // area, the Copy button missing from a phone's first screen, or a script error.
@@ -120,6 +120,30 @@ try {
       if (!before || !first) fails.push(`${tag}: Keep/Skip did nothing`);
       for (const b of await check(p, w)) fails.push(`${tag} after Skip: ${b}`);
       if (w === 375 || w === 1366) await p.locator('#swaps').screenshot({ path: `${out}swaps-after-skip-${tag}.png` });
+      // A direction: "Compare against" Goblins gets that theme's average and the block draws again for it, at the
+      // block (not the top of the page). A direction EDHREC has no page for (Tokens here) leaves Goblins on screen.
+      const pick = p.locator('#swapsTheme');
+      if (!(await pick.isVisible())) fails.push(`${tag}: no "Compare against" picker`);
+      else {
+        await pick.selectOption('goblins');
+        await p.waitForFunction(() => /Krenko, Mob Boss deck built for Goblins/.test(document.querySelector('#swapsLede')?.textContent || ''), null, { timeout: 8000 })
+          .catch(() => fails.push(`${tag} theme: the block never compared against Goblins`));
+        await p.waitForSelector('#swaps .swap-row, #swaps .swap-quiet', { timeout: 8000 }).catch(() => fails.push(`${tag} theme: no suggestions drawn`));
+        await p.waitForTimeout(700);
+        for (const b of await check(p, w)) fails.push(`${tag} theme: ${b}`);
+        const at = await p.evaluate(() => Math.round(document.querySelector('#swaps').getBoundingClientRect().top));
+        if (Math.abs(at) > 120) fails.push(`${tag} theme: the page did not stay at the block (its top is at ${at} px)`);
+        if (w === 375 || w === 975 || w === 1366) {
+          await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; document.querySelector('#swaps').scrollIntoView({ block: 'start' }); });
+          await p.locator('#swaps').screenshot({ path: `${out}swaps-theme-${tag}.png` });
+        }
+        await pick.selectOption('tokens');
+        await p.waitForFunction(() => /no average deck/i.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 8000 })
+          .catch(() => fails.push(`${tag} theme: no message for a direction EDHREC has no page for`));
+        await p.waitForTimeout(400);
+        const now = await pick.inputValue();
+        if (now !== 'goblins') fails.push(`${tag} theme: after a missing direction the picker shows "${now}", not the one on screen`);
+      }
       // EDHREC's commander page down (a fresh page, so nothing is cached): the block says so plainly, Compare still works.
       const q = await browser.newPage({ viewport: { width: w, height: h } });
       q.on('pageerror', e => fails.push(`${tag}: script error (EDHREC down): ${e.message}`));

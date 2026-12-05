@@ -1,9 +1,9 @@
-// GET /api/played?slug=dain-of-the-ancient-halls&bracket=upgraded&budget=budget
+// GET /api/played?slug=dain-of-the-ancient-halls&bracket=upgraded&theme=equipment&budget=budget
 // The cards other decks with this commander play, read from EDHREC's commander page (the page /api/edhrec
 // already reads for its type averages). For each card: how many decks run it, how many could, and EDHREC's
 // synergy (the share of this commander's decks that run it minus the share of all decks in the same colours).
 import { send, query } from './_lib.js';
-import { edhrec, BRACKETS, BUDGETS } from './edhrec.js';
+import { edhrec, readFilters, pagePath, themeList, filtered } from './edhrec.js';
 
 // Every card on the page, once. The page files a card under several lists (top cards, creatures, ...).
 export function playedCards(body) {
@@ -25,16 +25,10 @@ export function playedCards(body) {
 }
 
 export default async function handler(req, res) {
-  const q = query(req);
-  const slug = (q.get('slug') || '').toLowerCase();
-  const bracket = (q.get('bracket') || '').toLowerCase();
-  const budget = (q.get('budget') || '').toLowerCase();
-
-  if (!/^[a-z0-9-]{2,120}$/.test(slug)) return send(res, 400, { error: 'Enter a commander name.' });
-  if (bracket && !BRACKETS.has(bracket)) return send(res, 400, { error: 'Unknown bracket.' });
-  if (budget && !BUDGETS.has(budget)) return send(res, 400, { error: 'Unknown budget.' });
-
-  const suffix = [slug, bracket, budget].filter(Boolean).join('/');
+  const f = readFilters(query(req));
+  if (f.error) return send(res, 400, { error: f.error });
+  const { slug, bracket, theme, budget } = f;
+  const suffix = pagePath(slug, bracket, theme, budget);
   try {
     const page = await edhrec(`commanders/${suffix}`);
     const cards = playedCards(page.body);
@@ -42,14 +36,15 @@ export default async function handler(req, res) {
       const missing = page.ok || page.status === 404 || page.status === 403;
       return send(res, missing ? 404 : 502, {
         error: missing
-          ? `EDHREC lists no cards for "${slug}"${bracket || budget ? ' with those filters' : ''}.`
+          ? `EDHREC lists no cards for "${slug}"${filtered(f)}.`
           : 'EDHREC did not respond properly. Try again in a minute.',
       });
     }
     send(res, 200, {
-      slug, bracket, budget,
+      slug, bracket, theme, budget,
       decks: Math.max(...cards.map(c => c.of)),     // the most decks any card could be in: the size of the sample
       cards,
+      themes: themeList(page.body),
       edhrec_url: `https://edhrec.com/commanders/${suffix}`,
       fetched_at: new Date().toISOString(),
     }, 60 * 60 * 12);

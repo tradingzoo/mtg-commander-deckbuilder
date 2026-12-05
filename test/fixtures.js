@@ -91,6 +91,9 @@ export const KRENKO_DECK = [
   '1 Fable of the Mirror-Breaker // Reflection of Kiki-Jiki', '1 Command Tower', '30 Mountain',
 ];
 
+// EDHREC's themes for Krenko (panels.taglinks on the commander page), deliberately out of order.
+const KRENKO_THEMES = [{ count: 3100, slug: 'tokens', value: 'Tokens' }, { count: 9800, slug: 'goblins', value: 'Goblins' }, { count: 450, slug: 'go-wide', value: 'Go-wide' }];
+
 export const EDHREC = {
   'average-decks/krenko-mob-boss': {
     header: 'Average Deck for Krenko, Mob Boss', deck: KRENKO_DECK,
@@ -103,6 +106,26 @@ export const EDHREC = {
   'commanders/krenko-mob-boss': {
     creature: 31, instant: 9, sorcery: 8, artifact: 10, enchantment: 3, battle: 0, planeswalker: 0, land: 38, basic: 26, nonbasic: 12,
     container: { json_dict: { card: { name: 'Krenko, Mob Boss', sanitized: 'krenko-mob-boss', color_identity: ['R'], num_decks: 23456 }, cardlists: KRENKO_PLAYED } },
+    panels: { taglinks: KRENKO_THEMES },
+  },
+  // A theme ("direction") page: EDHREC's order is {slug}/{bracket}/{theme}. A theme page lists every theme in tag_counts.
+  'average-decks/krenko-mob-boss/core/goblins': {
+    header: 'Average Deck for Krenko, Mob Boss - Core Goblins', deck: KRENKO_DECK.slice(0, 6).concat(['36 Mountain']),
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 640 } } },
+  },
+  'commanders/krenko-mob-boss/core/goblins': {
+    land: 37, creature: 34, tag_counts: [{ count: 640, slug: 'goblins', value: 'Goblins' }, { count: 210, slug: 'tokens', value: 'Tokens' }, { slug: '../x', value: 'Bad', count: 9 }],
+    panels: { taglinks: [{ count: 99, slug: 'only-this-page', value: 'Ignored when tag_counts is there' }] },
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 640 }, cardlists: KRENKO_PLAYED } },
+  },
+  // The same direction without a bracket, for `npm run mock` and the layout bot (all brackets is the page's default).
+  'average-decks/krenko-mob-boss/goblins': {
+    header: 'Average Deck for Krenko, Mob Boss - Goblins', deck: KRENKO_DECK.slice(0, 6).concat(['36 Mountain']),
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 9800 } } },
+  },
+  'commanders/krenko-mob-boss/goblins': {
+    land: 37, creature: 34, tag_counts: KRENKO_THEMES,
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 9800 }, cardlists: KRENKO_PLAYED } },
   },
   'commanders/krenko-mob-boss/core': { land: 38, creature: 30, container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 1200 } } } },
   // More brackets, so `npm run mock` can show the cross-bracket table. Exhibition is left out on purpose.

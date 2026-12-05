@@ -76,6 +76,14 @@ const textOf = (c) => c.card?.oracle_text || (c.card?.card_faces || []).map(f =>
 const hitsCreatures = (c) => /\bcreatures?\b/i.test(textOf(c));
 
 const band = (c) => Math.floor(Math.max(0, c.synergy || 0) * 10 + 1e-9);
+// Inside one synergy band: a card that answers other players' boards (removal, wipes, counters) first, then the
+// card fewer decks play, so the adds lean to what the table won't expect rather than the most-played card.
+const INTERACT = ['Removal', 'Board wipes', 'Counterspells'];
+const interactive = (c) => (c.roles.some(r => INTERACT.includes(r)) ? 1 : 0);
+export const LESS_PLAYED = 0.25;   // under this share of the commander's decks, an add is marked "less played"
+// Fewer decks first; a card EDHREC does not list (a basic land, or no numbers) comes after every listed one.
+const fewer = (c) => (c.share == null ? -1 : -c.share);
+const lessPlayed = (c) => c.share != null && c.share < LESS_PLAYED;
 
 // The numbers behind a card, as words. Backing only: it never stands as the reason.
 function backing(c, listed) {
@@ -210,7 +218,7 @@ export function suggestSwaps(input) {
   // Adds that close a row that is 2 or more short, best first: a wipe that hits creatures before one that does
   // not (even when that one also fills a second row: Ori, Plate Stacker is a creature), then the card that closes
   // two rows at once, then a card the player already has, then a role card under 6 mana before a costlier one, then a card that pushes no other row over, then EDHREC's
-  // synergy, then how many decks play it.
+  // synergy, then a card that interacts with other players, then the card fewer decks play.
   const partWipe = (c, fills) => (fills.includes('Board wipes') && !hitsCreatures(c) ? 1 : 0);
   const late = (c, fills) => (fills.some(k => rows[k].kind === 'role') && c.cmc >= LATE ? 1 : 0);
   const gapAdds = () => {
@@ -220,7 +228,7 @@ export function suggestSwaps(input) {
       if (c.type === 'Land' && !(need('Land') > 0)) continue;   // a land only ever fills a land shortfall
       const fills = rowsFor(c).filter(k => need(k) > 0);
       if (!fills.length) continue;
-      out.push({ c, fills, rank: [-partWipe(c, fills), fills.length, c.side ? 1 : 0, -late(c, fills), -strain(c), band(c), c.share || 0] });
+      out.push({ c, fills, rank: [-partWipe(c, fills), fills.length, c.side ? 1 : 0, -late(c, fills), -strain(c), band(c), interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };
@@ -230,7 +238,7 @@ export function suggestSwaps(input) {
     for (const c of cands.values()) {
       if (c.left <= 0 || !allowed(c) || !(now(c.type) < 0)) continue;
       const also = c.roles.filter(r => now(r) < 0);
-      out.push({ c, fills: [c.type, ...also], rank: [-now(c.type), also.length, c.side ? 1 : 0, -strain(c), band(c), c.share || 0] });
+      out.push({ c, fills: [c.type, ...also], rank: [-now(c.type), also.length, c.side ? 1 : 0, -strain(c), band(c), interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };
@@ -295,6 +303,7 @@ export function suggestSwaps(input) {
     if (c.roles.includes('Board wipes') && !hitsCreatures(c)) why.push(/artifacts? and enchantments?/i.test(textOf(c)) ? 'It clears artifacts and enchantments, not creatures.' : 'It does not clear creatures.');
     if (c.roles.length && c.cmc >= LATE) why.push(`It costs ${c.cmc} mana, so it comes late in a game.`);
     if (c.side) why.push('In your sideboard.');
+    if (!c.basic && lessPlayed(c) && (c.synergy || 0) > 0) why.push('Less played: few decks run it, so opponents expect it less.');
     if (!c.basic) { const b = backing(c, 0); if (b) why.push(b); }
     if (c.flags.gameChanger) {
       const n = counts.gameChangers + 1;
@@ -303,7 +312,7 @@ export function suggestSwaps(input) {
     return {
       kind: 'add', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
       gap: primary, gapText: slot ? rowLine(primary) : gapLine(rows[primary]), group: slot ? 'slot' : primary, fills,
-      side: !!c.side, slot: !!slot, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
+      side: !!c.side, slot: !!slot, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, lessPlayed: !c.basic && lessPlayed(c),
       gameChanger: !!c.flags.gameChanger, why,
     };
   };

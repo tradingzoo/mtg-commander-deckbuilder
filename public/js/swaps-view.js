@@ -11,7 +11,7 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 // "A · B · C" that wraps without leaving a dot hanging at the end of a line (.dots in style.css, as app.js does).
 const dots = (parts) => `<span>${parts.map(x => `<span>${esc(x)}</span>`).join('<span class="sr"> · </span>')}</span>`;
 
-const pools = new Map();   // "slug|bracket|budget" -> the /api/played answer, so Keep and Skip never ask again
+const pools = new Map();   // "slug|bracket|theme|budget" -> the /api/played answer, so Keep and Skip never ask again
 let ctx = null;            // what app.js last handed over: { data, avg, mine, deck, cards, loadCards, api }
 let pool = null;           // the played cards for the commander on screen
 let last = null;           // the result on screen (Copy reads it)
@@ -63,7 +63,10 @@ function lede() {
   const budget = { budget: 'Budget', expensive: 'Expensive' }[data.budget];
   const filter = [b ? `Bracket ${b.number}` : 'all brackets', budget, data.commander?.num_decks ? `${Number(data.commander.num_decks).toLocaleString('en-US')} decks` : '']
     .filter(Boolean).join(', ');
-  $('#swapsLede').textContent = `Your ${mine.total} cards against the average ${data.commander?.name || data.slug} deck (${filter}).`;
+  const themes = Array.isArray(data.themes) ? data.themes : [];
+  const theme = themes.find(t => t.slug === data.theme);
+  $('#swapsLede').textContent = `Your ${mine.total} cards against the average ${data.commander?.name || data.slug} deck${theme ? ` built for ${theme.value}` : ''} (${filter}).`;
+  themePicker(themes, data.theme || '');
   // The commander's art (Scryfall's own art crop, shown at about its real size so it stays sharp), the artist named under it.
   const head = $('#swaps .head');
   const c = lookup(ctx.cards, searchedNames()[0] || '');
@@ -79,6 +82,24 @@ function lede() {
   if (c?.art) img.src = c.art;
   credit.textContent = c?.art && c.artist ? `Art: ${c.artist}` : '';
 }
+
+// "Compare against": all decks, or one of EDHREC's themes for this commander (the most decks first, up to 10).
+// Picking one tells app.js through the cdb:theme event, and app.js gets that theme's average deck.
+const MAX_THEMES = 10;
+function themePicker(themes, current) {
+  const wrap = $('#swapsThemeWrap');
+  const shown = themes.slice(0, MAX_THEMES);
+  if (current && !shown.some(t => t.slug === current)) { const t = themes.find(x => x.slug === current); if (t) shown.push(t); }
+  wrap.hidden = !shown.length;
+  if (!shown.length) return;
+  $('#swapsTheme').innerHTML = `<option value="">All decks</option>`
+    + shown.map(t => `<option value="${esc(t.slug)}"${t.slug === current ? ' selected' : ''}>${esc(t.value)} (${Number(t.count).toLocaleString('en-US')} decks)</option>`).join('');
+  $('#swapsTheme').value = current;
+}
+$('#swapsTheme').addEventListener('change', (e) => {
+  const t = (ctx?.data?.themes || []).find(x => x.slug === e.target.value) || null;
+  document.dispatchEvent(new CustomEvent('cdb:theme', { detail: t ? { slug: t.slug, value: t.value, count: t.count } : { slug: null } }));
+});
 
 const tag = (tone, text) => `<span class="tag ${tone}">${esc(text)}</span>`;
 const rowId = (s) => `sw-${s.kind}-${swapKey(s.name).replace(/[^a-z0-9]+/g, '-')}`;
@@ -164,7 +185,7 @@ function row(s) {
     <div class="swap-head">
       ${c.scryfall_uri ? `<a class="swap-name" href="${esc(c.scryfall_uri)}" target="_blank" rel="noopener">${name}</a>` : `<span class="swap-name">${name}</span>`}
       <p class="swap-meta dots">${dots(meta)}</p>
-      ${s.side ? '<span class="swap-flag">In your sideboard</span>' : ''}
+      ${s.side ? '<span class="swap-flag">In your sideboard</span>' : ''}${s.lessPlayed ? '<span class="swap-flag">Less played</span>' : ''}
     </div>
     <button type="button" class="swap-btn" data-act="${act}" data-name="${esc(s.name)}"
       aria-label="${act === 'keep' ? `Keep ${esc(s.name)}: do not offer it as a cut` : `Skip ${esc(s.name)}: do not offer it again`}">${act === 'keep' ? 'Keep' : 'Skip'}</button>
@@ -274,13 +295,14 @@ export async function showSwaps(next) {
     return;
   }
   const { data } = ctx;
-  const key = [data.slug, data.bracket, data.budget].join('|');
+  const key = [data.slug, data.bracket, data.theme, data.budget].join('|');
   pool = pools.get(key) || null;
   try {
     if (!pool) {
       drawWaiting('Working out what to cut and add…');
       const params = new URLSearchParams({ slug: data.slug });
       if (data.bracket) params.set('bracket', data.bracket);
+      if (data.theme) params.set('theme', data.theme);
       if (data.budget) params.set('budget', data.budget);
       const played = await ctx.api(`/api/played?${params}`);
       if (my !== run) return;

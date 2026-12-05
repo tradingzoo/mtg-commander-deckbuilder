@@ -187,9 +187,9 @@ test('adds: a card that would leave another row 2 or more over waits behind one 
   assert.equal(r.unmet.length, 0);
 });
 
-test('adds: EDHREC synergy counts in steps of 10 points; inside a step, the share of decks decides', () => {
+test('adds: EDHREC synergy counts in steps of 10 points; inside a step, the card fewer decks play comes first', () => {
   const step = (a, b) => swaps({ ...W1, side: [], pool: [played('Lightning Bolt', 0.3, a), played('Chaos Warp', 0.6, b)] }).adds[0].name;
-  assert.equal(step(0.31, 0.38), 'Chaos Warp');       // same step (30s): more decks first
+  assert.equal(step(0.31, 0.38), 'Lightning Bolt');   // same step (30s), both removal: fewer decks first
   assert.equal(step(0.41, 0.38), 'Lightning Bolt');   // a higher step wins, whatever the share
 });
 
@@ -491,4 +491,17 @@ test('rows still 2 or more over after the swaps are named, with why nothing is c
   assert.ok(r.adds.length && r.cuts.length);
   assert.deepEqual(r.overLeft.map(o => [o.key, o.count, o.avg]), [['Artifact', 3, 1]]);
   assert.ok(leftoverLines(r).includes('Still over: Artifacts (3, average 1). Running more than the average is not a fault by itself: a card only goes to make room for an add.'));
+});
+
+test('adds: inside a synergy step, a card that interacts comes first, then the card fewer decks play; a rare one says so', () => {
+  const run = (bomb, warp) => swaps({ ...W12, pool: [played('Chaos Warp', warp, 0.03), played('Goblin Bombardment', bomb, 0.05)] }).adds;
+  const r = run(0.1, 0.5);
+  const isRemoval = r.find(s => s.name === 'Goblin Bombardment').roles.includes('Removal');
+  // Chaos Warp is removal. Bombardment only goes first when it interacts too and fewer decks play it.
+  assert.deepEqual(names(r), isRemoval ? ['Goblin Bombardment', 'Chaos Warp'] : ['Chaos Warp', 'Goblin Bombardment']);
+  assert.deepEqual(names(run(0.5, 0.1)), ['Chaos Warp', 'Goblin Bombardment']);
+  const bomb = r.find(s => s.name === 'Goblin Bombardment');
+  assert.equal(bomb.lessPlayed, true);
+  assert.ok(bomb.why.includes('Less played: few decks run it, so opponents expect it less.'), bomb.why.join(' | '));
+  assert.equal(r.find(s => s.name === 'Chaos Warp').lessPlayed, false);
 });

@@ -75,3 +75,12 @@ test('played: junk entries on the page are skipped, synergy is rounded', () => {
   assert.deepEqual(playedCards(body), [{ name: 'Sol Ring', decks: 10, of: 20, synergy: 0.123 }]);
   assert.deepEqual(playedCards(null), []);
 });
+
+test('played: a theme reads EDHREC\'s {slug}/{bracket}/{theme} page and lists the themes; a bad theme is a 400', async () => {
+  const r = await call(played, '/api/played?slug=krenko-mob-boss&bracket=core&theme=goblins');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.theme, 'goblins');
+  assert.equal(r.body.edhrec_url, 'https://edhrec.com/commanders/krenko-mob-boss/core/goblins');
+  assert.deepEqual(r.body.themes.map(t => t.slug), ['goblins', 'tokens']);
+  assert.equal((await call(played, '/api/played?slug=krenko-mob-boss&theme=a/b')).status, 400);
+});
