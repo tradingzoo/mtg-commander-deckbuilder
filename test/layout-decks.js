@@ -172,10 +172,22 @@ try {
       if (await p.evaluate(() => document.activeElement?.id) !== 'dkName') fails.push(`${tag} "Save this deck" in the price card did not lead to the name box`);
       if (await p.evaluate(() => { const r = document.querySelector('#deckSave').getBoundingClientRect(); const bar = document.querySelector('#mbar'); const bottom = bar && !bar.hidden && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top : innerHeight; return r.top < 0 || r.bottom > bottom; })) fails.push(`${tag} after "Save this deck" the save box is not fully on screen`);
 
+      // Phones: the bottom bar has "Save deck" while the list is not saved; it leads to the name box too.
+      if (w < 700) {
+        if (!(await p.locator('#mbar #dkBarSave').isVisible())) fails.push(`${tag} the bottom bar has no "Save deck" for an unsaved list`);
+        else {
+          await p.evaluate(() => window.scrollTo(0, 0));
+          await p.click('#mbar #dkBarSave');
+          await settle(p);
+          if (await p.evaluate(() => document.activeElement?.id) !== 'dkName') fails.push(`${tag} the bottom bar's "Save deck" did not lead to the name box`);
+        }
+      } else if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} the phone bar's "Save deck" shows on a wide screen`);
+
       // Save, reload, and the deck is still there.
       if (await p.inputValue('#dkName') !== 'Krenko, Mob Boss') fails.push(`${tag} the suggested name is "${await p.inputValue('#dkName')}"`);
       await save(p);
       if (await p.locator('#deckPrice [data-act="to-save"]').count()) fails.push(`${tag} "Save this deck" is still in the price card after saving`);
+      if (await p.locator('#dkBarSave').count()) fails.push(`${tag} the bottom bar still offers "Save deck" after saving`);
       await p.reload({ waitUntil: 'networkidle' });
       if ((await names(p)).join('|') !== 'Krenko, Mob Boss') fails.push(`${tag} after a reload the saved decks are: ${(await names(p)).join(', ')}`);
 

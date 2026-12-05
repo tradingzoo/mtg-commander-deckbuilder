@@ -836,7 +836,9 @@ function renderPrice() {
   }
   kids.push(totals);
   // not saved yet: a way down to the save box, which sits under the paste box, out of sight after Compare
-  if (S.mine && P.mine && !S.decks.some(d => d.text === S.mine.text)) kids.push(h('button', { type: 'button', class: 'dk-tosave', 'data-act': 'to-save' }, 'Save this deck'));
+  const unsaved = !!(S.mine && P.mine && !S.decks.some(d => d.text === S.mine.text));
+  if (unsaved) kids.push(h('button', { type: 'button', class: 'dk-tosave', 'data-act': 'to-save' }, 'Save this deck'));
+  barSave(unsaved);
   if (P.state === 'error') {
     kids.push(h('div', { class: 'dk-fail', role: 'alert' },
       h('p', {}, `Prices could not be loaded. ${P.error}`),
@@ -854,12 +856,28 @@ function renderPrice() {
   el.hidden = false;
 }
 
-$('#deckPrice').addEventListener('click', (e) => {
-  if (e.target.closest('[data-act="to-save"]')) {
-    $('#deckSave').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
-    nameBox.focus({ preventScroll: true });
-    return;
+// Down to the save box and into its name field.
+function goSave() {
+  $('#deckSave').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
+  nameBox.focus({ preventScroll: true });
+}
+
+// Phones: the bottom bar carries a "Save" button while a compared list is not saved, so saving is one tap from
+// anywhere on the page (the save box itself sits under the paste box, often below the screen).
+function barSave(show) {
+  const bar = $('#mbar');
+  if (!bar) return;
+  let btn = bar.querySelector('#dkBarSave');
+  if (!show) { btn?.remove(); return; }
+  if (!btn) {
+    btn = h('button', { type: 'button', id: 'dkBarSave', class: 'dk-barsave' }, 'Save deck');
+    btn.addEventListener('click', goSave);
+    bar.insertBefore(btn, bar.querySelector('a, button'));
   }
+}
+
+$('#deckPrice').addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="to-save"]')) { goSave(); return; }
   const cur = e.target.closest('[data-cur]');
   if (cur && !cur.disabled) {
     S.currency = cur.dataset.cur;
