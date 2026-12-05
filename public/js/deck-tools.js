@@ -349,7 +349,9 @@ function renderQuick() {
 function placeSaved() {
   const sec = $('#saved');
   if (!sec) return;
-  const fold = S.decks.length > 0 && $('#results').hidden && !S.showAll && !S.undo && !S.askOpen;
+  // Home screen: the quick buttons (or, with no decks, their one-line hint) stand in for the section. It still shows
+  // when storage has a problem, because only the section explains it.
+  const fold = $('#results').hidden && !S.showAll && !S.undo && !S.askOpen && (S.decks.length > 0 || !S.problem);
   sec.hidden = fold;
   $('#deckQuick [data-act="all"]')?.setAttribute('aria-expanded', String(!fold));
 }
@@ -876,6 +878,25 @@ function barSave(show) {
     btn.addEventListener('click', goSave);
     bar.insertBefore(btn, bar.querySelector('a, button'));
   }
+  requestAnimationFrame(barWatch);   // after the price card has put its new "Save this deck" on the page
+}
+
+// The bar's Save steps aside while another way to save is on screen (the price card's "Save this deck" or the
+// save box itself), so there is never a second Save button showing at once.
+const inView = new Set();
+let watcher = null;
+function barWatch() {
+  if (!watcher && 'IntersectionObserver' in window) {
+    watcher = new IntersectionObserver((entries) => {
+      for (const e of entries) e.isIntersecting ? inView.add(e.target) : inView.delete(e.target);
+      for (const el of [...inView]) if (!el.isConnected) inView.delete(el);
+      const btn = $('#dkBarSave');
+      if (btn) btn.hidden = inView.size > 0;
+    });
+  }
+  if (!watcher) return;
+  watcher.disconnect(); inView.clear();
+  for (const el of [$('#deckSave'), $('#deckPrice [data-act="to-save"]')]) if (el) watcher.observe(el);
 }
 
 $('#deckPrice').addEventListener('click', (e) => {

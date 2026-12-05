@@ -110,7 +110,7 @@ details.dk-menu[open] > summary { background: var(--surface); }
   display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art name" "art cost"; align-items: center; column-gap: .8rem; row-gap: .1rem;
   min-height: 44px; padding: .45rem .9rem .45rem .45rem; border-radius: 14px; cursor: pointer;
   background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(15, 26, 22, .06);
-  color: var(--ink); font: 600 .92rem/1.2 var(--f-body); text-align: left;
+  color: var(--ink); font: 700 .95rem/1.2 var(--f-body); text-align: left;
   &:hover { border-color: var(--brand-2); }
   &:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; }
   &:disabled { opacity: .55; cursor: progress; }
@@ -118,17 +118,20 @@ details.dk-menu[open] > summary { background: var(--surface); }
 }
 .dk-chip-name { grid-area: name; align-self: end; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the commander's art at the start of each quick card, with the deck's colours along its foot */
-.dk-art.dk-chip-art { grid-area: art; width: 64px; aspect-ratio: 626 / 457; border-radius: 9px;
+.dk-art.dk-chip-art { grid-area: art; width: 76px; aspect-ratio: 626 / 457; border-radius: 9px;
   &::after { height: 3px; }
   & .dk-art-mark { font-size: 1.4rem; } }
 .dk-quick-hint { color: var(--muted); font-size: .92rem; }
 .dk-chip:not(:has(.dk-chip-cost)) .dk-chip-name { grid-row: 1 / span 2; align-self: center; }
 /* the bottom bar's "Save this deck" (phones): its own full-width row on top of the bar, so the bar's own row
    (the commander, its bracket line and Brackets) keeps all of its width */
-.mbar:has(#dkBarSave) { flex-wrap: wrap; row-gap: .5rem;
+.mbar:has(#dkBarSave:not([hidden])) { flex-wrap: wrap; row-gap: .5rem;
   & > div { flex: 1 1 0; } }
 .dk-barsave { order: -1; flex: 1 0 100%; min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1.5px solid var(--brand); background: var(--card); color: var(--brand); font: 600 .92rem/1 var(--f-body); cursor: pointer;
-  &:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; } }
+  &:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; }
+  &[hidden] { display: none; } }
+/* a phone held sideways is too short for a second row in the bar; the price card's "Save this deck" stays */
+@media (max-height: 500px) { .dk-barsave { display: none; } }
 /* on a phone three buttons are enough; the link under them leads to the rest */
 @media (max-width: 520px) { .dk-chip:nth-child(n+4) { display: none; } }
 .dk-chip-cost { grid-area: cost; align-self: start; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--brand); }
@@ -216,7 +219,7 @@ details.dk-menu[open] > summary { background: var(--surface); }
 @media (min-width: 700px) { .dk-totals:has(.dk-big ~ .dk-small) .dk-big { flex-basis: auto; } }   /* room enough: "34 cards, 1 with no price" on one line */
 .dk-total.dk-big { flex-basis: 8rem; }
 .dk-total.dk-small { flex-grow: 0; }
-.dk-big ~ .dk-small { padding-left: 1.1rem; border-left: 1px solid var(--line); align-self: end; }
+.dk-big ~ .dk-small { padding-left: 1.1rem; border-left: 1px solid var(--line); align-self: start; }   /* both labels on one top line */
 .dk-total.dk-small b { font-size: clamp(1.25rem, 5vw, 1.5rem); }
 .dk-tosave { justify-self: start; min-height: 44px; white-space: nowrap; padding: 0 1.1rem; border-radius: 999px; border: 1.5px solid var(--brand); background: var(--card); color: var(--brand); font: 600 .9rem/1 var(--f-body); cursor: pointer;
   &:hover { background: var(--surface); }
@@ -320,7 +323,7 @@ table.cross tr.dk-crossrow .dk-short { display: none; }
    keyboard moves into (the save box, its name field) stops above it instead of behind it. */
 @media (max-width: 699px) {
   html:has(#mbar:not([hidden])) { scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
-  html:has(#mbar:not([hidden]) #dkBarSave) { scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom, 0px)); }
+  @media (min-height: 501px) { html:has(#mbar:not([hidden]) #dkBarSave:not([hidden])) { scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom, 0px)); } }
 }
 
 /* the status line's "Deleted…" news: the deleted row already says it with its Undo button, so it is only read out */

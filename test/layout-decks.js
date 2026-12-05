@@ -17,7 +17,7 @@ const out = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const PORT = 3457;
 const BASE = `http://localhost:${PORT}`;
-const ALL_SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360]];
+const ALL_SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360], [568, 320]];
 // ONLY=375x812,1366x768 runs just those sizes (for a quick look while fixing).
 const SIZES = process.env.ONLY ? ALL_SIZES.filter(([w, h]) => process.env.ONLY.split(',').includes(`${w}x${h}`)) : ALL_SIZES;
 const DEEP = new Set(['375x812', '1366x768']);   // the slower checks run at one phone and one laptop size
@@ -123,7 +123,9 @@ try {
     };
     try {
       await p.goto(BASE + '/', { waitUntil: 'networkidle' });
-      if (!(await p.locator('#saved .dk-empty').isVisible())) fails.push(`${tag} no "No saved decks yet" box on the first visit`);
+      // First visit: one line under the search box says where saved decks will go; the empty section is not shown too.
+      if (!(await p.locator('#deckQuick .dk-quick-hint').isVisible())) fails.push(`${tag} no "Decks you save will show up here" line on the first visit`);
+      if (!(await p.locator('#saved').isHidden())) fails.push(`${tag} on the first visit the empty saved section shows as well as the hint`);
       await check('home, no decks');
 
       // The average deck's price, and the facts clear of the header after the jump to the results.
@@ -172,17 +174,25 @@ try {
       if (await p.evaluate(() => document.activeElement?.id) !== 'dkName') fails.push(`${tag} "Save this deck" in the price card did not lead to the name box`);
       if (await p.evaluate(() => { const r = document.querySelector('#deckSave').getBoundingClientRect(); const bar = document.querySelector('#mbar'); const bottom = bar && !bar.hidden && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top : innerHeight; return r.top < 0 || r.bottom > bottom; })) fails.push(`${tag} after "Save this deck" the save box is not fully on screen`);
 
-      // Phones: the bottom bar has "Save this deck" while the list is not saved; it leads to the name box too.
-      if (w < 700) {
+      // The price card's "Save this deck" took us to the save box: the bar's own Save steps aside meanwhile.
+      if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} the bar's "Save this deck" shows while the save box is on screen`);
+      // Phones held upright: the bottom bar has "Save this deck" while the list is not saved and no other Save is on
+      // screen; it leads to the name box, with the box fully above the bar. Too short (sideways) or wide: never.
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await settle(p);
+      if (w < 700 && h > 500) {
         if (!(await p.locator('#mbar #dkBarSave').isVisible())) fails.push(`${tag} the bottom bar has no "Save this deck" for an unsaved list`);
         else {
-          await p.evaluate(() => window.scrollTo(0, 0));
           await p.click('#mbar #dkBarSave');
           await settle(p);
           if (await p.evaluate(() => document.activeElement?.id) !== 'dkName') fails.push(`${tag} the bottom bar's "Save this deck" did not lead to the name box`);
           if (await p.evaluate(() => { const r = document.querySelector('#deckSave').getBoundingClientRect(); return r.top < 0 || r.bottom > document.querySelector('#mbar').getBoundingClientRect().top; })) fails.push(`${tag} after the bar's "Save this deck" the save box is not fully above the bar`);
+          if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} the bar's "Save this deck" still shows once the save box is on screen`);
         }
-      } else if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} the phone bar's "Save this deck" shows on a wide screen`);
+        await p.locator('#deckPrice [data-act="to-save"]').scrollIntoViewIfNeeded();
+        await settle(p);
+        if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} two "Save this deck" buttons show at once (price card and bar)`);
+      } else if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} the phone bar's "Save this deck" shows on a ${w < 700 ? 'sideways phone' : 'wide screen'}`);
 
       // Save, reload, and the deck is still there.
       if (await p.inputValue('#dkName') !== 'Krenko, Mob Boss') fails.push(`${tag} the suggested name is "${await p.inputValue('#dkName')}"`);
