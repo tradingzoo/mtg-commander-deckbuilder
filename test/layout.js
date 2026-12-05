@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const PORT = 3456;
-const SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360]];
+const SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360], [568, 320]];
 
 const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
@@ -248,16 +248,20 @@ try {
         if (o.overBadge) fails.push(`${tag} tracker (6 players) out mark "${o.text}" covers the damage badge`);
       }
       if (w === 375 || h === 360) await p.screenshot({ path: `${out}tracker-six-${tag}.png` });
-      // Real long names (one long word each) and a partner pair, 2 to 6 players, player 2 knocked out: no name, commander
-      // or sheet heading is cut, and the out mark never covers the life total.
+      // Real long names (one long word, a hyphenated name), a two-faced commander and two partner pairs, 2 to 6 players,
+      // player 2 knocked out: no name, commander or sheet heading is cut, and the out mark never covers the life total.
+      const LONG = [['Bartholomew Longname', 'Nicol Bolas, the Ravager // Nicol Bolas, the Arisen'], ['Alexandra Montgomery', "Kraum, Ludevic's Opus", 'Tymna the Weaver'],
+        ['Wolfeschlegelsteinhaus', "Atraxa, Praetors' Voice"], ['Montgomery-Featherstone', 'Rograkh, Son of Rohgahh', 'Ishai, Ojutai Dragonspeaker'],
+        ['Christopher', 'Minsc & Boo, Timeless Heroes'], ['Maximilian', 'Edgar Markov']];
       for (const n of [2, 3, 4, 5, 6]) {
         await p.goto(`http://localhost:${PORT}/tracker.html`); await p.evaluate(() => localStorage.clear()); await p.reload();
         await p.click(`#countSeg [data-v="${n}"]`);
-        await p.locator('#seats .nm').nth(0).fill('Bartholomew Longname'); await p.locator('#seats .cm').nth(0).fill("Atraxa, Praetors' Voice");
-        await p.locator('#seats .addp').nth(1).click();
-        await p.locator('#seats .seat').nth(1).locator('.nm').fill('Alexandra Montgomery');
-        await p.locator('#seats .seat').nth(1).locator('.cm').nth(0).fill("Kraum, Ludevic's Opus"); await p.locator('#seats .seat').nth(1).locator('.cm2').fill('Tymna the Weaver');
-        await p.click('#start'); await p.waitForSelector('.panel');
+        for (let i = 0; i < n; i++) {
+          const seat = p.locator('#seats .seat').nth(i), [nm, c1, c2] = LONG[i];
+          await seat.locator('.nm').fill(nm); await seat.locator('.cm').nth(0).fill(c1);
+          if (c2) { await seat.locator('.addp').click(); await seat.locator('.cm2').fill(c2); }
+        }
+        await p.click('#start'); await p.waitForSelector('.panel'); await p.waitForTimeout(100);
         await p.locator('.panel[data-pi="1"] .badges').click(); await p.waitForSelector('#sheet:not([hidden]) .step');
         const sheetCut = await cut(p, '#sheet h2, #sheet .step-l span');
         if (sheetCut.length) fails.push(`${tag} tracker (${n} players) damage sheet cuts: ${sheetCut.join(', ')}`);
@@ -265,6 +269,12 @@ try {
         await p.click('#sheetClose');
         const longCut = await p.$$eval('.who .nm, .who .cmd', els => els.filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
         if (longCut.length) fails.push(`${tag} tracker (${n} players) long names cut: ${longCut.join(', ')}`);
+        const squeezed = await p.$$eval('.panel', ps => ps.filter(e => {
+          const rg = document.createRange(); rg.selectNodeContents(e.querySelector('.num')); const nr = rg.getBoundingClientRect(), pad = nr.height * .18;
+          const who = e.querySelector('.who').getBoundingClientRect(), flip = e.classList.contains('flip');
+          return (flip ? nr.bottom - pad > who.top : nr.top + pad < who.bottom) || parseFloat(getComputedStyle(e.querySelector('.num')).fontSize) < 28;
+        }).map(e => e.querySelector('.nm').textContent));
+        if (squeezed.length) fails.push(`${tag} tracker (${n} players) life total under the name or under 28 px: ${squeezed.join(', ')}`);
         for (const o of await outMarks(p)) if (o.overNum || !o.inside) fails.push(`${tag} tracker (${n} players) out mark "${o.text}" ${o.overNum ? 'covers the life total' : 'is cut off by its tile'}`);
       }
     } catch (e) {
