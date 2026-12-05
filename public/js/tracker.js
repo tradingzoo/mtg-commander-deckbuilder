@@ -387,7 +387,7 @@ function renderHistory() {
   const table = (title, rowsArr) => rowsArr.length ? `<div class="card"><h3>${title}</h3><table class="st"><thead><tr><th></th><th>Games</th><th>Wins</th><th>Win %</th></tr></thead><tbody>
     ${rowsArr.slice(0, 15).map(r => `<tr><td>${esc(r.name)}</td><td>${r.games}</td><td>${r.wins}</td><td>${pct(r.rate)}</td></tr>`).join('')}</tbody></table></div>` : '';
   $('#statsBox').innerHTML = s.games ? `
-    <div class="facts"><div><strong>${s.games}</strong><span>games</span></div>
+    <div class="facts"><div><strong>${s.games}</strong><span>${s.games === 1 ? 'game' : 'games'}</span></div>
       <div><strong>${Math.round(s.avgMinutes)}</strong><span>avg minutes</span></div></div>
     ${table('Players', s.players)}${table('Commanders', s.commanders)}`
     : '<p class="muted">No games saved yet. Finish a game from the table’s menu and it shows up here.</p>';
@@ -418,7 +418,7 @@ $('#exportBtn').addEventListener('click', () => {
   a.download = `commander-games-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  $('#backupStatus').textContent = `Saved ${games.length} games to a file.`;
+  $('#backupStatus').textContent = `Saved ${games.length} ${games.length === 1 ? 'game' : 'games'} to a file.`;
 });
 $('#importFile').addEventListener('change', async e => {
   const f = e.target.files[0];
@@ -429,7 +429,7 @@ $('#importFile').addEventListener('change', async e => {
     const merged = mergeGames(have, incoming);
     save(KEY.games, merged);
     $('#backupStatus').className = 'status';
-    $('#backupStatus').textContent = `Added ${merged.length - have.length} games (${incoming.length - (merged.length - have.length)} were already here).`;
+    $('#backupStatus').textContent = `Added ${merged.length - have.length} ${merged.length - have.length === 1 ? 'game' : 'games'} (${incoming.length - (merged.length - have.length)} ${incoming.length - (merged.length - have.length) === 1 ? 'was' : 'were'} already here).`;
     renderHistory();
   } catch (err) {
     $('#backupStatus').className = 'status error';

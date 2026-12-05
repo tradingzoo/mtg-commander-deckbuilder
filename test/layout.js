@@ -248,6 +248,25 @@ try {
         if (o.overBadge) fails.push(`${tag} tracker (6 players) out mark "${o.text}" covers the damage badge`);
       }
       if (w === 375 || h === 360) await p.screenshot({ path: `${out}tracker-six-${tag}.png` });
+      // Real long names (one long word each) and a partner pair, 2 to 6 players, player 2 knocked out: no name, commander
+      // or sheet heading is cut, and the out mark never covers the life total.
+      for (const n of [2, 3, 4, 5, 6]) {
+        await p.goto(`http://localhost:${PORT}/tracker.html`); await p.evaluate(() => localStorage.clear()); await p.reload();
+        await p.click(`#countSeg [data-v="${n}"]`);
+        await p.locator('#seats .nm').nth(0).fill('Bartholomew Longname'); await p.locator('#seats .cm').nth(0).fill("Atraxa, Praetors' Voice");
+        await p.locator('#seats .addp').nth(1).click();
+        await p.locator('#seats .seat').nth(1).locator('.nm').fill('Alexandra Montgomery');
+        await p.locator('#seats .seat').nth(1).locator('.cm').nth(0).fill("Kraum, Ludevic's Opus"); await p.locator('#seats .seat').nth(1).locator('.cm2').fill('Tymna the Weaver');
+        await p.click('#start'); await p.waitForSelector('.panel');
+        await p.locator('.panel[data-pi="1"] .badges').click(); await p.waitForSelector('#sheet:not([hidden]) .step');
+        const sheetCut = await cut(p, '#sheet h2, #sheet .step-l span');
+        if (sheetCut.length) fails.push(`${tag} tracker (${n} players) damage sheet cuts: ${sheetCut.join(', ')}`);
+        for (let i = 0; i < 21; i++) await p.locator('#sheetBody [data-step][data-d="1"]').first().click();
+        await p.click('#sheetClose');
+        const longCut = await p.$$eval('.who .nm, .who .cmd', els => els.filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
+        if (longCut.length) fails.push(`${tag} tracker (${n} players) long names cut: ${longCut.join(', ')}`);
+        for (const o of await outMarks(p)) if (o.overNum || !o.inside) fails.push(`${tag} tracker (${n} players) out mark "${o.text}" ${o.overNum ? 'covers the life total' : 'is cut off by its tile'}`);
+      }
     } catch (e) {
       fails.push(`${tag}: ${e.message.split('\n')[0]}`);
     }
