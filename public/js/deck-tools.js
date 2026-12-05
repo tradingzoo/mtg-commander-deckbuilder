@@ -878,7 +878,20 @@ function drawCrossRow() {
   const cur = shown();
   const sel = S.current?.data.bracket;
   const failed = X.totals === 'failed';
-  const cell = (p, cls) => h('td', { class: `n${cls ? ` ${cls}` : ''}` }, p ? money(p.total, cur, S.fx || {}, { bare: true }) : failed ? '?' : '…');
+  // On a phone the table has no room for "23,878" in every column, so it shows "23.9k" there (the full number on wider screens).
+  const short = (full) => {
+    const n = Number(String(full).replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(n) || n < 1000) return full;
+    return n < 9950 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`;
+  };
+  const cell = (p, cls) => {
+    const td = h('td', { class: `n${cls ? ` ${cls}` : ''}` });
+    if (!p) { td.textContent = failed ? '?' : '…'; return td; }
+    const full = money(p.total, cur, S.fx || {}, { bare: true });
+    td.title = full;
+    td.append(h('span', { class: 'dk-full' }, full), h('span', { class: 'dk-short' }, short(full)));
+    return td;
+  };
   const cols = crossCols();
   body.append(h('tr', { class: 'dk-crossrow', title: failed ? 'Prices could not be loaded' : null },
     h('td', {}, `Deck price, ${CURRENCIES.find(c => c.id === cur).symbol}`),
@@ -935,14 +948,17 @@ document.addEventListener('deck:cross', (e) => {
   priceCross();
 });
 
-// This runs after app.js's own handler has read the box, so it holds exactly the text that is being compared.
+// Runs BEFORE app.js's own Compare handler (capture on the document), and reads the same box it is about to read.
+// It must come first: when every card is already known, app.js finishes the whole compare in the same tick,
+// and a flag set after that would never be cleared (the "You" price in the brackets table then stayed at "…").
 // (With no main-deck cards app.js stops at once and announces nothing, so nothing is on its way.)
-$('#compare').addEventListener('click', () => {
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('#compare') || $('#compare').disabled) return;
   const text = $('#mydeck').value;
   if (!deckFacts(text).hasMain) return;
   comparedText = text;
   comparing = true;
-});
+}, true);
 document.addEventListener('deck:compare-end', () => { comparing = false; drawCrossRow(); });
 
 $('#mydeck').addEventListener('input', () => {

@@ -265,6 +265,11 @@ details.dk-all > summary { list-style: none; }
 
 /* the "Deck price" row this adds to the Across brackets table */
 table.cross tr.dk-crossrow td { font-variant-numeric: tabular-nums; }
+table.cross tr.dk-crossrow .dk-short { display: none; }
+@media (max-width: 480px) {   /* the width at which the base makes the table fit the phone (style.css) */
+  table.cross tr.dk-crossrow .dk-full { display: none; }
+  table.cross tr.dk-crossrow .dk-short { display: inline; }
+}
 
 /* ---------- motion: small, and off when the device asks for less ---------- */
 @media (prefers-reduced-motion: no-preference) {

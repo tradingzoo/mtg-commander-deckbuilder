@@ -150,6 +150,20 @@ try {
       if (!/No price found in your deck for: Black Lotus/.test(await p.locator('#deckPrice').innerText())) fails.push(`${tag} the fold-out does not name Black Lotus as having no price`);
       if (/Chaos Warp/.test(await p.locator('#deckPrice details.dk-all[data-all="mine"]').innerText().catch(() => ''))) fails.push(`${tag} a sideboard card is priced as part of the deck`);
       await check('price card open');
+
+      // The brackets table gets a "Deck price" row: every column priced, "You" included, and on a phone it still fits.
+      // First a list whose cards are all in the average deck: every card is known, so the compare ends at once (a timing
+      // case that once left the "You" price at "…").
+      await compare(p, '1 Krenko, Mob Boss\n1 Sol Ring\n30 Mountain\n');
+      await p.click('#crossGo');
+      await p.waitForFunction(() => { const r = document.querySelector('#cross tr.dk-crossrow'); return r && !/…/.test(r.textContent); }, null, { timeout: 20000 })
+        .catch(async () => fails.push(`${tag} the brackets table's Deck price row did not finish: ${await p.locator('#cross tr.dk-crossrow').innerText().catch(() => 'no row')}`));
+      const xr = await p.evaluate(() => { const s = document.querySelector('#cross .scroll'); const r = document.querySelector('#cross tr.dk-crossrow'); return { over: s.scrollWidth - s.clientWidth, cells: r ? r.cells.length : 0, head: document.querySelector('#cross thead tr').cells.length }; });
+      if (xr.cells !== xr.head) fails.push(`${tag} the Deck price row has ${xr.cells} cells under ${xr.head} headings`);
+      if (w <= 480 && xr.over > 1) fails.push(`${tag} with the Deck price row the brackets table is ${xr.over} px too wide for the phone`);
+      await check('brackets table with prices');
+      if (w === 375 || w === 975 || w === 1366) await p.locator('#across').screenshot({ path: `${out}decks-brackets-${tag}.png` });
+      await compare(p, MINE);
       if (w === 375 || w === 1366) await p.locator('#deckPrice').screenshot({ path: `${out}decks-price-${tag}.png` });
 
       // "Save this deck" in the price card leads to the name box; once saved it goes away.
