@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Card Finder · Thailand</title>
-  <meta name="description" content="Where to buy a Magic card in Bangkok: stock and baht prices from local stores, plus online prices.">
-  <meta name="theme-color" content="#0f1a16">
+  <title>Card Finder</title>
+  <meta name="description" content="Where to buy a Magic card in Bangkok or Brisbane: stock and prices from local stores, plus online prices.">
+  <meta name="theme-color" content="#fbfaf7">
   <link rel="manifest" href="/find.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Figtree:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -32,9 +32,13 @@
   <section class="hero">
     <div class="wrap">
       <div>
-        <p class="eyebrow">Card finder · Thailand</p>
+        <div class="rswitch" role="group" aria-label="Which stores">
+          <button type="button" value="th" aria-pressed="true">Thailand</button>
+          <button type="button" value="au" aria-pressed="false">Brisbane</button>
+        </div>
+        <p class="eyebrow">Card finder · <span data-r="th">Thailand</span><span data-r="au" hidden>Brisbane &amp; Queensland</span></p>
         <h1>Where to buy a card</h1>
-        <p class="lede">Checks stock and baht prices at six Bangkok shops and Nox TCG in Chiang Mai, then shows online prices to compare. Looking for boxes or precons? Try <a href="/find-sealed.html">Sealed</a> or today's <a href="/find-deals.html">Deals</a>.</p>
+        <p class="lede"><span data-r="th">Checks stock and baht prices at six Bangkok shops and Nox TCG in Chiang Mai</span><span data-r="au" hidden>Checks stock and Australian dollar prices at Good Games, Raptor Games, Playmantis and Wonderland Games, with a link to search MTG Mate</span>, then shows online prices to compare. Looking for boxes or precons? Try <a href="/find-sealed.html" data-keep-region>Sealed</a> or today's <a href="/find-deals.html" data-keep-region>Deals</a>.</p>
       </div>
       <form id="find" class="quick" autocomplete="off">
         <label class="wide">Card
@@ -57,8 +61,8 @@
     <section id="bangkok" class="band">
       <div class="wrap stack">
         <div class="head">
-          <p class="eyebrow">Thai stores</p>
-          <h2>Stock in Thailand</h2>
+          <p class="eyebrow"><span data-r="th">Thai stores</span><span data-r="au" hidden>Brisbane &amp; Queensland stores</span></p>
+          <h2><span data-r="th">Stock in Thailand</span><span data-r="au" hidden>Stock around Brisbane</span></h2>
           <p class="muted">In stock and cheapest first. Stock moves fast, so the store's page has the final word.</p>
         </div>
         <div id="stores" class="stack"></div>
@@ -70,7 +74,7 @@
         <div class="head">
           <p class="eyebrow">Online</p>
           <h2>Prices to compare</h2>
-          <p class="muted">Cheapest printing, from Scryfall's daily prices. Shipping to Thailand is extra.</p>
+          <p class="muted">Cheapest printing, from Scryfall's daily prices. Shipping to <span data-r="th">Thailand</span><span data-r="au" hidden>Australia</span> is extra.</p>
         </div>
         <div id="onlineList" class="card"></div>
       </div>
@@ -80,7 +84,7 @@
   <footer>
     <div class="wrap">
       <p>Stock and prices come from each store's public search page, checked at most once every 30 minutes per card.
-      Online prices from <a href="https://scryfall.com">Scryfall</a>. Baht conversion from <a href="https://www.exchangerate-api.com">ExchangeRate-API</a>.
+      Online prices from <a href="https://scryfall.com">Scryfall</a>. Currency conversion from <a href="https://www.exchangerate-api.com">ExchangeRate-API</a>.
       Not affiliated with Wizards of the Coast or any store.</p>
     </div>
   </footer>

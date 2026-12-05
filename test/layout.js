@@ -1,6 +1,8 @@
 // LAYOUT BOT (from the Master Backbone app-tests kit): runs the app on mock data and checks every main
-// screen at 320/360/390/412 px phones, an 800 px tablet and landscape.
-// Fails on: a screen that will not open, anything spilling off the side, a script error.
+// screen at 320/360/375/390/412 px phones, an 800 px tablet and a phone held sideways.
+// Fails on: a screen that will not open, anything spilling off the side, sideways scroll, a price that does not
+// fit its row, cut-off tracker names or badges, an out mark outside its tile or over the life total, a small
+// link with no 40 px tap area, a wrong compare count or filter label, a typewriter font, a script error.
 // Run: npm run test:layout   (needs Playwright + Chromium; screenshots go to test/out/)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -12,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const PORT = 3456;
-const SIZES = [[320, 568], [360, 740], [390, 844], [412, 915], [800, 1280], [780, 360]];
+const SIZES = [[320, 568], [360, 640], [360, 740], [375, 667], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360], [568, 320]];
 
 const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
@@ -26,25 +28,130 @@ const spill = (p, w) => p.evaluate((w) => [...document.querySelectorAll('body *'
   })
   .slice(0, 5).map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.className ? '.' + String(el.className).split(' ')[0] : '')), w);
 
+// True when the page is wider than the screen (it would scroll sideways).
+const wide = (p, w) => p.evaluate((w) => document.documentElement.scrollWidth > w + 1, w);
+// Links whose tap area is under 40 px tall: tested by asking the page what sits 19 px above and below the middle.
+const smallTaps = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter(el => {
+  if (!el.getBoundingClientRect().width) return false;
+  el.scrollIntoView({ block: 'center', behavior: 'instant' });   // elementFromPoint only sees what is on screen
+  const r = el.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const hit = (dy) => { const t = document.elementFromPoint(x, y + dy); return t && (t === el || el.contains(t)); };
+  return !(hit(-19) && hit(19));
+}).map(el => (el.textContent || '').trim().slice(0, 24)), sel);
+// Tracker text that is cut off with "…" (names, commanders, badges).
+const cut = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)]
+  .filter(el => el.getBoundingClientRect().width && el.scrollWidth > el.clientWidth + 1).map(el => el.textContent.trim().slice(0, 24)), sel);
+
+// Out marks: each must sit inside its tile and clear of the life total's digits.
+const outMarks = (p) => p.evaluate(() => [...document.querySelectorAll('.panel.out')].map(pn => {
+  const a = pn.getBoundingClientRect(), b = pn.querySelector('.outmark').getBoundingClientRect();
+  const range = document.createRange(); range.selectNodeContents(pn.querySelector('.num'));
+  const n = range.getBoundingClientRect(), pad = n.height * 0.1;   // the digits fill nearly all of their line box
+  const overNum = b.left < n.right && b.right > n.left && b.top < n.bottom - pad && b.bottom > n.top + pad;
+  const overBadge = [...pn.querySelectorAll('.b')].some(el => { const r = el.getBoundingClientRect(); return getComputedStyle(el).visibility !== 'hidden' && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top; });
+  return { text: pn.querySelector('.outmark').textContent, inside: b.width > 0 && b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top && b.bottom <= a.bottom, overNum, overBadge };
+}));
+
 const fails = [];
+// Light mode (zac's choice, 5 Dec): these parts must have a light background, not dark green.
+const dark = (p, sels) => p.evaluate((sels) => sels.filter(sel => {
+  const el = document.querySelector(sel); if (!el) return false;
+  const lum = (c) => { const m = c.match(/[\d.]+/g); if (!m || (m[3] !== undefined && Number(m[3]) === 0)) return null; const [r, g, b] = m.map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  for (let n = el; n; n = n.parentElement) { const cs = getComputedStyle(n); const l = lum(cs.backgroundColor); if (l != null) return l < 170; if (cs.backgroundImage !== 'none') return false; }
+  return false;
+}), sels);
 const browser = await chromium.launch();
 try {
   for (const [w, h] of SIZES) {
     const tag = `${w}x${h}`;
-    const p = await browser.newPage({ viewport: { width: w, height: h } });
+    // Reduced motion turns off the page's smooth scrolling, which made every click wait about 2 s for the page to settle.
+    // The checks measure the page at rest, so they see the same layout; the bot then finishes well inside the
+    // automatic check's 4-minute limit (about 1 min 40 s here, against 4 min 20 s before).
+    const p = await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
     p.on('pageerror', e => fails.push(`${tag}: script error: ${e.message}`));
     try {
       await p.goto(`http://localhost:${PORT}/`);
+      const dk = await dark(p, ['header.top', 'footer', 'form.quick']);
+      if (dk.length) fails.push(`${tag} dark where light mode wants light: ${dk.join(', ')}`);
+      // The hero is a gradient, so check its text instead: light text means a dark band.
+      if (await p.$eval('.hero', el => { const [r, g, b] = getComputedStyle(el).color.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 128; })) fails.push(`${tag} hero band is dark (light text)`);
       if ((await spill(p, w)).length) fails.push(`${tag} home spills: ${(await spill(p, w)).join(', ')}`);
+      // The header's section links lead nowhere until there are results, so they stay hidden until then.
+      if (await p.locator('nav.links').isVisible()) fails.push(`${tag} header section links show before a search`);
+      const ph = await p.$eval('#commander', el => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(el).font; return c.measureText(el.placeholder).width > el.clientWidth; });
+      if (ph) fails.push(`${tag} commander hint text is cut off`);
+      // A field under 16 px makes iPhones zoom the page on focus.
+      if (w <= 640) { const small = await p.$$eval('input:not([type=hidden]), select, textarea', els => els.filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.name || e.tagName)); if (small.length) fails.push(`${tag} fields under 16 px (iPhone zooms): ${small.join(', ')}`); }
+      const homeTaps = await smallTaps(p, 'header.top a');
+      if (homeTaps.length) fails.push(`${tag} home small tap areas: ${homeTaps.join(', ')}`);
       await p.fill('#commander', 'https://edhrec.com/commanders/krenko-mob-boss/core');
       await p.click('#go');
       await p.waitForSelector('#results:not([hidden])', { timeout: 5000 });
-      await p.fill('#mydeck', '1 Krenko, Mob Boss\n1 Rhystic Study\n1 Sol Ring\n35 Mountain');
+      if (w >= 800 && !(await p.locator('nav.links').isVisible())) fails.push(`${tag} header section links missing after a search`);
+      const navTaps = await smallTaps(p, 'header.top a, .mbar a');   // the phone bar's "Brackets" button too
+      if (navTaps.length) fails.push(`${tag} header or phone bar small tap areas after a search: ${navTaps.join(', ')}`);
+      await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp');
       await p.click('#compare');
       await p.waitForFunction(() => /Compared/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
+      const cmp = await p.textContent('#compareStatus');
+      if (!/^Compared 37 cards \(2 sideboard or maybeboard cards and 1 commander left out\)/.test(cmp)) fails.push(`${tag} compare counted the sideboard or commander: "${cmp}"`);
+      // The filter reads as a bracket name ("Bracket 2 · Core"), on the commander card and on the phone bar.
+      const lab = await p.evaluate(() => ({ cmdr: document.querySelector('#cmdr').textContent, bar: document.querySelector('#mbarSub').textContent }));
+      if (!/Bracket 2 · Core/.test(lab.cmdr) || /Filter: core/i.test(lab.cmdr)) fails.push(`${tag} commander card filter label is wrong: "${lab.cmdr.replace(/\s+/g, ' ').trim().slice(0, 90)}"`);
+      if (!/^Bracket 2 · Core · average list: Bracket \d\+$/.test(lab.bar)) fails.push(`${tag} phone bar label is wrong: "${lab.bar}"`);
+      // No dot is left hanging where one of those lines wraps: each part after the first starts a line or follows a dot.
+      const hang = await p.evaluate(() => [...document.querySelectorAll('.dots > span')].filter(row => {
+        if (!row.getBoundingClientRect().width) return false;
+        const clip = row.parentElement.getBoundingClientRect();
+        return [...row.querySelectorAll(':scope > span:not(.sr)')].some(it => { const r = it.getBoundingClientRect(); return r.right > clip.right + 1; });
+      }).length);
+      if (hang) fails.push(`${tag} a filter label runs past its box`);
+      // Labels, table headings and the paste box all use the body typeface (no typewriter font).
+      const mono = await p.evaluate(() => [...document.querySelectorAll('.eyebrow, th, #mydeck')].filter(el => /mono|courier|menlo/i.test(getComputedStyle(el).fontFamily)).map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')));
+      if (mono.length) fails.push(`${tag} typewriter font still on: ${[...new Set(mono)].join(', ')}`);
       await p.click('#crossGo');
       await p.waitForSelector('table.cross', { timeout: 5000 });
+      // Every column of the brackets table shows, the last one (cEDH or "You") included, with no hidden sideways scroll.
+      const cross = await p.$eval('table.cross', t => { const box = t.closest('.scroll'), r = box.getBoundingClientRect(), ths = [...t.querySelectorAll('thead th')], last = ths[ths.length - 1].getBoundingClientRect(); return { cols: ths.length, hidden: box.scrollWidth > box.clientWidth + 1 || last.right > r.right + 1, last: ths[ths.length - 1].textContent }; });
+      if (cross.hidden) fails.push(`${tag} brackets table hides columns off the right edge (last: "${cross.last}", ${cross.cols} columns)`);
       await p.click('#table tr.cat');
+      // The same rows open from the keyboard, and the focus stays on the row.
+      await p.locator('#table tr.cat[data-key="Removal"] .rowbtn').focus();
+      await p.keyboard.press('Enter');
+      const kb = await p.evaluate(() => ({ open: document.querySelector('#table tr.cat[data-key="Removal"] .rowbtn').getAttribute('aria-expanded'),
+        focus: document.activeElement?.closest('tr')?.dataset.key, list: !!document.querySelector('#table tr.cat[data-key="Removal"] + tr.cards') }));
+      if (kb.open !== 'true' || kb.focus !== 'Removal' || !kb.list) fails.push(`${tag} breakdown row does not open from the keyboard: ${JSON.stringify(kb)}`);
+      // A paste that names its own commander is not docked a second time for the searched commander:
+      // Krenko sits in this deck's 99, and stays counted after a fresh search too.
+      const mineTotal = () => p.evaluate(() => { const tds = [...document.querySelectorAll('#table tr')].find(tr => /Cards \(excluding commander\)/.test(tr.textContent))?.querySelectorAll('td'); return tds ? [...tds].map(td => td.textContent.trim()).join(' | ') : ''; });
+      // A plain list with the commander in it (a Moxfield export): the commander is taken out, and the status says so.
+      await p.fill('#mydeck', '1 Krenko, Mob Boss\n1 Sol Ring\n35 Mountain');
+      await p.click('#compare');
+      await p.waitForFunction(() => /Compared 36 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
+      const plain = await p.textContent('#compareStatus');
+      if (!/^Compared 36 cards \(1 commander left out\)/.test(plain)) fails.push(`${tag} a plain list does not say its commander was left out: "${plain}"`);
+      await p.fill('#mydeck', 'Commander\n1 Sol Ring\n\nDeck\n1 Krenko, Mob Boss\n35 Mountain');
+      await p.click('#compare');
+      await p.waitForFunction(() => /Compared 36 cards|Compared 35 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
+      const own = await p.textContent('#compareStatus');
+      if (!/^Compared 36 cards \(1 commander left out\)/.test(own)) fails.push(`${tag} a paste with its own commander lost a card: "${own}"`);
+      await p.click('#go');
+      await p.waitForFunction(() => !document.querySelector('#go').disabled && document.querySelector('#status').textContent === '', null, { timeout: 5000 });
+      const again = await mineTotal();
+      if (!/\b36\b/.test(again)) fails.push(`${tag} a fresh search docked the pasted deck's own card: "${again}"`);
+      // An emptied paste box and a new search: the old deck's numbers leave the table (no "Yours" column, no stale status).
+      await p.fill('#mydeck', '');
+      await p.click('#go');
+      await p.waitForFunction(() => !document.querySelector('#go').disabled && document.querySelector('#status').textContent === '', null, { timeout: 5000 });
+      const gone = await p.evaluate(() => ({ hidden: document.querySelector('#table').classList.contains('hide-mine'), status: document.querySelector('#compareStatus').textContent, yours: /Your deck/.test(document.querySelector('#bracketNote').textContent) }));
+      if (!gone.hidden || gone.status || gone.yours) fails.push(`${tag} an emptied paste box still shows the old deck after a new search: ${JSON.stringify(gone)}`);
+      // Combos: the small "Commander Spellbook" link on each combo is easy to tap.
+      await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 The Reaver Cleaver\n1 Aggravated Assault\n1 Sol Ring\n35 Mountain');
+      await p.click('#combosGo');
+      await p.waitForSelector('#combos .combo', { timeout: 5000 });
+      const ctaps = await smallTaps(p, '.combo .meta a');
+      if (ctaps.length) fails.push(`${tag} combo link small tap areas: ${ctaps.join(', ')}`);
       const sp = await spill(p, w);
       if (sp.length) fails.push(`${tag} results spill: ${sp.join(', ')}`);
       if (w === 390 || w === 800) await p.screenshot({ path: `${out}layout-${tag}.png`, fullPage: true });
@@ -55,15 +162,30 @@ try {
       await p.waitForSelector('#results:not([hidden]) .store', { timeout: 5000 });
       const fsp = await spill(p, w);
       if (fsp.length) fails.push(`${tag} finder results spill: ${fsp.join(', ')}`);
+      const ftaps = await smallTaps(p, 'header.top a, .rswitch button, .store > a.note');
+      if (ftaps.length) fails.push(`${tag} finder small tap areas: ${ftaps.join(', ')}`);
       await p.waitForTimeout(700); // let the fade-in finish
       if (w === 390 || w === 800) await p.screenshot({ path: `${out}find-${tag}.png`, fullPage: true });
-      for (const pg of ['find-sealed', 'find-deals']) {
-        await p.goto(`http://localhost:${PORT}/${pg}.html`);
+      // Sealed and Deals, for Thailand and for Brisbane (dollar prices are the longest).
+      for (const pg of ['find-sealed', 'find-deals', 'find-sealed.html?region=au', 'find-deals.html?region=au']) {
+        const name = pg.replace('.html?region=', '-');
+        await p.goto(`http://localhost:${PORT}/${pg.includes('.html') ? pg : pg + '.html'}`);
         await p.waitForSelector('#offers .card', { timeout: 8000 });
         const ssp = await spill(p, w);
-        if (ssp.length) fails.push(`${tag} ${pg} spills: ${ssp.join(', ')}`);
-        if (w === 390 || w === 800) await p.screenshot({ path: `${out}${pg}-${tag}.png`, fullPage: true });
+        if (ssp.length) fails.push(`${tag} ${name} spills: ${ssp.join(', ')}`);
+        if (await wide(p, w)) fails.push(`${tag} ${name} scrolls sideways`);
+        // Every price fits its own box and its row (long prices once ran out of a squeezed box on phones).
+        const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li .price')].filter(b => { const a = b.closest('li').getBoundingClientRect(), r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.right > a.right + 1 || r.left < a.left - 1; }).length);
+        if (outside) fails.push(`${tag} ${name}: ${outside} prices do not fit their row`);
+        // A doubtful US product priced far from the store's is named, not compared, and is never a deal.
+        if (pg.includes('region=au')) {
+          const farRows = await p.$$eval('#offers li', ls => ls.map(l => l.innerText.replace(/\s+/g, ' ')).filter(t => /FINAL FANTASY Gift Bundle Carton/.test(t)));
+          if (pg.startsWith('find-sealed') && !(farRows.length === 1 && /Not compared\. Closest US product: FINAL FANTASY - Gift Bundle, US\$244\.58/.test(farRows[0]) && !/No US price found|% (over|under)/i.test(farRows[0]))) fails.push(`${tag} ${name}: the far-priced bundle should name its US product without comparing: ${farRows.join(' | ')}`);
+          if (pg.startsWith('find-deals') && farRows.length) fails.push(`${tag} ${name}: a far-priced product is listed as a deal`);
+        }
+        if (w === 390 || w === 800) await p.screenshot({ path: `${out}${name}-${tag}.png`, fullPage: true });
       }
+      await p.evaluate(() => localStorage.removeItem('finderRegion'));
       // Game tracker: setup, the table (no scrolling allowed), a player's sheet and the game log.
       await p.goto(`http://localhost:${PORT}/tracker.html`);
       await p.evaluate(() => localStorage.clear());
@@ -73,6 +195,10 @@ try {
       await p.locator('#seats .cm').first().fill('Dáin of the Ancient Halls');
       await p.click('#start');
       await p.waitForSelector('.panel');
+      // Upright, long names and commanders wrap whole instead of ending in "…" (a phone held sideways keeps one line).
+      if (h >= 500) { const cutNames = await p.$$eval('.who .nm, .who .cmd', els => els.filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)); if (cutNames.length) fails.push(`${tag} tracker names cut: ${cutNames.join(', ')}`); }
+      const tdk = await dark(p, ['body', '.center']);
+      if (tdk.length) fails.push(`${tag} tracker dark where light mode wants light: ${tdk.join(', ')}`);
       const tsp = await spill(p, w);
       if (tsp.length) fails.push(`${tag} tracker table spills: ${tsp.join(', ')}`);
       const over = await p.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1);
@@ -82,12 +208,81 @@ try {
       await p.waitForSelector('#sheet:not([hidden]) .step');
       const shp = await spill(p, w);
       if (shp.length) fails.push(`${tag} tracker sheet spills: ${shp.join(', ')}`);
+      // 21 commander damage knocks the player out: the out mark must sit inside the player's tile.
+      await p.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('#sheetBody [data-step][data-d="1"]').click(); });
       await p.click('#sheetClose');
+      const om = await outMarks(p);
+      if (!om.length) fails.push(`${tag} tracker: nobody went out after 21 commander damage`);
+      for (const o of om) {
+        if (!o.inside) fails.push(`${tag} tracker out mark "${o.text}" is cut off by its tile`);
+        if (o.overNum) fails.push(`${tag} tracker out mark "${o.text}" covers the life total`);
+        if (o.overBadge) fails.push(`${tag} tracker out mark "${o.text}" covers the damage badge`);
+      }
+      if (h === 360) await p.screenshot({ path: `${out}tracker-out-${tag}.png` });
+      const cut4 = await cut(p, '.panel:not([data-pi="0"]) .nm, .panel .b');   // seat 1 has a very long name on purpose
+      if (cut4.length) fails.push(`${tag} tracker (4 players) cut-off text: ${cut4.join(', ')}`);
       await p.click('#menuBtn'); await p.click('#endBtn');
       await p.locator('[data-w="0"]').click(); await p.click('#saveGame');
       await p.waitForSelector('#historyView:not([hidden]) .game-row');
       const hsp = await spill(p, w);
       if (hsp.length) fails.push(`${tag} tracker log spills: ${hsp.join(', ')}`);
+      // Six players: the narrowest tiles. Default names and the commander damage badge must not be cut.
+      await p.click('[data-go="back"]');
+      await p.click('#countSeg [data-v="6"]');
+      const ptap = await p.evaluate(() => [...document.querySelectorAll('#seats .addp')].filter(b => b.getBoundingClientRect().height < 40).length);
+      if (ptap) fails.push(`${tag} tracker "+ Partner" buttons under 40 px tall: ${ptap}`);
+      await p.click('#start');
+      await p.waitForSelector('.panel');
+      const cut6 = await cut(p, '.panel:not([data-pi="0"]) .nm, .panel .b');
+      if (cut6.length) fails.push(`${tag} tracker (6 players) cut-off text: ${cut6.join(', ')}`);
+      const ssp6 = await spill(p, w);
+      if (ssp6.length) fails.push(`${tag} tracker six-player table spills: ${ssp6.join(', ')}`);
+      if (await p.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1)) fails.push(`${tag} tracker six-player table scrolls`);
+      // The same knock-out with six players: the smallest tiles (and the shortest, on a phone held sideways).
+      await p.locator('.panel .badges').first().click();
+      await p.waitForSelector('#sheet:not([hidden]) .step');
+      await p.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('#sheetBody [data-step][data-d="1"]').click(); });
+      await p.click('#sheetClose');
+      const om6 = await outMarks(p);
+      if (!om6.length) fails.push(`${tag} tracker (6 players): nobody went out after 21 commander damage`);
+      for (const o of om6) {
+        if (!o.inside) fails.push(`${tag} tracker (6 players) out mark "${o.text}" is cut off by its tile`);
+        if (o.overNum) fails.push(`${tag} tracker (6 players) out mark "${o.text}" covers the life total`);
+        if (o.overBadge) fails.push(`${tag} tracker (6 players) out mark "${o.text}" covers the damage badge`);
+      }
+      if (w === 375 || h === 360) await p.screenshot({ path: `${out}tracker-six-${tag}.png` });
+      // Real long names (one long word, a hyphenated name), a two-faced commander and two partner pairs, 2 to 6 players,
+      // player 2 knocked out: no name, commander or sheet heading is cut, and the out mark never covers the life total.
+      const LONG = [['Bartholomew Longname', 'Nicol Bolas, the Ravager // Nicol Bolas, the Arisen'], ['Alexandra Montgomery', "Kraum, Ludevic's Opus", 'Tymna the Weaver'],
+        ['Wolfeschlegelsteinhaus', "Atraxa, Praetors' Voice"], ['Montgomery-Featherstone', 'Rograkh, Son of Rohgahh', 'Ishai, Ojutai Dragonspeaker'],
+        ['Christopher', 'Minsc & Boo, Timeless Heroes'], ['Maximilian', 'Edgar Markov']];
+      // Phones only (upright and sideways): the tablet and laptop tiles have far more room, and the bot must finish
+      // inside the automatic check's time limit.
+      for (const n of (w <= 844 && h <= 932 ? [2, 3, 4, 5, 6] : [])) {
+        await p.goto(`http://localhost:${PORT}/tracker.html`); await p.evaluate(() => localStorage.clear()); await p.reload();
+        await p.click(`#countSeg [data-v="${n}"]`);
+        for (let i = 0; i < n; i++) {
+          const seat = p.locator('#seats .seat').nth(i), [nm, c1, c2] = LONG[i];
+          await seat.locator('.nm').fill(nm); await seat.locator('.cm').nth(0).fill(c1);
+          if (c2) { await seat.locator('.addp').click(); await seat.locator('.cm2').fill(c2); }
+        }
+        await p.click('#start'); await p.waitForSelector('.panel'); await p.waitForTimeout(100);
+        // Knock out the player whose name and partner pair take the most room (player 4 when there is one).
+        await p.locator(`.panel[data-pi="${n >= 4 ? 3 : 1}"] .badges`).click(); await p.waitForSelector('#sheet:not([hidden]) .step');
+        const sheetCut = await cut(p, '#sheet h2, #sheet .step-l span');
+        if (sheetCut.length) fails.push(`${tag} tracker (${n} players) damage sheet cuts: ${sheetCut.join(', ')}`);
+        await p.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('#sheetBody [data-step][data-d="1"]').click(); });
+        await p.click('#sheetClose');
+        const longCut = await p.$$eval('.who .nm, .who .cmd', els => els.filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
+        if (longCut.length) fails.push(`${tag} tracker (${n} players) long names cut: ${longCut.join(', ')}`);
+        const squeezed = await p.$$eval('.panel', ps => ps.filter(e => {
+          const rg = document.createRange(); rg.selectNodeContents(e.querySelector('.num')); const nr = rg.getBoundingClientRect(), pad = nr.height * .18;
+          const who = e.querySelector('.who').getBoundingClientRect(), flip = e.classList.contains('flip');
+          return (flip ? nr.bottom - pad > who.top : nr.top + pad < who.bottom) || parseFloat(getComputedStyle(e.querySelector('.num')).fontSize) < 28;
+        }).map(e => e.querySelector('.nm').textContent));
+        if (squeezed.length) fails.push(`${tag} tracker (${n} players) life total under the name or under 28 px: ${squeezed.join(', ')}`);
+        for (const o of await outMarks(p)) if (o.overNum || !o.inside) fails.push(`${tag} tracker (${n} players) out mark "${o.text}" ${o.overNum ? 'covers the life total' : 'is cut off by its tile'}`);
+      }
     } catch (e) {
       fails.push(`${tag}: ${e.message.split('\n')[0]}`);
     }

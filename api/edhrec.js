@@ -35,6 +35,13 @@ export function deckLines(deck) {
     .map(([name, qty]) => `${Math.round(Number(qty))} ${name.trim()}`);
 }
 
+// The commander names in the average deck: one, or two for a partner pair.
+export function commanderNames(deck) {
+  if (!deck || typeof deck !== 'object' || Array.isArray(deck)) return [];
+  const list = Array.isArray(deck.commander_v2) ? deck.commander_v2 : Array.isArray(deck.commander) ? deck.commander : [];
+  return list.map(p => (Array.isArray(p) ? p[0] : p)).filter(n => typeof n === 'string' && n.trim()).map(n => n.trim());
+}
+
 function commanderInfo(body) {
   const card = body?.container?.json_dict?.card || {};
   const img = Array.isArray(card.image_uris) ? card.image_uris[0] : card.image_uris;
@@ -87,9 +94,12 @@ export default async function handler(req, res) {
     }
 
     const info = commanderInfo(cmd.body?.container ? cmd.body : avg.body);
+    const named = commanderNames(avg.body?.deck);
     send(res, 200, {
       slug, bracket, budget,
       commander: info,
+      // Both names for a partner pair, so the page leaves both out of the 99.
+      commanders: named.length ? named : [info.name].filter(Boolean),   // "A // B" for a pair: the page splits it
       deck,
       edhrec_stats: stats(cmd.body) || stats(avg.body),
       edhrec_url: `https://edhrec.com/average-decks/${suffix}`,

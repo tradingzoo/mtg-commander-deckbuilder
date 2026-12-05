@@ -98,3 +98,24 @@ const sabaiPage = { props: { datas: { total: 2, per_page: 100, last_page: 1, dat
   { id: 5748169, original_name: 'Final Fantasy Collector Booster Box (Japanese)', name: 'Final Fantasy Collector Booster Box (Japanese)', category: 'sealed', quantity: 1, price: 26000, status: 1 },
 ] } } };
 export const SABAI_SEALED = `<div id="app" data-page="${JSON.stringify(sabaiPage).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></div>`;
+
+// Brisbane stores file sealed Magic under generic product types, next to singles and accessories.
+export const GOODGAMES_SEALED = { products: [
+  { title: 'Magic: The Gathering - FINAL FANTASY Play Booster Box', handle: 'gg-ff-play-box', product_type: 'Trading Card Games', tags: ['Magic: The Gathering'],
+    variants: [{ title: 'Default Title', price: '399.00', available: true }] },
+  { title: 'Magic: The Gathering - FINAL FANTASY Bundle', handle: 'gg-ff-bundle', product_type: 'Trading Card Games', tags: [],
+    variants: [{ title: 'Default Title', price: '89.95', available: false }] },
+  { title: 'Magic: The Gathering Lorwyn Eclipsed Commander Deck - Blight Curse', handle: 'gg-ecl-blight', product_type: 'Trading Card Games', tags: [],
+    variants: [{ title: 'Default Title', price: '79.95', available: true }] },
+  { title: 'Ultra Pro Lorwyn Eclipsed Sleeves', handle: 'gg-sleeves', product_type: 'Trading Card Games', tags: [], variants: [{ price: '15.00', available: true }] },
+  { title: 'Sol Ring 1 (Promo)', handle: 'gg-sol', product_type: 'Trading Card Games', tags: ['Inventory Type: SINGLES'], variants: [{ price: '5.00', available: true }] },
+] };
+export const WARGAMERS_SEALED = { products: [
+  { title: 'Magic: The Gathering® | FINAL FANTASY Play Booster - BOX', handle: 'wg-ff-box', product_type: 'Cards', variants: [{ title: 'Default Title', price: '380.00', available: true }] },
+  // A deck bundle against a single bundle's price would read as 300% over; no comparison instead.
+  { title: 'FINAL FANTASY Commmander Deck Bundle', handle: 'wg-ff-deck-bundle', product_type: 'Cards', variants: [{ title: 'Default Title', price: '599.00', available: true }] },
+  // A doubtful match at a price far from the US one: named on the page, not compared.
+  { title: 'FINAL FANTASY Gift Bundle Carton', handle: 'wg-ff-gift-bundle', product_type: 'Cards', variants: [{ title: 'Default Title', price: '1200.00', available: true }] },
+  // The same name on both sides at a price far from the US one: a dear product, compared as it is.
+  { title: 'FINAL FANTASY Gift Bundle (New)', handle: 'wg-ff-gift-bundle-2', product_type: 'Cards', variants: [{ title: 'Default Title', price: '950.00', available: true }] },
+] };

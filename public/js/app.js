@@ -1,8 +1,8 @@
 import {
-  TYPE_ORDER, ROLE_ORDER, parseDecklist, slugFromInput, filtersFromInput, summarize, frontFace, lookup,
+  TYPE_ORDER, ROLE_ORDER, parseDecklist, parseDeckSections, slugFromInput, filtersFromInput, summarize, frontFace, lookup,
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
-import { splitSections, tagLabel, TAGS, bracketWarning } from './combos.js';
+import { tagLabel, TAGS, bracketWarning } from './combos.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,9 +45,25 @@ async function loadCards(names) {
   return notFound;
 }
 
+// "A · B · C" as parts that wrap without leaving a dot hanging at the end of a line (.dots in style.css).
+// The parts are HTML already; the dots a screen reader hears are real text, the ones on screen are drawn.
+const dots = (parts) => `<span>${parts.map(x => `<span>${x}</span>`).join('<span class="sr"> · </span>')}</span>`;
+
+// The commander names of an /api/edhrec answer: two for a partner pair.
+// How the commander is named on the page: a partner pair as "A + B" (EDHREC writes "A // B", which reads like a two-faced card).
+function shownName(data) {
+  return data?.commanders?.length > 1 ? data.commanders.join(' + ') : (data?.commander?.name || data?.slug || '');
+}
+
+function commandersOf(data, fallback = '') {
+  if (data?.commanders?.length) return data.commanders;
+  const name = data?.commander?.name || fallback;
+  return name ? [name] : [];
+}
+
 // Type/role summary plus bracket signals (Game Changers, extra turns, mass land denial).
-function analyze(entries, commanderName) {
-  const s = summarize(entries, cardCache, commanderName);
+function analyze(entries, commanders) {
+  const s = summarize(entries, cardCache, commanders);
   s.signals = bracketSignals(entries, cardCache, lookup);
   Object.assign(s.lists, s.signals.lists);
   return s;
@@ -94,17 +110,20 @@ $('#search').addEventListener('submit', async (e) => {
     const missing = await loadCards(entries.map(x => x.name));
 
     state.commander = data;
-    state.avg = analyze(entries, data.commander.name || input);
+    state.avg = analyze(entries, commandersOf(data, input));
     state.open.clear();
     state.cross = null;
     $('#cross').innerHTML = '';
     setStatus($('#crossStatus'), '');
-    if (state.mineEntries) state.mine = analyze(state.mineEntries, data.commander.name || input);
+    // An emptied paste box means that deck is gone: a new search does not keep comparing it.
+    if (!$('#mydeck').value.trim()) { state.mine = null; state.mineEntries = null; setStatus($('#compareStatus'), ''); }
+    if (state.mineEntries) state.mine = analyze(state.mineEntries, state.mineOwnCommander ? [] : commandersOf(data, input));
     store.set('last', { input, bracket, budget });
 
     render();
     setStatus(status, missing.length ? `Done. ${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : '');
     $('#results').hidden = false;
+    $('#sectionLinks').hidden = false;   // the header links only work once the sections exist
     $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     setStatus(status, err.message, true);
@@ -113,19 +132,39 @@ $('#search').addEventListener('submit', async (e) => {
   }
 });
 
+// "2 sideboard or maybeboard cards and 1 commander left out", or '' when the paste had neither.
+// `trimmed`: copies of the searched commander taken out of a plain list (one with no Commander section, like a Moxfield export).
+function leftOutNote(deck, trimmed = 0) {
+  const count = (list) => list.reduce((n, e) => n + e.qty, 0);
+  const side = count(deck.side), cmd = count(deck.commanders) + trimmed;
+  const bits = [
+    side ? `${side} sideboard or maybeboard card${side === 1 ? '' : 's'}` : '',
+    cmd ? `${cmd} commander${cmd === 1 ? '' : 's'}` : '',
+  ].filter(Boolean);
+  return bits.length ? ` (${bits.join(' and ')} left out)` : '';
+}
+
 $('#compare').addEventListener('click', async () => {
   const status = $('#compareStatus');
-  const entries = parseDecklist($('#mydeck').value);
-  if (!entries.length) return setStatus(status, 'Paste a decklist first.', true);
+  // Only the main deck is compared: a sideboard or maybeboard is not part of the 99, and neither is the commander.
+  const deck = parseDeckSections($('#mydeck').value, commandersOf(state.commander));
+  const entries = deck.main;
+  if (!entries.length) {
+    const other = deck.commanders.length || deck.side.length;
+    return setStatus(status, other ? 'Only a commander or sideboard was found. Paste the main deck too.' : 'Paste a decklist first.', true);
+  }
   $('#compare').disabled = true;
   setStatus(status, `Looking up ${entries.length} cards…`);
   try {
     const missing = await loadCards(entries.map(x => x.name));
     state.mineEntries = entries;
-    state.mine = analyze(entries, state.commander?.commander?.name || '');
+    // A paste with its own Commander section has already had the commander taken out of the main deck.
+    state.mineOwnCommander = deck.commanders.length > 0;
+    state.mine = analyze(entries, state.mineOwnCommander ? [] : commandersOf(state.commander));
     render();
     if (state.cross) renderCross();
-    setStatus(status, `Compared ${state.mine.total} cards.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
+    const trimmed = entries.reduce((n, e) => n + e.qty, 0) - state.mine.total;
+    setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck, trimmed)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
     $('#table').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     setStatus(status, err.message, true);
@@ -138,10 +177,13 @@ $('#compare').addEventListener('click', async () => {
 
 $('#combosGo').addEventListener('click', async () => {
   const status = $('#combosStatus');
-  const deck = splitSections($('#mydeck').value, parseDecklist);
-  const commanders = deck.commanders.length ? deck.commanders
-    : (state.commander?.commander?.name ? [state.commander.commander.name] : []);
-  if (!deck.main.length) return setStatus(status, 'Paste a decklist first.', true);
+  const sections = parseDeckSections($('#mydeck').value, commandersOf(state.commander));
+  const deck = { commanders: sections.commanders.map(e => e.name), main: sections.main.map(e => e.name), side: sections.side.map(e => e.name) };
+  const commanders = deck.commanders.length ? deck.commanders : commandersOf(state.commander);
+  if (!deck.main.length) {
+    const other = deck.commanders.length || deck.side.length;
+    return setStatus(status, other ? 'Only a commander or sideboard was found. Paste the main deck too.' : 'Paste a decklist first.', true);
+  }
   $('#combosGo').disabled = true;
   setStatus(status, 'Checking Commander Spellbook for combos…');
   try {
@@ -277,13 +319,15 @@ function render() {
   const { commander: data, avg, mine } = state;
   const c = data.commander;
   const pips = (c.color_identity.length ? c.color_identity : ['C']).map(x => `<span class="pip ${esc(x)}">${esc(x)}</span>`).join('');
-  const filters = [data.bracket, data.budget].filter(Boolean).join(' · ');
+  const b0 = bracketById(data.bracket);
+  const BUDGET_LABELS = { budget: 'Budget', expensive: 'Expensive' };
+  const filters = [b0 ? `Bracket ${b0.number} · ${b0.name}` : data.bracket, BUDGET_LABELS[data.budget] || data.budget].filter(Boolean).join(' · ');
   $('#cmdr').innerHTML = `
     ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : ''}
     <div>
-      <h2>${esc(c.name || data.slug)}</h2>
+      <h2>${esc(shownName(data))}</h2>
       <p><span class="pips">${pips}</span> ${c.num_decks ? `· ${Number(c.num_decks).toLocaleString()} decks on EDHREC` : ''}</p>
-      <p>${filters ? 'Filter: ' + esc(filters) + ' · ' : ''}<a href="${esc(data.edhrec_url)}" target="_blank" rel="noopener">Open on EDHREC</a></p>
+      <p class="dots">${dots([...(filters ? filters.split(' · ').map((f, i) => esc(i ? f : 'Filter: ' + f)) : []), `<a href="${esc(data.edhrec_url)}" target="_blank" rel="noopener">Open on EDHREC</a>`])}</p>
     </div>`;
 
   $('#table').classList.toggle('hide-mine', !mine);
@@ -291,10 +335,15 @@ function render() {
   for (const r of rowsSpec()) {
     if (r.group) { html.push(`<tr class="group"><td colspan="4">${esc(r.group)}</td></tr>`); continue; }
     const cls = r.sub ? 'sub' : r.key ? 'cat' : '';
+    const open = r.key && state.open.has(r.key);
+    // A real button, so the row opens from the keyboard and a screen reader hears "expanded".
+    const label = r.key
+      ? `<button type="button" class="rowbtn" aria-expanded="${open ? 'true' : 'false'}">${esc(r.label)} ›</button>`
+      : esc(r.label);
     html.push(`<tr class="${cls}" ${r.key ? `data-key="${esc(r.key)}"` : ''}>
-      <td>${esc(r.label)}${r.key ? ' ›' : ''}</td><td class="n">${fmt(r.avg)}</td>
+      <td>${label}</td><td class="n">${fmt(r.avg)}</td>
       <td class="n mine">${r.mine == null ? '' : fmt(r.mine)}</td>${diffCell(r.avg, r.mine, r.warn)}</tr>`);
-    if (r.key && state.open.has(r.key)) {
+    if (open) {
       const body = cardList('Average deck', avg.lists[r.key]) + (mine ? cardList('Your deck', mine.lists[r.key]) : '');
       html.push(`<tr class="cards"><td colspan="4">${body || '<em>No cards</em>'}</td></tr>`);
     }
@@ -322,8 +371,9 @@ function renderFacts() {
     [avg.avgCmc.toFixed(2), 'average mana value'],
   ];
   $('#facts').innerHTML = `<div class="wrap">${facts.map(([v, l]) => `<div><b>${esc(v)}</b><small>${esc(l)}</small></div>`).join('')}</div>`;
-  $('#mbarTitle').textContent = data.commander.name || data.slug;
-  $('#mbarSub').textContent = `${b ? `Bracket ${b.number} · ${b.name}` : 'All brackets'} · cards allow ${avg.signals.floor.bracket}+`;
+  $('#mbarTitle').textContent = shownName(data);
+  // The second half stays together, so on a narrow phone the line breaks between the two facts.
+  $('#mbarSub').innerHTML = `<span class="dots">${dots([...(b ? [`Bracket ${b.number}`, esc(b.name)] : ['All brackets']), `average list: Bracket ${esc(avg.signals.floor.bracket)}+`])}</span>`;
   $('#mbar').hidden = false;
 }
 
@@ -386,7 +436,7 @@ $('#crossGo').addEventListener('click', async () => {
     state.cross = BRACKETS.map((b, i) => ({
       bracket: b,
       data: decks[i],
-      summary: decks[i] ? analyze(entries[i], decks[i].commander.name || data.commander.name) : null,
+      summary: decks[i] ? analyze(entries[i], commandersOf(decks[i], data.commander.name)) : null,
     }));
     renderCross();
     const missing = BRACKETS.filter((b, i) => !decks[i]).map(b => b.name);
@@ -420,7 +470,9 @@ function renderCross() {
   const mine = state.mine;
   const all = cols.map(c => c.summary).concat(mine ? [mine] : []);
   const sel = state.commander.bracket;
-  const head = cols.map(c => `<th class="n${c.bracket.id === sel ? ' sel' : ''}" title="${esc(c.bracket.name)}">${c.bracket.number}<small>${esc(c.bracket.name)}</small></th>`).join('')
+  // On phones the bracket names are shortened so all columns fit without scrolling sideways.
+  const SHORT = { Exhibition: 'Exh.', Upgraded: 'Upg.', Optimized: 'Opt.' };
+  const head = cols.map(c => `<th class="n${c.bracket.id === sel ? ' sel' : ''}" title="${esc(c.bracket.name)}">${c.bracket.number}<small><span class="long">${esc(c.bracket.name)}</span><span class="short" aria-hidden="true">${esc(SHORT[c.bracket.name] || c.bracket.name)}</span></small></th>`).join('')
     + (mine ? '<th class="n">You</th>' : '');
   const rows = [`<tr><td>Decks on EDHREC</td>${cols.map(c => `<td class="n">${c.data.commander.num_decks ? Number(c.data.commander.num_decks).toLocaleString() : '?'}</td>`).join('')}${mine ? '<td class="n"></td>' : ''}</tr>`];
   for (const r of metrics((get) => all.some(s => get(s)))) {
@@ -435,7 +487,10 @@ $('#table').addEventListener('click', (e) => {
   if (!row) return;
   const k = row.dataset.key;
   state.open.has(k) ? state.open.delete(k) : state.open.add(k);
+  const hadFocus = row.contains(document.activeElement);
   render();
+  // The table is drawn again, so put the focus back on the row that was used.
+  if (hadFocus) [...document.querySelectorAll('#table tr.cat')].find(r => r.dataset.key === k)?.querySelector('.rowbtn')?.focus({ preventScroll: true });
 });
 
 

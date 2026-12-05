@@ -1,37 +1,18 @@
 // Combo finder helpers, shared by api/combos.js and the page.
 // Combos come from Commander Spellbook (backend.commanderspellbook.com/find-my-combos).
-import { frontFace } from './classify.js';
+import { frontFace, parseDeckSections } from './classify.js';
 
 // Lowercase, no accents, front face only: "Dáin, Lord of the Iron Hills" -> "dain, lord of the iron hills".
 export function cardKey(name) {
   return frontFace(String(name || '')).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 }
 
-const SIDE = /^(sideboard|maybeboard|maybe|considering)\s*:?\s*(\(\d+\))?$/i;
-const CMDR = /^(commanders?)\s*:?\s*(\(\d+\))?$/i;
-const OTHER_HEADER = /^(deck|decklist|main|mainboard|companion|tokens?)\s*:?\s*(\(\d+\))?$/i;
-
 // Splits a pasted list into commander / main / sideboard names, using section headers
-// ("Commander", "Sideboard", "Maybeboard") the way Moxfield and Archidekt export them.
-// Lines are parsed by the caller's parseDecklist, so this only sorts them into sections.
-export function splitSections(text, parseDecklist) {
-  const out = { commanders: [], main: [], side: [] };
-  let section = 'main';
-  let buf = [];
-  const flush = () => {
-    if (!buf.length) return;
-    for (const e of parseDecklist(buf.join('\n'))) out[section].push(e.name);
-    buf = [];
-  };
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (SIDE.test(line)) { flush(); section = 'side'; continue; }
-    if (CMDR.test(line)) { flush(); section = 'commanders'; continue; }
-    if (OTHER_HEADER.test(line)) { flush(); section = 'main'; continue; }
-    buf.push(raw);
-  }
-  flush();
-  return out;
+// ("Commander", "Sideboard", "Maybeboard", Forge's "[Main]") the way Moxfield, Archidekt and Forge export them.
+// The second argument is kept for older callers; the parsing lives in classify.js.
+export function splitSections(text) {
+  const d = parseDeckSections(text);
+  return { commanders: d.commanders.map(e => e.name), main: d.main.map(e => e.name), side: d.side.map(e => e.name) };
 }
 
 // Commander Spellbook's bracket tags. Exhibition and Core line up with Brackets 1 and 2;

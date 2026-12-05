@@ -1,8 +1,9 @@
 // Replaces global fetch with canned EDHREC/Scryfall answers (for tests and `npm run mock`).
 import { CARDS, EDHREC, COMBOS } from './fixtures.js';
 import { cardKey } from '../public/js/combos.js';
-import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED } from './sealed-fixtures.js';
-import { GIMLI, GIMLI_PRINTS, FIRSTPICK_SUGGEST, FIRSTPICK_PRODUCT, YANNICK_HTML, YANNICK_SOLD_OUT_HTML, SABAI_HTML, FX, POWER9_SUGGEST, POWER9_PRODUCT, LEVELMAX_HTML, NOX_SINGLES, NOX_FOILS } from './store-fixtures.js';
+import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED, GOODGAMES_SEALED, WARGAMERS_SEALED } from './sealed-fixtures.js';
+import { GIMLI, GIMLI_PRINTS, FIRSTPICK_SUGGEST, FIRSTPICK_PRODUCT, YANNICK_HTML, YANNICK_SOLD_OUT_HTML, SABAI_HTML, FX, POWER9_SUGGEST, POWER9_PRODUCT, LEVELMAX_HTML, NOX_SINGLES, NOX_FOILS,
+  GOODGAMES_SUGGEST, GOODGAMES_PRODUCT, RAPTOR_SEARCH_HTML, RAPTOR_PRODUCT, PLAYMANTIS_PRODUCT, WONDERLAND_SUGGEST, WONDERLAND_FF_PRODUCT } from './store-fixtures.js';
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -19,7 +20,7 @@ function findCard(name) {
 
 export const calls = [];
 // Flip these in tests to see how the card finder copes with a store that is down or sold out.
-export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false };
+export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false };
 const html = (body) => new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
 
 export function installMockFetch() {
@@ -48,6 +49,9 @@ export function installMockFetch() {
       if (u.hostname === 'bigbearcards.com' && coll[1] === 'mtg-sealed') return json(200, BIGBEAR_SEALED);
       if (u.hostname === '1stpickhs-onlineshop.com' && coll[1] === 'mtg-sealed-product') return json(200, FIRSTPICK_SEALED);
       if (u.hostname === '1stpickhs-onlineshop.com' && coll[1] === 'mtg-commander-deck') return json(200, FIRSTPICK_DECKS);
+      if (u.hostname === 'www.goodgames.com.au' && coll[1] === 'magic-the-gathering') return json(200, GOODGAMES_SEALED);
+      if (u.hostname === 'www.wargamershub.com.au' && coll[1] === 'magic-the-gathering') return json(200, WARGAMERS_SEALED);
+      if (u.hostname === 'raptorgames.com' && mockStores.raptorDown) return new Response('down', { status: 503 });
       return json(200, empty);
     }
     if (u.hostname === 'noxtcg.com' && u.pathname === '/api/products') return json(200, NOX_SEALED);
@@ -77,6 +81,20 @@ export function installMockFetch() {
     if (u.hostname === 'sabaicards.com' && u.pathname === '/products/singles') {
       return mockStores.sabaiDown ? new Response('Forbidden', { status: 403 }) : html(SABAI_HTML);
     }
+    // Brisbane / Queensland stores: quick search, full search page and product .js.
+    const AU = {
+      'www.goodgames.com.au': { suggest: GOODGAMES_SUGGEST, products: [GOODGAMES_PRODUCT] },
+      'raptorgames.com': { page: RAPTOR_SEARCH_HTML, products: [RAPTOR_PRODUCT] },
+      'playmantis.com.au': { page: '<a href="/products/gimli-of-the-glittering-caves-115">Gimli</a>', products: [PLAYMANTIS_PRODUCT] },
+      'www.wonderlandgames.com.au': { suggest: WONDERLAND_SUGGEST, products: [WONDERLAND_FF_PRODUCT] },
+    }[u.hostname];
+    if (AU) {
+      if (u.hostname === 'raptorgames.com' && mockStores.raptorDown) return new Response('down', { status: 503 });
+      if (u.pathname === '/search/suggest.json') return json(200, AU.suggest || { resources: { results: { products: [] } } });
+      if (u.pathname === '/search') return html(AU.page || '<p>No results</p>');
+      const prod = AU.products.find(p => u.pathname === `/products/${p.handle}.js`);
+      return prod ? json(200, prod) : json(404, {});
+    }
     if (u.hostname === 'open.er-api.com') return json(200, FX);
     if (u.hostname === 'api.scryfall.com') {
       if (u.pathname === '/cards/search' && /gimli of the glittering caves/i.test(u.searchParams.get('q') || '')) {
@@ -86,6 +104,10 @@ export function installMockFetch() {
       if (u.pathname === '/cards/collection') {
         const { identifiers } = JSON.parse(init.body);
         if (identifiers.length > 75) return json(422, { object: 'error' });
+        if (identifiers.every(i => i.id)) {
+          const known = { '880ffa23-ed71-4f39-aa66-0953a1f20fe9': { set_name: 'Tales of Middle-earth Commander', collector_number: '115' } };
+          return json(200, { object: 'list', data: identifiers.filter(i => known[i.id]).map(i => ({ object: 'card', id: i.id, ...known[i.id] })), not_found: [] });
+        }
         const data = [], not_found = [];
         for (const id of identifiers) {
           const c = findCard(id.name);

@@ -156,12 +156,14 @@ function buildBoard() {
   const { top, bottom } = rows(n);
   const board = $('#board');
   board.className = `board n${n}` + (game.faceTable ? ' face' : '');
+  // On a tile a two-faced commander shows its front face ("Nicol Bolas, the Ravager"), as players call it; the log keeps the full name.
+  const tileCmdrs = cs => cs.map(c => c.split(' // ')[0]).join(' + ');
   const panel = (pi, flip) => {
     const p = game.players[pi];
     return `<section class="panel${flip ? ' flip' : ''}" data-pi="${pi}" style="--pc:${COLORS[pi]}">
       <div class="inner">
         <button type="button" class="who" data-act="sheet">
-          <span class="nm">${esc(p.name)}</span><span class="cmd">${esc(p.cmdrs.join(' + '))}</span>
+          <span class="nm">${esc(p.name)}</span>${p.cmdrs.length ? `<span class="cmd">${esc(tileCmdrs(p.cmdrs))}</span>` : ''}
         </button>
         <div class="life">
           <button type="button" class="tap minus" data-act="minus" aria-label="${esc(p.name)} lose 1 life"><span>−</span></button>
@@ -177,7 +179,31 @@ function buildBoard() {
   board.innerHTML =
     `<div class="row top" style="--cols:${top.length}">${top.map(pi => panel(pi, game.faceTable)).join('')}</div>` +
     `<div class="row bottom" style="--cols:${bottom.length}">${bottom.map(pi => panel(pi, false)).join('')}</div>`;
+  fitNames(); requestAnimationFrame(fitNames); document.fonts?.ready.then(fitNames);
 }
+
+// Short tiles (a phone held sideways) have room for about one line each. A name or commander that is too long for its
+// line first gets a smaller font (down to a floor), and only then wraps onto a second line, so the life total keeps its room.
+const FIT_FLOOR = { nm: 11, cmd: 9 };
+function fitNames() {
+  document.querySelectorAll('#board .panel').forEach(panel => {
+    const short = panel.getBoundingClientRect().height < 200; // the same line as the CSS (height < 200px)
+    const who = panel.querySelector('.who'), ws = getComputedStyle(who);
+    const room = Math.floor(who.clientWidth - parseFloat(ws.paddingLeft) - parseFloat(ws.paddingRight)) - 2; // 2 px spare for rounding
+    // Short tiles: the whole text should fit on one line. Taller tiles: the longest word should fit on its line,
+    // so a long single word ("Wolfeschlegelsteinhaus") is not broken mid-word when a slightly smaller font would hold it.
+    panel.querySelectorAll('.who .nm, .who .cmd').forEach(el => {
+      el.style.fontSize = '';
+      Object.assign(el.style, { whiteSpace: short ? 'nowrap' : 'normal', overflowWrap: 'normal', width: room + 'px', maxWidth: 'none', display: 'block' });
+      const floor = FIT_FLOOR[el.className];
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > el.clientWidth && size > floor) { size = Math.max(floor, size - 0.5); el.style.fontSize = size + 'px'; }
+      Object.assign(el.style, { whiteSpace: '', overflowWrap: '', width: '', maxWidth: '', display: '' });
+    });
+  });
+}
+let fitFrame = 0;
+addEventListener('resize', () => { cancelAnimationFrame(fitFrame); fitFrame = requestAnimationFrame(fitNames); });
 
 const deltas = new Map(); // pi -> { sum, timer }
 function showDelta(pi, d) {
@@ -202,12 +228,16 @@ function paint() {
     el.classList.toggle('low', !p.out && p.life <= 10);
     const b = [];
     const mc = maxCmd(p);
-    if (mc) b.push(`<span class="b${mc >= CMD_LETHAL - 6 ? ' hot' : ''}">⚔ ${mc} cmdr dmg</span>`);
-    else b.push('<span class="b ghost">⚔ Cmdr damage</span>');
+    // Narrow tiles show the short words (tracker.css swaps .long for .short).
+    if (mc) b.push(`<span class="b${mc >= CMD_LETHAL - 6 ? ' hot' : ''}">⚔ ${mc} <span class="long">cmdr dmg</span><span class="short">cmdr</span></span>`);
+    else b.push('<span class="b ghost">⚔ <span class="long">Cmdr damage</span><span class="short">Cmdr</span></span>');
     el.querySelector('.badges').innerHTML = b.join('');
     const om = el.querySelector('.outmark');
     om.hidden = !p.out;
-    if (p.out) om.textContent = `Out · ${p.outWhy}`;
+    // On a narrow tile the reason drops to its own line (tracker.css), so the mark never gets cut off.
+    // Narrow tiles also get the short reason ("Cmdr damage"), the same words as the badge.
+    const why = p.outWhy === 'Commander damage' ? '<span class="long">Commander damage</span><span class="short">Cmdr damage</span>' : esc(p.outWhy);
+    if (p.out) om.innerHTML = `Out<span class="sep"> · </span><span class="why">${why}</span>`;
   });
   $('#undoBtn').disabled = !undo.length;
   tick();
@@ -383,7 +413,7 @@ function renderHistory() {
   const table = (title, rowsArr) => rowsArr.length ? `<div class="card"><h3>${title}</h3><table class="st"><thead><tr><th></th><th>Games</th><th>Wins</th><th>Win %</th></tr></thead><tbody>
     ${rowsArr.slice(0, 15).map(r => `<tr><td>${esc(r.name)}</td><td>${r.games}</td><td>${r.wins}</td><td>${pct(r.rate)}</td></tr>`).join('')}</tbody></table></div>` : '';
   $('#statsBox').innerHTML = s.games ? `
-    <div class="facts"><div><strong>${s.games}</strong><span>games</span></div>
+    <div class="facts"><div><strong>${s.games}</strong><span>${s.games === 1 ? 'game' : 'games'}</span></div>
       <div><strong>${Math.round(s.avgMinutes)}</strong><span>avg minutes</span></div></div>
     ${table('Players', s.players)}${table('Commanders', s.commanders)}`
     : '<p class="muted">No games saved yet. Finish a game from the table’s menu and it shows up here.</p>';
@@ -414,7 +444,7 @@ $('#exportBtn').addEventListener('click', () => {
   a.download = `commander-games-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  $('#backupStatus').textContent = `Saved ${games.length} games to a file.`;
+  $('#backupStatus').textContent = `Saved ${games.length} ${games.length === 1 ? 'game' : 'games'} to a file.`;
 });
 $('#importFile').addEventListener('change', async e => {
   const f = e.target.files[0];
@@ -425,7 +455,7 @@ $('#importFile').addEventListener('change', async e => {
     const merged = mergeGames(have, incoming);
     save(KEY.games, merged);
     $('#backupStatus').className = 'status';
-    $('#backupStatus').textContent = `Added ${merged.length - have.length} games (${incoming.length - (merged.length - have.length)} were already here).`;
+    $('#backupStatus').textContent = `Added ${merged.length - have.length} ${merged.length - have.length === 1 ? 'game' : 'games'} (${incoming.length - (merged.length - have.length)} ${incoming.length - (merged.length - have.length) === 1 ? 'was' : 'were'} already here).`;
     renderHistory();
   } catch (err) {
     $('#backupStatus').className = 'status error';

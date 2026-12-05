@@ -2,7 +2,8 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { installMockFetch, calls } from './mock-fetch.js';
-import edhrec, { deckLines } from '../api/edhrec.js';
+import { EDHREC } from './fixtures.js';
+import edhrec, { deckLines, commanderNames } from '../api/edhrec.js';
 import cards from '../api/cards.js';
 import autocomplete from '../api/autocomplete.js';
 
@@ -54,6 +55,29 @@ test('edhrec: deckLines handles both shapes and junk', () => {
   assert.deepEqual(deckLines({ cards: { Land: [['Bad', 0], [null, 1], 'Sol Ring'] } }), ['1 Sol Ring']);
   assert.deepEqual(deckLines(null), []);
   assert.deepEqual(deckLines('nope'), []);
+});
+
+test('edhrec: a partner pair answers with both commander names', async () => {
+  const r = await call(edhrec, { url: '/api/edhrec?slug=thrasios-triton-hero-tymna-the-weaver' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.commanders, ['Thrasios, Triton Hero', 'Tymna the Weaver']);
+  assert.equal(r.body.commander.name, 'Thrasios, Triton Hero // Tymna the Weaver');
+  assert.deepEqual(r.body.deck.slice(0, 2), ['1 Thrasios, Triton Hero', '1 Tymna the Weaver']);
+  // The old list shape has no commander block, so the one name comes from the page details.
+  const k = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss' });
+  assert.deepEqual(k.body.commanders, ['Krenko, Mob Boss']);
+  // A pair page in the old list shape (no commander block): the joined "A // B" name is passed on whole,
+  // and the page's summary splits it, so both partners are still left out of the 99.
+  const old = EDHREC['average-decks/thrasios-triton-hero-tymna-the-weaver'];
+  const keep = old.deck;
+  old.deck = ['1 Thrasios, Triton Hero', '1 Tymna the Weaver', '1 Sol Ring'];
+  try {
+    const l = await call(edhrec, { url: '/api/edhrec?slug=thrasios-triton-hero-tymna-the-weaver' });
+    assert.deepEqual(l.body.commanders, ['Thrasios, Triton Hero // Tymna the Weaver']);
+  } finally { old.deck = keep; }
+  assert.deepEqual(commanderNames({ commander: ['A', 'B'] }), ['A', 'B']);
+  assert.deepEqual(commanderNames(['1 Sol Ring']), []);
+  assert.deepEqual(commanderNames(null), []);
 });
 
 test('edhrec: follows redirects', async () => {
