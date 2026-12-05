@@ -321,6 +321,8 @@ footer a { color: #dcab4c; }
   }
 
   /* The numbers as bars: centre line = the average; outline = your list now; solid = after the swaps. */
+  /* The gold eyebrow is too faint for small text on the light card (axe colour contrast); the darker gold passes. */
+  .eyebrow { color: var(--mine); }
   .swap-nums .eyebrow { margin-bottom: .9rem; }
   .swap-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
   @media (min-width: 700px) and (max-width: 1099px) { .swap-bars { grid-template-columns: 1fr 1fr; column-gap: 2.5rem; } }
