@@ -1,5 +1,5 @@
 // LAYOUT BOT for the "What to cut, what to add" block: runs the app on mock data at the same 9 sizes as
-// test/layout.js and checks each state the block can be in (adds with a first batch, adds with a row still over,
+// test/layout.js and checks each state the block can be in (5 to 8 adds with open slots, adds with a row still over,
 // nothing to do), Keep/Skip, picking a direction (an EDHREC theme), and a plain message when EDHREC's commander page cannot be reached.
 // Fails on: anything spilling off the side, sideways scroll, a card with neither a picture nor a type tile,
 // a pale red fill, the wrong number of columns for the width, a chip or name cut off, a small Keep/Skip/Copy tap
@@ -20,7 +20,7 @@ const SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800,
 const AVG = ['1 Sol Ring', '1 Arcane Signet', '1 Dockside Extortionist', "1 Jeska's Will", '1 Lightning Bolt', '1 Chaos Warp', '1 Blasphemous Act',
   '1 Skullclamp', '1 Goblin Chieftain', '1 Fable of the Mirror-Breaker', '1 Command Tower', '30 Mountain'];
 const STATES = {
-  batch: { paste: 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp', expect: /first batch/ },
+  batch: { paste: 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp', expect: /first batch|[5-8] in, none out/ },
   over: { paste: 'Commander\n1 Krenko, Mob Boss\n\nDeck\n' + AVG.filter(l => !/Sol Ring|Signet|Jeska/.test(l)).concat(['1 Impact Tremors', '1 Shared Animosity', '1 Goblin Bombardment']).join('\n') + '\n\nSideboard\n1 Thought Vessel\n1 Mind Stone', expect: /Still over: Enchantments/ },
   none: { paste: 'Commander\n1 Krenko, Mob Boss\n\nDeck\n' + AVG.join('\n'), expect: /slots still open/ },
 };
