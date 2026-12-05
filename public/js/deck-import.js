@@ -153,5 +153,5 @@ export function deckTitle(deck) {
   if (deck.name) return deck.name;
   const label = SITES[deck.site]?.label || 'Deck';
   const who = (deck.commanders || []).map(e => e.name.split(' // ')[0]).join(' + ');
-  return who ? `${who} · ${label}` : `${label} deck`;
+  return who || `${label} deck`;
 }

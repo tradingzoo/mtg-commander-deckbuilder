@@ -160,9 +160,10 @@ try {
       await p.fill('#commander', 'https://archidekt.com/decks/1727139/tnt');
       if ((await p.textContent('#go')).trim() !== 'Import deck') fails.push(`${tag} the top button does not say Import deck for a deck link`);
       await p.click('#go');
-      await p.waitForFunction(() => document.querySelector('#status.error'), null, { timeout: 8000 }).catch(() => {});
+      const errShown = await p.waitForFunction(() => document.querySelector('#status.error'), null, { timeout: 8000 }).then(() => true, () => false);
       const topMsg = await p.textContent('#status');
-      if (!topMsg || /See the message/.test(topMsg) || /Reading the deck/.test(topMsg)) fails.push(`${tag} a failed average load lost its reason: "${topMsg}"`);
+      // The reason is EDHREC's own (api/edhrec.js): no average deck "with those filters".
+      if (!errShown || !/EDHREC has no average deck for .* with those filters/.test(topMsg || '')) fails.push(`${tag} a failed average load lost its reason (error shown: ${errShown}): "${topMsg}"`);
       // a. An Archidekt link in the box for another commander: the partners' average loads, then Compare runs.
       await p.selectOption('#bracket', '');   // the mock data has the partners' average for all decks only
       await p.fill('#deckLink', 'https://archidekt.com/decks/1727139/tnt');
@@ -186,7 +187,7 @@ try {
       await p.click('#compare');
       await p.waitForFunction(() => /Krenko/.test(document.querySelector('#cmdr h2')?.textContent) && /^Compared/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 8000 }).catch(() => {});
       ds = await deckState();
-      if (!/^Compared \d+ cards \(1 commander left out\)/.test(ds.cmp) || !/Krenko, Mob Boss · Moxfield/.test(ds.card)) fails.push(`${tag} Moxfield link pasted in the list box: ${JSON.stringify(ds)}`);
+      if (!/^Compared \d+ cards \(1 commander left out\)/.test(ds.cmp) || !/Krenko, Mob Boss/.test(ds.card) || /· Moxfield/.test(ds.card)) fails.push(`${tag} Moxfield link pasted in the list box: ${JSON.stringify(ds)}`);
       // c. Wrong or unreadable links get a plain message where they were typed.
       await p.fill('#deckLink', 'https://moxfield.com/users/someone');
       await p.click('#deckLinkGo');

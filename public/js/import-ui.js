@@ -112,13 +112,19 @@ function showDiffs() {
   const box = $('#deckDiffs');
   if (!box) return;
   const num = (td) => { const n = parseFloat(String(td?.textContent || '').replace(/[^\d.\-−+]/g, '').replace('−', '-')); return Number.isFinite(n) ? n : null; };
-  const rows = [...document.querySelectorAll('#table tr.cat')].map(tr => {
+  // Card types and roles only: bracket signals and totals are not deck-shape differences.
+  let group = '';
+  const rows = [];
+  for (const tr of document.querySelectorAll('#table tr.group, #table tr.cat')) {
+    if (tr.classList.contains('group')) { group = tr.textContent.trim(); continue; }
+    if (/^(Bracket signals|Totals)/i.test(group)) continue;
     const td = tr.querySelectorAll('td');
     const avg = num(td[1]), mine = num(td[2]);
-    return { label: (td[0]?.textContent || '').replace(/›/g, '').trim(), avg, mine, diff: avg == null || mine == null ? 0 : mine - avg };
-  }).filter(r => r.label && Math.abs(r.diff) >= 1 && !/excluding commander|unknown/i.test(r.label));
-  rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
-  const top = rows.slice(0, 3);
+    rows.push({ label: (td[0]?.textContent || '').replace(/›/g, '').trim(), avg, mine, diff: avg == null || mine == null ? 0 : mine - avg });
+  }
+  const real = rows.filter(r => r.label && Math.abs(r.diff) >= 1 && !/excluding commander|unknown|game changers|extra turns|mass land denial|bracket floor/i.test(r.label));
+  real.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  const top = real.slice(0, 3);
   $('#deckCard').classList.add('has-diffs');
   if (!top.length) { box.innerHTML = '<p class="diffnote">This deck matches the average deck on every row.</p>'; return; }
   const fmt = (n) => (Math.round(n * 10) / 10).toString();
@@ -169,7 +175,7 @@ $('#editList')?.addEventListener('click', () => { foldList(false); $('#mydeck').
 // search with the same deck draws the table again, so they follow it.
 let edited = false;
 // Once the list is changed by hand the card no longer describes it, so it goes.
-$('#mydeck')?.addEventListener('input', () => { edited = true; const c = $('#deckCard'); if (c) c.hidden = true; });
+$('#mydeck')?.addEventListener('input', () => { edited = true; const c = $('#deckCard'); if (c) c.hidden = true; setStatus($('#deckLinkStatus'), ''); });
 const tbody = $('#table tbody');
 if (tbody) new MutationObserver(() => {
   if (!edited && !$('#deckCard').hidden && $('#deckDiffs')?.innerHTML && !$('#table').classList.contains('hide-mine')) showDiffs();

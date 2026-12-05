@@ -129,13 +129,13 @@ test('Spellbook reader: real Moxfield answer gives 1 commander + 99 cards, no na
   assert.deepEqual(d.side, []);
   assert.equal(d.name, '');
   assert.equal(d.url, 'https://moxfield.com/decks/4R7clNZ-8USfjQauqOpjEQ');
-  assert.equal(deckTitle(d), `${d.commanders[0].name} · Moxfield`);
+  assert.equal(deckTitle(d), `${d.commanders[0].name}`);
 });
 
 test('deck title is never blank or made up', () => {
   assert.equal(deckTitle({ site: 'archidekt', name: 'My deck', commanders: [] }), 'My deck');
-  assert.equal(deckTitle({ site: 'moxfield', name: '', commanders: [{ name: 'Thrasios, Triton Hero' }, { name: 'Tymna the Weaver' }] }), 'Thrasios, Triton Hero + Tymna the Weaver · Moxfield');
-  assert.equal(deckTitle({ site: 'moxfield', name: '', commanders: [{ name: 'Esika, Queen of the Wild // The Prismatic Bridge' }] }), 'Esika, Queen of the Wild · Moxfield');
+  assert.equal(deckTitle({ site: 'moxfield', name: '', commanders: [{ name: 'Thrasios, Triton Hero' }, { name: 'Tymna the Weaver' }] }), 'Thrasios, Triton Hero + Tymna the Weaver');
+  assert.equal(deckTitle({ site: 'moxfield', name: '', commanders: [{ name: 'Esika, Queen of the Wild // The Prismatic Bridge' }] }), 'Esika, Queen of the Wild');
   assert.equal(deckTitle({ site: 'moxfield', name: '', commanders: [] }), 'Moxfield deck');
 });
 

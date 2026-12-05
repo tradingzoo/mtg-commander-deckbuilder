@@ -153,9 +153,9 @@ table.cross th small .short { display: none; }
 .deckcard > *, .decktext { min-width: 0; }
 .deckcard > :not(.deckhead) { margin-inline: 1.2rem; }
 .deckhead { position: relative; padding: 1.1rem 1.2rem 0; }
-.deckhead .deckart { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.deckhead .deckart { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
 .deckhead.has-art { min-height: 13rem; display: flex; align-items: flex-end; padding: 1.2rem; }
-.deckhead.has-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(15,26,22,.88) 0%, rgba(15,26,22,.55) 45%, rgba(15,26,22,0) 80%); }
+.deckhead.has-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(15,26,22,.92) 0%, rgba(15,26,22,.72) 50%, rgba(15,26,22,.38) 80%, rgba(15,26,22,.18) 100%); }
 .decktext { position: relative; z-index: 1; }
 .deckhead p { margin: 2px 0; color: var(--muted); font-size: .95rem; }
 .deckcard h3 { margin: 0 0 4px; font: 400 1.6rem/1.15 var(--f-display); overflow-wrap: anywhere; }
@@ -171,9 +171,15 @@ table.cross th small .short { display: none; }
 .diffs b { font: 700 2.1rem/1 var(--f-body); letter-spacing: -.02em; }
 .diffs .up b { color: var(--good); }
 .diffs .down b { color: var(--bad); }
-.diffs span { font-weight: 700; overflow-wrap: anywhere; }
+.diffs span { font-weight: 700; hyphens: manual; overflow-wrap: normal; word-break: normal; }
 .diffs small, .diffnote { color: var(--muted); font-size: .82rem; }
-@media (max-width: 420px) { .diffs li { padding: .6rem .55rem; } .diffs b { font-size: 1.7rem; } .diffs span { font-size: .9rem; } }
+/* Phones: one row per difference, the number beside its label, so labels never split mid-word. */
+@media (max-width: 559px) {
+  .diffs { grid-template-columns: minmax(0, 1fr); }
+  .diffs li { grid-template-columns: 4.2rem minmax(0, 1fr); column-gap: .6rem; align-items: center; padding: .6rem .75rem; }
+  .diffs b { grid-row: 1 / span 2; font-size: 1.8rem; }
+  .diffs span, .diffs small { grid-column: 2; }
+}
 #deckPics h4 { margin: .9rem 0 .4rem; font: 700 .95rem/1.2 var(--f-body); }
 #deckPics h4 span { color: var(--muted); font-weight: 500; margin-left: .3rem; }
 .scroll.strip { display: flex; gap: .45rem; overflow-x: auto; background: none; border: 0; border-radius: 0; padding: 0 0 .4rem; scroll-snap-type: x proximity; }
@@ -193,6 +199,18 @@ table.cross th small .short { display: none; }
   .has-diffs #deckDiffs { grid-column: 2; grid-row: 3; margin-left: 0; position: sticky; top: 4.5rem; align-self: start; }
   .has-diffs #deckPics { grid-column: 1; grid-row: 3; }
   .has-diffs #deckDiffs .diffs { grid-template-columns: 1fr; }
+}
+/* Laptops: the deck card steps out of the narrow column, the art sits at its own size on the right,
+   blended into a dark band, and the card pictures get bigger. */
+@media (min-width: 900px) {
+  .deckcard { width: min(72rem, calc(100vw - 4rem)); margin-left: calc(50% - min(36rem, 50vw - 2rem)); }
+  .deckhead.has-art { min-height: 18rem; background: #0f1a16; padding: 1.6rem 1.8rem; }
+  .deckhead .deckart { left: auto; right: 0; width: min(626px, 62%); object-position: center 12%; }
+  .deckhead.has-art::after { background: linear-gradient(to right, #0f1a16 0%, #0f1a16 38%, rgba(15,26,22,.55) 52%, rgba(15,26,22,0) 72%), linear-gradient(to top, rgba(15,26,22,.5) 0%, rgba(15,26,22,0) 40%); }
+  .deckhead.has-art .decktext { max-width: 46%; }
+  .deckhead.has-art h3 { font-size: 2.1rem; }
+  .strip figure, .strip img, .strip .noimg { width: 100px; }
+  .deckcard.has-diffs { grid-template-columns: minmax(0, 1fr) 16rem; }
 }
 #table { scroll-margin-top: 4.5rem; }
 #deckCard { scroll-margin-top: 4.5rem; }
