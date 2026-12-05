@@ -112,12 +112,12 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
 }
 /* Short tiles (a phone held sideways): no room under the life total, so the mark takes the badge's place
    at the bottom. It already gives the reason; the damage sheet still opens with a tap there. */
-@container (max-height: 199px) {
+@container (max-height: 279px) {
   .outmark { font-size: .78rem; padding: .3rem .5rem; top: auto; bottom: 6px; transform: none; }
   .panel.out .b { visibility: hidden; }
 }
 /* Short and narrow (six players, phone sideways): one line, "Out · Cmdr damage". */
-@container (max-width: 300px) and (max-height: 199px) {
+@container (max-width: 300px) and (max-height: 279px) {
   .outmark .sep { display: inline; }
   .outmark .why { display: inline; font-size: 1em; margin: 0; }
 }
@@ -131,6 +131,19 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
   .who .nm { flex: 0 1 auto; max-width: 100%; -webkit-line-clamp: 2; line-height: 1.15; }
   .who .cmd { order: 2; flex: 0 0 auto; width: 100%; -webkit-line-clamp: 4; line-height: 1.25; }
   .panel.active .who::after { order: 1; }
+}
+/* Short tiles (a phone held sideways): one line each, but the commander gets its own full-width line under the name. */
+@container (max-height: 199px) {
+  .who { flex-wrap: wrap; row-gap: 0; padding-top: .45rem; }
+  .who .nm { max-width: 100%; flex: 0 1 auto; }
+  .who .cmd { order: 2; width: 100%; font-size: min(.8rem, 4.4cqw); }
+  .panel.active .who::after { order: 1; }
+}
+/* Narrow upright tiles (five or six players on a phone): the name and commander scale with the tile so a long word
+   such as "Bartholomew" fits whole; the name may take three lines. */
+@container (max-width: 170px) and (min-height: 200px) {
+  .who .nm { font-size: min(1.05rem, 11.5cqw); -webkit-line-clamp: 3; }
+  .who .cmd { font-size: min(.8rem, 9.5cqw); }
 }
 /* Narrow tiles (five or six players on a phone): name above commander, shorter badge words, smaller out mark. */
 @container (max-width: 170px) {
@@ -163,12 +176,12 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
 @keyframes up { from { transform: translateY(30px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } .panel .inner, .delta { transition: none; } }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1rem .4rem 1.2rem; }
-.sheet-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-head h2 { overflow-wrap: anywhere; min-width: 0; }
 .x { border: 0; background: var(--surface); width: 46px; height: 46px; border-radius: 50%; font-size: 1.1rem; flex: none; }
 .sheet-body { overflow-y: auto; padding: 0 1.2rem 1.4rem; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; }
 .step { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .45rem 0; border-bottom: 1px solid var(--line); }
 .step-l { display: flex; flex-direction: column; min-width: 0; }
-.step-l span { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-l span { font-weight: 700; overflow-wrap: anywhere; }
 .step-l small { color: var(--muted); font-size: .82rem; }
 .step-c { display: flex; align-items: center; gap: .3rem; flex: none; }
 .step-c output { min-width: 2.4rem; text-align: center; font-weight: 800; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
@@ -182,7 +195,7 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
 .chip.on { background: var(--brand); color: #fff; border-color: var(--brand); }
 .pick { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .opt { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; text-align: left; border: 2px solid var(--line); background: var(--card); border-radius: var(--r); padding: .7rem .8rem; min-height: 60px; border-left: 6px solid var(--pc, var(--muted)); min-width: 0; }
-.opt small { color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.opt small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; max-width: 100%; }
 .opt.on { border-color: var(--brand); box-shadow: inset 0 0 0 2px var(--brand); background: #fff; }
 .opt:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .events { margin: 0; padding: 0; list-style: none; font-size: .92rem; }
@@ -200,7 +213,7 @@ table.st { width: 100%; border-collapse: collapse; font-size: .92rem; table-layo
 table.st th { font: 600 .68rem/1 var(--f-label); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: right; padding: .3rem 0; width: 3.8rem; }
 table.st th:first-child { width: auto; }
 table.st td { padding: .45rem 0; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
-table.st td:first-child { text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: .5rem; }
+table.st td:first-child { text-align: left; font-weight: 600; overflow-wrap: anywhere; padding-right: .5rem; }
 .game-row { display: flex; flex-direction: column; gap: .3rem; }
 .gr-top { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
 .gr-top .mono { font-size: .8rem; }
