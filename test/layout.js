@@ -54,6 +54,13 @@ const outMarks = (p) => p.evaluate(() => [...document.querySelectorAll('.panel.o
 }));
 
 const fails = [];
+// Light mode (zac's choice, 5 Dec): these parts must have a light background, not dark green.
+const dark = (p, sels) => p.evaluate((sels) => sels.filter(sel => {
+  const el = document.querySelector(sel); if (!el) return false;
+  const lum = (c) => { const m = c.match(/[\d.]+/g); if (!m || (m[3] !== undefined && Number(m[3]) === 0)) return null; const [r, g, b] = m.map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  for (let n = el; n; n = n.parentElement) { const cs = getComputedStyle(n); const l = lum(cs.backgroundColor); if (l != null) return l < 170; if (cs.backgroundImage !== 'none') return false; }
+  return false;
+}), sels);
 const browser = await chromium.launch();
 try {
   for (const [w, h] of SIZES) {
@@ -62,11 +69,17 @@ try {
     p.on('pageerror', e => fails.push(`${tag}: script error: ${e.message}`));
     try {
       await p.goto(`http://localhost:${PORT}/`);
+      const dk = await dark(p, ['header.top', 'footer', 'form.quick']);
+      if (dk.length) fails.push(`${tag} dark where light mode wants light: ${dk.join(', ')}`);
+      // The hero is a gradient, so check its text instead: light text means a dark band.
+      if (await p.$eval('.hero', el => { const [r, g, b] = getComputedStyle(el).color.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 128; })) fails.push(`${tag} hero band is dark (light text)`);
       if ((await spill(p, w)).length) fails.push(`${tag} home spills: ${(await spill(p, w)).join(', ')}`);
       // The header's section links lead nowhere until there are results, so they stay hidden until then.
       if (await p.locator('nav.links').isVisible()) fails.push(`${tag} header section links show before a search`);
       const ph = await p.$eval('#commander', el => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(el).font; return c.measureText(el.placeholder).width > el.clientWidth; });
       if (ph) fails.push(`${tag} commander hint text is cut off`);
+      // A field under 16 px makes iPhones zoom the page on focus.
+      if (w <= 640) { const small = await p.$$eval('input:not([type=hidden]), select, textarea', els => els.filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.name || e.tagName)); if (small.length) fails.push(`${tag} fields under 16 px (iPhone zooms): ${small.join(', ')}`); }
       const homeTaps = await smallTaps(p, 'header.top a');
       if (homeTaps.length) fails.push(`${tag} home small tap areas: ${homeTaps.join(', ')}`);
       await p.fill('#commander', 'https://edhrec.com/commanders/krenko-mob-boss/core');
@@ -96,6 +109,9 @@ try {
       if (mono.length) fails.push(`${tag} typewriter font still on: ${[...new Set(mono)].join(', ')}`);
       await p.click('#crossGo');
       await p.waitForSelector('table.cross', { timeout: 5000 });
+      // Every column of the brackets table shows, the last one (cEDH or "You") included, with no hidden sideways scroll.
+      const cross = await p.$eval('table.cross', t => { const box = t.closest('.scroll'), r = box.getBoundingClientRect(), ths = [...t.querySelectorAll('thead th')], last = ths[ths.length - 1].getBoundingClientRect(); return { cols: ths.length, hidden: box.scrollWidth > box.clientWidth + 1 || last.right > r.right + 1, last: ths[ths.length - 1].textContent }; });
+      if (cross.hidden) fails.push(`${tag} brackets table hides columns off the right edge (last: "${cross.last}", ${cross.cols} columns)`);
       await p.click('#table tr.cat');
       // The same rows open from the keyboard, and the focus stays on the row.
       await p.locator('#table tr.cat[data-key="Removal"] .rowbtn').focus();
@@ -106,6 +122,12 @@ try {
       // A paste that names its own commander is not docked a second time for the searched commander:
       // Krenko sits in this deck's 99, and stays counted after a fresh search too.
       const mineTotal = () => p.evaluate(() => { const tds = [...document.querySelectorAll('#table tr')].find(tr => /Cards \(excluding commander\)/.test(tr.textContent))?.querySelectorAll('td'); return tds ? [...tds].map(td => td.textContent.trim()).join(' | ') : ''; });
+      // A plain list with the commander in it (a Moxfield export): the commander is taken out, and the status says so.
+      await p.fill('#mydeck', '1 Krenko, Mob Boss\n1 Sol Ring\n35 Mountain');
+      await p.click('#compare');
+      await p.waitForFunction(() => /Compared 36 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
+      const plain = await p.textContent('#compareStatus');
+      if (!/^Compared 36 cards \(1 commander left out\)/.test(plain)) fails.push(`${tag} a plain list does not say its commander was left out: "${plain}"`);
       await p.fill('#mydeck', 'Commander\n1 Sol Ring\n\nDeck\n1 Krenko, Mob Boss\n35 Mountain');
       await p.click('#compare');
       await p.waitForFunction(() => /Compared 36 cards|Compared 35 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 5000 });
@@ -152,9 +174,9 @@ try {
         // Every price fits its own box and its row (long prices once ran out of a squeezed box on phones).
         const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li .price')].filter(b => { const a = b.closest('li').getBoundingClientRect(), r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.right > a.right + 1 || r.left < a.left - 1; }).length);
         if (outside) fails.push(`${tag} ${name}: ${outside} prices do not fit their row`);
-        // A US product priced far from the store's is named, not compared, and is never a deal.
+        // A doubtful US product priced far from the store's is named, not compared, and is never a deal.
         if (pg.includes('region=au')) {
-          const farRows = await p.$$eval('#offers li', ls => ls.map(l => l.innerText.replace(/\s+/g, ' ')).filter(t => /FINAL FANTASY Gift Bundle/.test(t)));
+          const farRows = await p.$$eval('#offers li', ls => ls.map(l => l.innerText.replace(/\s+/g, ' ')).filter(t => /FINAL FANTASY Gift Bundle Carton/.test(t)));
           if (pg.startsWith('find-sealed') && !(farRows.length === 1 && /Not compared\. Closest US product: FINAL FANTASY - Gift Bundle, US\$244\.58/.test(farRows[0]) && !/No US price found|% (over|under)/i.test(farRows[0]))) fails.push(`${tag} ${name}: the far-priced bundle should name its US product without comparing: ${farRows.join(' | ')}`);
           if (pg.startsWith('find-deals') && farRows.length) fails.push(`${tag} ${name}: a far-priced product is listed as a deal`);
         }
@@ -170,6 +192,8 @@ try {
       await p.locator('#seats .cm').first().fill('Dáin of the Ancient Halls');
       await p.click('#start');
       await p.waitForSelector('.panel');
+      const tdk = await dark(p, ['body', '.center']);
+      if (tdk.length) fails.push(`${tag} tracker dark where light mode wants light: ${tdk.join(', ')}`);
       const tsp = await spill(p, w);
       if (tsp.length) fails.push(`${tag} tracker table spills: ${tsp.join(', ')}`);
       const over = await p.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1);
