@@ -109,6 +109,9 @@ try {
       if (mono.length) fails.push(`${tag} typewriter font still on: ${[...new Set(mono)].join(', ')}`);
       await p.click('#crossGo');
       await p.waitForSelector('table.cross', { timeout: 5000 });
+      // Every column of the brackets table shows, the last one (cEDH or "You") included, with no hidden sideways scroll.
+      const cross = await p.$eval('table.cross', t => { const box = t.closest('.scroll'), r = box.getBoundingClientRect(), ths = [...t.querySelectorAll('thead th')], last = ths[ths.length - 1].getBoundingClientRect(); return { cols: ths.length, hidden: box.scrollWidth > box.clientWidth + 1 || last.right > r.right + 1, last: ths[ths.length - 1].textContent }; });
+      if (cross.hidden) fails.push(`${tag} brackets table hides columns off the right edge (last: "${cross.last}", ${cross.cols} columns)`);
       await p.click('#table tr.cat');
       // The same rows open from the keyboard, and the focus stays on the row.
       await p.locator('#table tr.cat[data-key="Removal"] .rowbtn').focus();
