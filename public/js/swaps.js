@@ -149,7 +149,8 @@ export function suggestSwaps(input) {
     const sign = s.kind === 'add' ? 1 : -1;
     const words = (text) => text.replace(new RegExp(`${MARK}([^|]+)\\|([01])${MARK}`, 'g'), (_, k, level) => {
       const end = count(k), without = end - sign * s.qty;
-      const lead = without === rows[k].mine ? `you run ${rows[k].mine}` : `${without} with the other swaps here`;
+      const others = added[k] + cut[k] - s.qty > 0;   // another swap moves this row too
+      const lead = others ? `${without} with the other swaps here` : `you run ${rows[k].mine}`;
       return `${lead}, the average runs ${rows[k].avg}${level === '1' && end === rows[k].avg ? ', so this leaves you level' : ''}`;
     });
     s.why = s.why.map(words);
