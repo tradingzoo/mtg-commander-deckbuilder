@@ -391,3 +391,4 @@ footer a { color: var(--brand-2); }
   .gemlist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gemlist li { grid-template-columns: 110px minmax(0, 1fr); }
 }
+#gemsMore { min-height: 44px; }
