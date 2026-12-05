@@ -128,9 +128,10 @@ $('#search').addEventListener('submit', async (e) => {
 });
 
 // "2 sideboard or maybeboard cards and 1 commander left out", or '' when the paste had neither.
-function leftOutNote(deck) {
+// `trimmed`: copies of the searched commander taken out of a plain list (one with no Commander section, like a Moxfield export).
+function leftOutNote(deck, trimmed = 0) {
   const count = (list) => list.reduce((n, e) => n + e.qty, 0);
-  const side = count(deck.side), cmd = count(deck.commanders);
+  const side = count(deck.side), cmd = count(deck.commanders) + trimmed;
   const bits = [
     side ? `${side} sideboard or maybeboard card${side === 1 ? '' : 's'}` : '',
     cmd ? `${cmd} commander${cmd === 1 ? '' : 's'}` : '',
@@ -157,7 +158,8 @@ $('#compare').addEventListener('click', async () => {
     state.mine = analyze(entries, state.mineOwnCommander ? [] : commandersOf(state.commander));
     render();
     if (state.cross) renderCross();
-    setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
+    const trimmed = entries.reduce((n, e) => n + e.qty, 0) - state.mine.total;
+    setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck, trimmed)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
     $('#table').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     setStatus(status, err.message, true);
