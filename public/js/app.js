@@ -3,6 +3,7 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
+import { showSwaps } from './swaps-view.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,6 +65,14 @@ function analyze(entries, commanders) {
   return s;
 }
 
+// "What to cut, what to add" (swaps-view.js): shown once there is a compared list, hidden until then.
+// It is not awaited, so Compare and a new search show their own result first.
+function swaps() {
+  showSwaps(state.mine && state.mineDeck
+    ? { data: state.commander, avg: state.avg, mine: state.mine, deck: state.mineDeck, cards: cardCache, loadCards, api }
+    : null);
+}
+
 // ---------- search ----------
 
 let acTimer;
@@ -116,6 +125,7 @@ $('#search').addEventListener('submit', async (e) => {
     store.set('last', { input, bracket, budget });
 
     render();
+    swaps();
     setStatus(status, missing.length ? `Done. ${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : '');
     $('#results').hidden = false;
     $('#sectionLinks').hidden = false;   // the header links only work once the sections exist
@@ -152,11 +162,13 @@ $('#compare').addEventListener('click', async () => {
   try {
     const missing = await loadCards(entries.map(x => x.name));
     state.mineEntries = entries;
+    state.mineDeck = deck;
     // A paste with its own Commander section has already had the commander taken out of the main deck.
     state.mineOwnCommander = deck.commanders.length > 0;
     state.mine = analyze(entries, state.mineOwnCommander ? [] : commandersOf(state.commander));
     render();
     if (state.cross) renderCross();
+    swaps();
     setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
     $('#table').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {

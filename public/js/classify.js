@@ -251,6 +251,13 @@ const RX = {
   sacAll: /\bsacrifices all (?:creatures|permanents|nonland permanents) they control\b/,
   wipe: /\b(?:destroy|exile) (?:all|each)\b|\ball (?:other )?(?:non\w+ )?creatures get -|\beach (?:other )?creature (?:you don't control )?gets -|damage to each (?:other )?(?:non\w+ )?creature|\breturn all (?:other )?(?:nonland )?(?:creatures|permanents)|\beach player sacrifices (?:a|all|x|that many|\w+)\b|\beach opponent sacrifices all\b/,
 
+  // Decree of Annihilation: "exile all artifacts, creatures, and lands from the battlefield, all cards from all graveyards".
+  // Naming the battlefield makes it a wipe even though the sentence goes on to a graveyard.
+  offBattlefield: /\b(?:destroy|exile) all [^.]*\b(?:creatures|permanents)\b[^.]*\bfrom the battlefield\b/,
+  // Only lands go (Armageddon, Ruination, Boil, Keldon Firebombers): that is land destruction, not a board wipe.
+  // "Destroy all lands or all creatures" (Catastrophe) and "all creatures and lands" (Devastation) still count.
+  landsOnly: /\b(?:destroy|exile) all (?:nonbasic |basic |snow )?(?:lands|islands|plains|swamps|mountains|forests)\b(?![^.]*\b(?:creatures?|artifacts?|enchantments?|planeswalkers?|permanents?)\b)|\beach player sacrifices (?:\w+ ){1,2}(?:nonbasic |basic )?lands?\b/,
+
   counter: /\bcounter (?:target|up to one target|that spell|that ability|it unless|all)\b|\bcounter target\b/,
   tutorSearch: /search your library (?:and\/or (?:your )?graveyard )?for ([^.]*?)\bcards?\b/g,
 };
@@ -285,7 +292,7 @@ export function rolesOf(card) {
     roles.add('Removal');
   }
 
-  if (parts.some(p => RX.wipe.test(p) && !/graveyard|most votes/.test(p)) || parts.some(p => RX.sacAll.test(p))) roles.add('Board wipes');
+  if (parts.some(p => (RX.wipe.test(p) && !/graveyard|most votes/.test(p) && !RX.landsOnly.test(p)) || RX.offBattlefield.test(p)) || parts.some(p => RX.sacAll.test(p))) roles.add('Board wipes');
   // Overload turns "target" into "each": Cyclonic Rift, Vandalblast.
   if (roles.has('Removal') && /\boverload \{/.test(text)) roles.add('Board wipes');
 

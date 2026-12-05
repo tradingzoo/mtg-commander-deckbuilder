@@ -2,11 +2,12 @@
 // Returns the commander's EDHREC average deck plus EDHREC's own type averages.
 import { send, query, getJson } from './_lib.js';
 
-const BRACKETS = new Set(['exhibition', 'core', 'upgraded', 'optimized', 'cedh']);
-const BUDGETS = new Set(['budget', 'expensive']);
+export const BRACKETS = new Set(['exhibition', 'core', 'upgraded', 'optimized', 'cedh']);
+export const BUDGETS = new Set(['budget', 'expensive']);
 const STAT_KEYS = ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'battle', 'planeswalker', 'land', 'basic', 'nonbasic'];
 
-async function edhrec(path) {
+// Also used by /api/played, so both routes read EDHREC the same way.
+export async function edhrec(path) {
   let res = await getJson(`https://json.edhrec.com/pages/${path}.json`);
   // EDHREC sometimes answers with {"redirect": "/commanders/other-name"}
   const redirect = res.body && typeof res.body.redirect === 'string' ? res.body.redirect : null;

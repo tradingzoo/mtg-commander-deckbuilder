@@ -1,0 +1,427 @@
+// What to cut, what to add (public/js/swaps.js): small decks with real cards, checked rule by rule.
+// Each world is a short list against a short "average" list with its own target size, so every number
+// in a test can be counted by hand. EDHREC numbers in `pool` are made up in EDHREC's shape.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CARDS } from './fixtures.js';
+import { SWAP_CARDS, WIPE_RULE_CARDS } from './swaps-fixtures.js';
+import { rolesOf, summarize, lookup, frontFace } from '../public/js/classify.js';
+import { bracketSignals, bracketByNumber } from '../public/js/brackets.js';
+import { slim } from '../api/cards.js';
+import {
+  GAP, MAX_ROWS, SMALL_SAMPLE, findGaps, gapLine, suggestSwaps, frameOf, countLine, leftoverLines, quietLine, grouped, swapsText, swapKey,
+} from '../public/js/swaps.js';
+
+const asSlim = (c) => { const { expect, ...card } = c; return slim(card.card_faces ? (({ oracle_text, ...r }) => r)(card) : card); };
+// Keyed the way app.js keys its card cache: full name and front face.
+const CARD_MAP = new Map();
+for (const c of [...CARDS, ...SWAP_CARDS]) { const s = asSlim(c); for (const k of [s.name, frontFace(s.name)]) CARD_MAP.set(k.toLowerCase(), s); }
+
+const parse = (lines) => lines.map(l => { const m = /^(\d+)\s+(.+)$/.exec(l); return { qty: Number(m[1]), name: m[2] }; });
+// EDHREC's numbers for one card: the share of this commander's decks that run it, and its synergy.
+const played = (name, share, synergy, of = 1000) => ({ name, decks: Math.round(share * of), of, synergy });
+const names = (list) => list.map(s => (s.qty > 1 ? `${s.qty} ${s.name}` : s.name));
+
+// One deck against one average list, put together the way the page does it.
+function swaps({ avg, main, side = [], commander = 'Krenko, Mob Boss', pool = [], identity = ['R'], bracket = null, target, keep = [], skip = [] }) {
+  const mainE = parse(main);
+  const a = summarize(parse(avg), CARD_MAP, commander);
+  const m = summarize(mainE, CARD_MAP, commander);
+  m.signals = bracketSignals([{ qty: 1, name: commander }, ...mainE], CARD_MAP, lookup);
+  return suggestSwaps({ avg: a, mine: m, main: mainE, side: parse(side), commanders: [commander], pool, cards: CARD_MAP, identity, bracket, target, keep, skip });
+}
+
+// ---------- the cards themselves ----------
+
+for (const c of [...SWAP_CARDS, ...WIPE_RULE_CARDS]) {
+  test(`roles: ${c.name}`, () => {
+    assert.deepEqual([...rolesOf(asSlim(c))].sort(), [...c.expect].sort());
+  });
+}
+
+test('roles: land-only destruction is not a board wipe; clearing creatures too still is', () => {
+  const wipe = (n) => rolesOf(asSlim(WIPE_RULE_CARDS.find(c => c.name === n))).has('Board wipes');
+  for (const n of ['Armageddon', 'Ruination', 'Boil', 'Keldon Firebombers', 'Tectonic Break', 'Ajani Vengeant', 'Desolation Angel', 'Fall of the Thran']) assert.equal(wipe(n), false, n);
+  for (const n of ['Jokulhaups', 'Catastrophe', 'Devastation', 'Wildfire', 'Decree of Annihilation', "Shadows' Verdict"]) assert.equal(wipe(n), true, n);
+});
+
+// ---------- world 1: short on removal and instants, two artifacts too many ----------
+// Average (20): 9 Mountain, Sol Ring, Thought Vessel, Skullclamp, Lightning Bolt, Chaos Warp, Goblin Bombardment,
+//   Impact Tremors, Goblin Warchief, Goblin Chieftain, Goblin Matron, Siege-Gang Commander.
+// The list (20): no Bolt, Warp or Bombardment; Loxodon Warhammer, Bonesplitter and Shared Animosity instead.
+//   Removal 1 against 4 (3 short), Instants 0 against 2 (2 short), Artifacts 5 against 3 (2 over).
+const W1 = {
+  target: 20,
+  avg: ['9 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Skullclamp', '1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Bombardment',
+    '1 Impact Tremors', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Goblin Matron', '1 Siege-Gang Commander'],
+  main: ['9 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Skullclamp', '1 Loxodon Warhammer', '1 Bonesplitter',
+    '1 Goblin Warchief', '1 Goblin Chieftain', '1 Goblin Matron', '1 Siege-Gang Commander', '1 Impact Tremors', '1 Shared Animosity'],
+  side: ['1 Chaos Warp', '1 Generous Gift'],
+  pool: [
+    played('Lightning Bolt', 0.55, 0.05), played('Goblin Bombardment', 0.5, 0.42), played('Chaos Warp', 0.5, 0.03),
+    played('Loxodon Warhammer', 0.45, 0.08), played('Impact Tremors', 0.52, 0.40), played('Shared Animosity', 0.6, 0.30),
+    played('Stroke of Midnight', 0.2, 0.01), played('Krenko, Mob Boss', 1, 0.9), played('Siege-Gang Commander', 0.6, 0.45),
+  ],
+};
+
+test('gaps: a row counts from 2 cards off; 1 off is not a gap', () => {
+  const a = summarize(parse(W1.avg), CARD_MAP), m = summarize(parse(W1.main), CARD_MAP);
+  const g = findGaps(a, m);
+  assert.equal(GAP, 2);
+  assert.deepEqual(g.short.map(r => [r.key, r.mine, r.avg]), [['Removal', 1, 4], ['Instant', 0, 2]]);
+  assert.deepEqual(g.over.map(r => [r.key, r.mine, r.avg]), [['Artifact', 5, 3]]);
+  assert.equal(gapLine(g.short[0]), 'Removal: you run 1, the average runs 4.');
+});
+
+test('adds: sideboard first, then a card that closes two rows before one that closes one (synergy does not jump that)', () => {
+  const r = swaps(W1);
+  assert.deepEqual(names(r.adds), ['Chaos Warp', 'Lightning Bolt', 'Goblin Bombardment']);
+  assert.equal(r.adds[0].side, true);
+  assert.deepEqual(r.adds[0].fills, ['Removal', 'Instant']);
+  assert.equal(r.adds[0].gapText, 'Removal: you run 1, the average runs 4.');
+  assert.deepEqual(r.adds[0].why, [
+    'Also an instant: you run 0, the average runs 2.',
+    'In your sideboard.',
+    '50% of 1,000 decks with this commander run it, against 47% of all decks in these colours.',
+  ]);
+  // The second add is written from the rows as the first swap left them.
+  assert.equal(r.adds[1].why[0], 'Also an instant: 1 with the changes here, the average runs 2.');
+  assert.equal(r.unmet.length, 0);
+  assert.equal(r.stop, null);
+});
+
+test('adds stop once the short rows are closed: nothing is added past the average', () => {
+  const r = swaps(W1);
+  assert.equal(r.addQty, 3);   // Removal 1 -> 4 closes the gap; nothing more is offered
+  const after = Object.fromEntries(r.recount.map(x => [x.key, [x.before, x.after, x.avg]]));
+  assert.deepEqual(after, { Removal: [1, 4, 4], Instant: [0, 2, 2], Artifact: [5, 3, 3] });
+});
+
+test('cuts: from the row 2 over first, a card not on EDHREC\'s page before one that is; never a card with a role that is level', () => {
+  const r = swaps(W1);
+  assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Loxodon Warhammer', 'Shared Animosity']);
+  assert.equal(r.cuts[0].gapText, 'Artifacts: you run 5, the average runs 3.');
+  assert.deepEqual(r.cuts[0].why, ['It fills none of the six roles in the table.', 'Not among the 9 cards EDHREC lists for this commander.']);
+  for (const n of ['Sol Ring', 'Thought Vessel', 'Skullclamp', 'Goblin Matron', 'Siege-Gang Commander']) assert.ok(!names(r.cuts).includes(n), n);
+});
+
+test('cuts: the lowest synergy goes first, never the lowest share of decks', () => {
+  // Shared Animosity is in more decks (60%) than Impact Tremors (52%) but is less tied to this commander.
+  const r = swaps(W1);
+  const c = r.cuts.find(x => x.name === 'Shared Animosity');
+  assert.equal(c.group, 'room');
+  assert.equal(c.why[0], 'Enchantments: 3 with the changes here, the average runs 2.');
+  assert.ok(!names(r.cuts).includes('Impact Tremors'));
+});
+
+test('never offered: a card in the list, the commander, a card outside the colours (sideboard too)', () => {
+  const r = swaps(W1);
+  for (const n of ['Krenko, Mob Boss', 'Siege-Gang Commander', 'Generous Gift', 'Stroke of Midnight']) assert.ok(!names(r.adds).includes(n), n);
+  // Without a colour rule (commander unknown) the white cards could come.
+  const open = swaps({ ...W1, identity: null, side: ['1 Generous Gift'] });
+  assert.ok(names(open.adds).includes('Generous Gift'));
+});
+
+test('every suggestion carries the row it answers, with both numbers', () => {
+  for (const r of [swaps(W1), swaps(W3), swaps(W7), swaps(W11), swaps(W12)]) {
+    for (const s of [...r.adds, ...r.cuts]) {
+      assert.match(s.gapText, /^[A-Z][a-z ]+: (you run \d+|\d+ with the changes here), the average runs \d+\.$/, s.name);
+      assert.ok(Array.isArray(s.why));
+    }
+  }
+});
+
+test('Keep and Skip bring the next card', () => {
+  const skipped = swaps({ ...W1, skip: ['Chaos Warp'] });
+  assert.equal(skipped.adds[0].name, 'Lightning Bolt');
+  assert.ok(!names(skipped.adds).includes('Chaos Warp'));
+  assert.equal(skipped.skipped, 1);
+  const kept = swaps({ ...W1, keep: ['bonesplitter'] });   // any case, any accents
+  assert.equal(kept.cuts[0].name, 'Loxodon Warhammer');
+  assert.ok(!names(kept.cuts).includes('Bonesplitter'));
+  assert.equal(kept.kept, 1);
+});
+
+test('the count line, the copy text and the groups', () => {
+  const r = swaps(W1);
+  assert.equal(countLine(r), '3 out, 3 in: you stay at 20 cards, and no swap opens a new gap or widens one.');
+  assert.equal(swapsText(r), 'Cut\n1 Bonesplitter\n1 Loxodon Warhammer\n1 Shared Animosity\n\nAdd\n1 Chaos Warp\n1 Lightning Bolt\n1 Goblin Bombardment');
+  assert.deepEqual(grouped(r.cuts, r).map(g => [g.title, g.items.length]), [['Artifacts: you run 5, the average runs 3.', 2], ['To make room', 1]]);
+  assert.deepEqual(grouped(r.adds, r).map(g => [g.title, g.items.length]), [['Removal: you run 1, the average runs 4.', 3]]);
+  assert.deepEqual(leftoverLines(r), []);
+  assert.equal(quietLine(r), '');
+});
+
+// ---------- world 2: a card that would push another row 2 over waits ----------
+// Ramp 0 against 2; the list already runs 1 card draw more than the average. Mind Stone (ramp and draw)
+// would leave card draw 2 over, so Thought Vessel (ramp only) comes first, even with lower synergy.
+const W2 = {
+  target: 12,
+  avg: ['6 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Loxodon Warhammer', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors'],
+  main: ['6 Mountain', '1 Skullclamp', '1 Loxodon Warhammer', '1 Bonesplitter', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Goblin Matron'],
+  pool: [played('Mind Stone', 0.5, 0.2), played('Thought Vessel', 0.3, 0.05), played('Arcane Signet', 0.3, 0.04)],
+};
+
+test('adds: a card that would leave another row 2 or more over waits behind one that does not', () => {
+  const r = swaps(W2);
+  assert.equal(r.adds[0].name, 'Thought Vessel');
+  assert.ok(!names(r.adds).includes('Mind Stone'));
+  assert.equal(r.unmet.length, 0);
+});
+
+test('adds: EDHREC synergy counts in steps of 10 points; inside a step, the share of decks decides', () => {
+  const step = (a, b) => swaps({ ...W1, side: [], pool: [played('Lightning Bolt', 0.3, a), played('Chaos Warp', 0.6, b)] }).adds[0].name;
+  assert.equal(step(0.31, 0.38), 'Chaos Warp');       // same step (30s): more decks first
+  assert.equal(step(0.41, 0.38), 'Lightning Bolt');   // a higher step wins, whatever the share
+});
+
+// ---------- world 3: over size, with cards that must never be cut ----------
+// Average (10): 5 Mountain, Sol Ring, Goblin Warchief, Goblin Chieftain, Impact Tremors, Lightning Bolt.
+// The list: 15 cards plus the commander pasted in the main list, so 5 over.
+const W3 = {
+  target: 10,
+  avg: ['5 Mountain', '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors', '1 Lightning Bolt'],
+  main: ['5 Mountain', '1 Krenko, Mob Boss', '1 Sol Ring', '1 Gamble', '1 Loxodon Warhammer', '1 Bonesplitter', '1 Mystery Card',
+    '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors', '1 Shared Animosity', '1 Lightning Bolt'],
+  // Loxodon Warhammer: 80% of these decks, 70% of all red decks: a staple, never offered as a cut.
+  pool: [played('Loxodon Warhammer', 0.8, 0.1), played('Impact Tremors', 0.5, 0.4), played('Shared Animosity', 0.4, 0.3)],
+  keep: ['Goblin Warchief'],
+};
+
+test('over size: cuts alone, and never the commander, a Game Changer, a staple, an unknown card, a kept card or a level role', () => {
+  const r = swaps(W3);
+  assert.equal(r.size.over, 5);
+  assert.equal(r.adds.length, 0);
+  // Inside a step: a card not on EDHREC's page (Goblin Chieftain) before one that is (Impact Tremors).
+  assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Shared Animosity', 'Goblin Chieftain', 'Impact Tremors']);
+  for (const n of ['Krenko, Mob Boss', 'Gamble', 'Loxodon Warhammer', 'Mystery Card', 'Goblin Warchief', 'Sol Ring', 'Lightning Bolt', 'Mountain']) {
+    assert.ok(!names(r.cuts).includes(n), n);
+  }
+  assert.equal(r.cutsShort, 1);
+  assert.equal(countLine(r), '4 out, none in: that leaves you at 11 cards, 1 over, and no swap opens a new gap or widens one.');
+  assert.deepEqual(leftoverLines(r), ['Your list is still 1 over 10. Nothing else can go without touching a role you are short of or level on, so pick that one yourself.']);
+  assert.equal(grouped(r.cuts, r).at(-1).title, 'To get down to 10 cards');
+});
+
+// ---------- world 4: a swap that would open or widen a gap is dropped ----------
+const W4 = {
+  target: 12,
+  avg: ['6 Mountain', '1 Sol Ring', '1 Mind Stone', '1 Skullclamp', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors'],
+  // Card draw 0 against 2. Artifacts 4 against 3, and every artifact is kept, so a new artifact has none to swap with.
+  main: ['5 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Loxodon Warhammer', '1 Bonesplitter', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors'],
+  pool: [played('Skullclamp', 0.6, 0.3), played('Mind Stone', 0.4, 0.1)],
+  keep: ['Sol Ring', 'Thought Vessel', 'Loxodon Warhammer', 'Bonesplitter'],
+};
+
+test('a swap that would open a new gap of 2 or more is dropped, and the block says why', () => {
+  const r = swaps(W4);
+  assert.equal(r.adds.length, 0);
+  assert.equal(r.cuts.length, 0);
+  assert.equal(r.stop, 'pair');
+  assert.deepEqual(r.unmet.map(u => [u.key, u.left]), [['Card draw', 2]]);
+  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). No swap closes it without opening or widening a gap of 2 or more somewhere else.']);
+  // Without the kept cards the same add goes through, swapped for a spare artifact.
+  const free = swaps({ ...W4, keep: [] });
+  assert.equal(free.adds[0].name, 'Skullclamp');
+  assert.equal(free.cuts[0].type, 'Artifact');
+});
+
+test('a swap that would widen a gap that is already there is dropped', () => {
+  // Artifacts already 2 over (every artifact kept): one more artifact would make it 3.
+  const r = swaps({
+    ...W4,
+    main: ['5 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Arcane Signet', '1 Loxodon Warhammer', '1 Bonesplitter', '1 Goblin Warchief', '1 Impact Tremors'],
+    keep: ['Sol Ring', 'Thought Vessel', 'Arcane Signet', 'Loxodon Warhammer', 'Bonesplitter'],
+  });
+  assert.equal(r.gaps.over.find(g => g.key === 'Artifact').diff, 2);
+  assert.equal(r.adds.length, 0);
+  assert.equal(r.stop, 'pair');
+});
+
+// ---------- worlds 5 and 6: nothing to do ----------
+const W5 = {
+  target: 10,
+  avg: ['5 Mountain', '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors', '1 Lightning Bolt'],
+  main: ['5 Mountain', '1 Sol Ring', '1 Loxodon Warhammer', '1 Bonesplitter', '1 Goblin Warchief', '1 Goblin Chieftain'],
+};
+
+test('more of something than the average, nothing short, right size: nothing suggested, and it says why', () => {
+  const r = swaps(W5);
+  assert.equal(r.gaps.over.length, 1);
+  assert.equal(r.adds.length + r.cuts.length, 0);
+  assert.equal(r.quiet, false);
+  assert.equal(quietLine(r), 'Nothing is 2 or more short, so there is nothing to add, and your list is the right size, so nothing has to go. Running more of something than the average is not a fault by itself.');
+  assert.equal(countLine(r), '');
+});
+
+test('no gap at all and the right size: nothing to cut or add', () => {
+  const r = swaps({ ...W5, main: W5.avg });
+  assert.equal(r.quiet, true);
+  assert.equal(r.adds.length + r.cuts.length, 0);
+  assert.equal(quietLine(r), 'No role, card type or land count is 2 or more off the average, and your list is the right size. Nothing to cut or add.');
+  assert.deepEqual(leftoverLines(r), []);
+});
+
+// ---------- world 7: open slots ----------
+const W7 = {
+  target: 12,
+  avg: ['6 Mountain', '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Siege-Gang Commander', '1 Lightning Bolt', '1 Impact Tremors'],
+  main: ['6 Mountain', '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors'],
+  pool: [played('Siege-Gang Commander', 0.6, 0.45), played('Lightning Bolt', 0.55, 0.05), played('Shared Animosity', 0.4, 0.3)],
+};
+
+test('open slots: adds alone, the rows 2 or more short first', () => {
+  const r = swaps(W7);
+  assert.deepEqual(names(r.adds), ['Siege-Gang Commander', 'Lightning Bolt']);
+  assert.equal(r.cuts.length, 0);
+  assert.equal(countLine(r), '2 in, none out: that brings you to 12 cards, and no swap opens a new gap or widens one.');
+});
+
+test('open slots left after the gaps are closed go to a card type the list is under on', () => {
+  const r = swaps({ ...W7, main: ['6 Mountain', '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain'] });
+  const slot = r.adds.find(s => s.slot);
+  assert.equal(slot.name, 'Shared Animosity');
+  assert.equal(slot.group, 'slot');
+  assert.equal(slot.why[0], 'Your list has 9 cards, so this needs no cut. Enchantments: you run 0, the average runs 1.');
+  assert.equal(grouped(r.adds, r).at(-1).title, 'Room in your list');
+});
+
+test('open slots no card can fill are said plainly', () => {
+  const r = swaps({ ...W7, pool: [] });
+  assert.equal(r.adds.length, 0);
+  assert.equal(r.slotsLeft, 2);
+  assert.ok(leftoverLines(r).includes('2 slots still open: no card in your sideboard or on EDHREC\'s page fills a row you are under on.'));
+});
+
+// ---------- world 8: the first batch ----------
+test(`no more than ${MAX_ROWS} cards per list: the rest comes after the next compare`, () => {
+  const r = swaps({
+    target: 10,
+    avg: ['10 Mountain'],
+    main: ['10 Mountain', '1 Loxodon Warhammer', '1 Bonesplitter', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors',
+      '1 Shared Animosity', '1 Final Fortune', '1 Blood Moon', '1 Ephemerate', '1 Cloudshift'],
+  });
+  assert.equal(r.cuts.length, MAX_ROWS);
+  assert.equal(r.stop, 'cap');
+  assert.deepEqual(leftoverLines(r), ['This is the first batch. Make these swaps, paste the new list and compare again for the rest.']);
+});
+
+// ---------- world 9: brackets ----------
+// Tutors 0 against 2. Three Game Changers already in the list. Gamble and Enlightened Tutor (both Game Changers)
+// wait in the sideboard; Goblin Matron (a tutor, not a Game Changer) is on EDHREC's page.
+const W9 = {
+  target: 10,
+  identity: ['R', 'W'],
+  avg: ['4 Mountain', '2 Goblin Matron', '1 Smothering Tithe', '1 Rhystic Study', "1 Jeska's Will", '1 Goblin Warchief'],
+  main: ['4 Mountain', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Loxodon Warhammer', '1 Smothering Tithe', '1 Rhystic Study', "1 Jeska's Will"],
+  side: ['1 Gamble', '1 Enlightened Tutor'],
+  pool: [played('Goblin Matron', 0.5, 0.4)],
+};
+
+test('brackets: no fourth Game Changer in Bracket 3, nor with "All decks" for a list that sits in Bracket 3', () => {
+  for (const bracket of [bracketByNumber(3), null]) {
+    const r = swaps({ ...W9, bracket });
+    assert.deepEqual(names(r.adds), ['Goblin Matron'], String(bracket?.number));
+    assert.deepEqual(leftoverLines(r), ["Still short: Tutors (1 more). Your sideboard and EDHREC's page hold no card for it that fits your colours and bracket."]);
+  }
+});
+
+test('brackets: a Game Changer is fine in Bracket 4, and its reason says which one it is', () => {
+  const r = swaps({ ...W9, bracket: bracketByNumber(4) });
+  assert.equal(r.adds[0].name, 'Gamble');
+  assert.ok(r.adds[0].why.includes('A Game Changer, your 4th: fine from Bracket 4 up.'));
+});
+
+test('brackets: none at all in Brackets 1 and 2', () => {
+  const r = swaps({ ...W9, bracket: bracketByNumber(2), main: W9.main.map(l => l.replace(/Smothering Tithe|Rhystic Study|Jeska's Will/, 'Plains')) });
+  assert.ok(!r.adds.some(s => s.gameChanger));
+});
+
+test('brackets: no extra turn in Bracket 1, no mass land denial below Bracket 4', () => {
+  const base = { target: 8, avg: ['6 Mountain', '1 Impact Tremors', '1 Lightning Bolt'], main: ['6 Mountain'], pool: [played('Final Fortune', 0.1, 0.05), played('Blood Moon', 0.1, 0.02)] };
+  const at = (n) => names(swaps({ ...base, bracket: bracketByNumber(n) }).adds).sort();
+  assert.deepEqual(at(1), []);
+  assert.deepEqual(at(2), ['Final Fortune']);
+  assert.deepEqual(at(3), ['Final Fortune']);
+  assert.deepEqual(at(4), ['Blood Moon', 'Final Fortune']);
+});
+
+// ---------- worlds 11 and 12: lands ----------
+const W11 = {
+  target: 12,
+  avg: ['7 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors'],
+  main: ['5 Mountain', '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors', '1 Shared Animosity', '1 Loxodon Warhammer', '1 Bonesplitter'],
+  pool: [played("Rogue's Passage", 0.3, 0.06)],
+};
+
+test('lands: a land shortfall is filled with lands, basics only as many as the average list runs more of', () => {
+  const r = swaps(W11);
+  assert.deepEqual(names(r.adds), ["Rogue's Passage", '2 Mountain']);
+  assert.ok(r.adds[1].why.includes('The average list runs 7 Mountain; you run 5.'));
+  assert.ok(!r.cuts.some(s => s.type === 'Land'));
+});
+
+const W12 = {
+  target: 10,
+  avg: ['5 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Bombardment'],
+  main: ['7 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt'],
+  pool: [played('Chaos Warp', 0.5, 0.03), played('Goblin Bombardment', 0.5, 0.42)],
+};
+
+test('lands: a land leaves only when the list runs 2 or more lands over, and a basic only down to the average list\'s count', () => {
+  const r = swaps(W12);
+  assert.deepEqual(names(r.adds), ['Goblin Bombardment', 'Chaos Warp']);
+  assert.deepEqual(names(r.cuts), ['2 Mountain']);
+  assert.ok(r.cuts[0].why.includes('You run 7 Mountain; the average list runs 5.'));
+  // One land over is not enough to cut one.
+  const one = swaps({ ...W12, main: ['6 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt', '1 Bonesplitter'] });
+  assert.ok(!one.cuts.some(s => s.type === 'Land'));
+});
+
+// ---------- who the commanders are ----------
+test('frame: a partner pair plays 98 cards in both colour identities; a paste\'s own commander decides', () => {
+  const pair = frameOf({ searched: ['Thrasios, Triton Hero', 'Tymna the Weaver'], cards: CARD_MAP });
+  assert.equal(pair.target, 98);
+  assert.deepEqual([...pair.identity].sort(), ['B', 'G', 'U', 'W']);
+  const one = frameOf({ searched: ['Krenko, Mob Boss'], pasted: ['Krenko, Mob Boss'], cards: CARD_MAP });
+  assert.equal(one.target, 99);
+  assert.deepEqual(one.identity, ['R']);
+  assert.deepEqual(frameOf({ searched: ['Nobody We Know'], cards: CARD_MAP, fallback: ['G'] }).identity, ['G']);
+  assert.equal(frameOf({ searched: ['Nobody We Know'], cards: CARD_MAP }).identity, null);
+});
+
+test('names: front face, any accents, any case are one card', () => {
+  assert.equal(swapKey('Fable of the Mirror-Breaker // Reflection of Kiki-Jiki'), swapKey('fable of the mirror-breaker'));
+  assert.equal(swapKey('Dáin of the Ancient Halls'), 'dain of the ancient halls');
+  // A paste that names only the front face still counts as running the card.
+  const r = swaps({ ...W12, identity: ['R', 'W'], main: [...W12.main.slice(1), '6 Mountain', '1 Wear'], pool: [...W12.pool, played('Wear // Tear', 0.4, 0.3)] });
+  assert.ok(!names(r.adds).includes('Wear // Tear'));
+});
+
+test(`EDHREC samples under ${SMALL_SAMPLE} decks are marked rough`, () => {
+  assert.equal(swaps({ ...W1, pool: W1.pool.map(p => ({ ...p, of: 25, decks: Math.min(p.decks, 25) })) }).rough, true);
+  assert.equal(swaps({ ...W1, pool: W1.pool.map(p => ({ ...p, of: SMALL_SAMPLE, decks: Math.min(p.decks, SMALL_SAMPLE) })) }).rough, false);
+  assert.equal(swaps(W1).sample, 1000);
+});
+
+test('card pictures: the small one and the sharp one, front face for a two-faced card, none when Scryfall has none', () => {
+  const tithe = asSlim(SWAP_CARDS.find(c => c.name === 'Smothering Tithe'));
+  assert.match(tithe.image, /^https:\/\/cards\.scryfall\.io\/small\//);
+  assert.equal(tithe.image_normal, tithe.image.replace('/small/', '/normal/'));
+  const faces = slim({ name: 'A // B', card_faces: [{ type_line: 'Instant', image_uris: { small: 's.jpg', normal: 'n.jpg' } }, { type_line: 'Land' }] });
+  assert.deepEqual([faces.image, faces.image_normal], ['s.jpg', 'n.jpg']);
+  assert.deepEqual([asSlim(CARDS[0]).image, asSlim(CARDS[0]).image_normal], [null, null]);
+});
+
+test('cuts: a card that protects the board (hexproof, indestructible, shroud, phasing) is never offered as a cut', () => {
+  const r = swaps({ target: 11, identity: ['R', 'W'], avg: ['11 Mountain'], main: ['10 Mountain', '1 Restoration Magic', '1 Final Fortune', '1 Lightning Greaves', '1 Swiftfoot Boots'] });
+  assert.deepEqual(names(r.cuts), ['Final Fortune']);
+  assert.equal(r.cutsShort, 2);
+});
+
+test('rows still 2 or more over after the swaps are named, with why nothing is cut for them', () => {
+  const r = swaps({ ...W7, main: ['6 Mountain', '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors', '1 Bonesplitter', '1 Loxodon Warhammer'], keep: ['Bonesplitter', 'Loxodon Warhammer'] });
+  assert.ok(r.adds.length && r.cuts.length);
+  assert.deepEqual(r.overLeft.map(o => [o.key, o.count, o.avg]), [['Artifact', 3, 1]]);
+  assert.ok(leftoverLines(r).includes('Still over: Artifacts (3, average 1). Running more than the average is not a fault by itself, so nothing is cut only for that.'));
+});

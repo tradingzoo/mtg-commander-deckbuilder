@@ -18,6 +18,13 @@ export function slim(c) {
     mana_cost: c.mana_cost ?? faces[0]?.mana_cost ?? '',
     color_identity: c.color_identity || [],
     scryfall_uri: c.scryfall_uri || null,
+    // Scryfall's small card picture (146 x 204), front face for a two-faced card.
+    image: c.image_uris?.small ?? faces[0]?.image_uris?.small ?? null,
+    // The normal size (488 x 680), for sharp screens: the page lets the browser pick by size.
+    image_normal: c.image_uris?.normal ?? faces[0]?.image_uris?.normal ?? null,
+    // The art alone (Scryfall's own crop) and its artist, for a banner that always names who painted it.
+    art: c.image_uris?.art_crop ?? faces[0]?.image_uris?.art_crop ?? null,
+    artist: c.artist ?? faces[0]?.artist ?? null,
     price_usd: c.prices?.usd ?? c.prices?.usd_foil ?? null,
     // Scryfall's own Game Changers flag; missing on old cached data, so brackets.js falls back to its list.
     ...(typeof c.game_changer === 'boolean' ? { game_changer: c.game_changer } : {}),

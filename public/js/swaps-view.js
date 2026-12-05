@@ -1,0 +1,334 @@
+// What to cut, what to add: the block on the deckbuilder page. The logic is in swaps.js; this file draws it
+// and handles Keep, Skip, bring back and Copy. app.js calls showSwaps() after Compare and after a new search.
+// Compare shows its own result first: nothing here holds it up, and a failure here only shows a message.
+import { lookup, slugify } from './classify.js';
+import { bracketById } from './brackets.js';
+import { suggestSwaps, findGaps, frameOf, grouped, swapsText, swapKey, countLine, leftoverLines, quietLine, LABELS } from './swaps.js';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+// "A · B · C" that wraps without leaving a dot hanging at the end of a line (.dots in style.css, as app.js does).
+const dots = (parts) => `<span>${parts.map(x => `<span>${esc(x)}</span>`).join('<span class="sr"> · </span>')}</span>`;
+
+const pools = new Map();   // "slug|bracket|budget" -> the /api/played answer, so Keep and Skip never ask again
+let ctx = null;            // what app.js last handed over: { data, avg, mine, deck, cards, loadCards, api }
+let pool = null;           // the played cards for the commander on screen
+let last = null;           // the result on screen (Copy reads it)
+let run = 0;               // only the newest request may draw
+
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+// Kept and skipped cards are remembered per commander, on this phone.
+const memKey = () => `swaps:${ctx.data.slug}`;
+function memory() {
+  const m = store.get(memKey()) || {};
+  return { keep: Array.isArray(m.keep) ? m.keep : [], skip: Array.isArray(m.skip) ? m.skip : [] };
+}
+
+const searchedNames = () => (ctx.data.commanders?.length ? ctx.data.commanders : [ctx.data.commander?.name])
+  .filter(Boolean).flatMap(n => String(n).split(' // ')).map(n => n.trim());
+const pastedNames = () => ctx.deck.commanders.map(e => e.name);
+
+// A paste that names its own commander must name the searched one, or the suggestions would not fit.
+function otherCommander() {
+  const pasted = pastedNames().map(slugify);
+  if (!pasted.length) return null;
+  const searched = searchedNames().map(slugify);
+  const same = pasted.length === searched.length && pasted.every(k => searched.includes(k));
+  return same ? null : { pasted: pastedNames(), searched: searchedNames() };
+}
+
+const frame = () => frameOf({
+  searched: searchedNames(), pasted: pastedNames(), cards: ctx.cards,
+  fallback: ctx.data.commander?.name ? ctx.data.commander.color_identity || [] : null,
+});
+
+function compute() {
+  const { data, avg, mine, deck, cards } = ctx;
+  const m = memory();
+  return suggestSwaps({
+    avg, mine, main: deck.main, side: deck.side, pool: pool?.cards || [], cards, ...frame(),
+    bracket: bracketById(data.bracket), keep: m.keep, skip: m.skip,
+  });
+}
+
+// ---------- drawing ----------
+
+function lede() {
+  const { data, mine } = ctx;
+  const b = bracketById(data.bracket);
+  const budget = { budget: 'Budget', expensive: 'Expensive' }[data.budget];
+  const filter = [b ? `Bracket ${b.number}` : 'all brackets', budget, data.commander?.num_decks ? `${Number(data.commander.num_decks).toLocaleString('en-US')} decks` : '']
+    .filter(Boolean).join(', ');
+  $('#swapsLede').textContent = `Your ${mine.total} cards against the average ${data.commander?.name || data.slug} deck (${filter}).`;
+  // The commander's art (Scryfall's own art crop, shown at about its real size so it stays sharp), the artist named under it.
+  const head = $('#swaps .head');
+  const c = lookup(ctx.cards, searchedNames()[0] || '');
+  head.classList.toggle('swap-art', !!c?.art);
+  let img = head.querySelector('.swap-banner');
+  let credit = head.querySelector('.swap-credit');
+  if (!img) {
+    img = document.createElement('img'); img.className = 'swap-banner'; img.alt = ''; img.width = 626; img.height = 457; img.decoding = 'async';
+    credit = document.createElement('p'); credit.className = 'swap-credit';
+    head.prepend(img); head.append(credit);
+  }
+  img.hidden = !c?.art;
+  if (c?.art) img.src = c.art;
+  credit.textContent = c?.art && c.artist ? `Art: ${c.artist}` : '';
+}
+
+const tag = (tone, text) => `<span class="tag ${tone}">${esc(text)}</span>`;
+const rowId = (s) => `sw-${s.kind}-${swapKey(s.name).replace(/[^a-z0-9]+/g, '-')}`;
+
+// A card picture: the whole card, never cropped or covered (Scryfall's rules). Sharp screens get the bigger one.
+function pic(c, cls, sizes) {
+  if (!c?.image) return `<span class="swap-tile ${cls}" aria-hidden="true">${esc(c?.primary_type || 'Card')}</span>`;
+  const set = c.image_normal ? ` srcset="${esc(c.image)} 146w, ${esc(c.image_normal)} 488w" sizes="${sizes}"` : '';
+  return `<img class="${cls}" src="${esc(c.image)}"${set} alt="" loading="lazy" decoding="async" width="146" height="204" data-type="${esc(c.primary_type || 'Card')}">`;
+}
+
+// The swap as pictures: what goes on the left, what comes in on the right. A picture jumps to its row.
+function strip(r) {
+  const side = (kind, items, qty) => {
+    if (!items.length) return '';
+    return `<div class="swap-side ${kind}">
+      <p class="swap-side-label">${kind === 'out' ? `${qty} out` : `${qty} in`}</p>
+      <ul>${items.map(s => `<li><a href="#${rowId(s)}" class="swap-card">${pic(s.card, 'swap-big', '(min-width: 700px) 150px, 80px')}<span>${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name)}</span><em class="swap-chip">${kind === 'out' ? '−' : '+'}${s.qty} ${esc(LABELS[s.gap] || s.type)}</em></a></li>`).join('')}</ul>
+    </div>`;
+  };
+  const both = r.cuts.length && r.adds.length;
+  return `<div class="swap-strip${both ? '' : ' one'}">
+    ${side('out', r.cuts, r.cutQty)}
+    ${both ? '<span class="swap-arrow" aria-hidden="true"></span>' : ''}
+    ${side('in', r.adds, r.addQty)}
+  </div>`;
+}
+
+// The numbers as bars: one line per row that is 2 or more off or that the swaps move. The centre line is the
+// average; the outline is your list now, the solid bar your list after the swaps.
+function barsCard(gaps, recount, mv) {
+  const rows = new Map();
+  for (const g of [...gaps.short, ...gaps.over]) rows.set(g.key, { label: LABELS[g.key], before: g.mine, after: g.mine, avg: g.avg });
+  for (const x of recount) rows.set(x.key, { label: x.label, before: x.before, after: x.after, avg: x.avg });
+  if (!rows.size && !mv.heavy) return '';
+  const list = [...rows.values()].sort((a, b) => Math.abs(b.before - b.avg) - Math.abs(a.before - a.avg));
+  const scale = Math.min(8, Math.max(4, ...list.map(x => Math.max(Math.abs(x.before - x.avg), Math.abs(x.after - x.avg)))));
+  const unit = 50 / scale;
+  const geo = (d) => { const c = Math.max(-scale, Math.min(scale, d)); return { l: 50 + Math.min(0, c) * unit, w: Math.abs(c) * unit }; };
+  const line = (x) => {
+    const d0 = x.before - x.avg, d1 = x.after - x.avg;
+    const a = geo(d0), b = geo(d1);
+    const tone = (d) => (d < 0 ? 'under' : d > 0 ? 'over' : 'level');
+    const moved = x.before !== x.after;
+    const word = d1 === 0 ? 'level' : d1 < 0 ? `${-d1} under` : `${d1} over`;
+    return `<li class="swap-bar ${tone(d1)}${moved ? ' moved' : ''}" style="--l0:${a.l}%;--w0:${a.w}%;--l1:${b.l}%;--w1:${b.w}%">
+      <p class="swap-bar-head"><b>${esc(x.label)}</b><span class="swap-bar-num">${moved ? `${x.before} <span aria-label="to">→</span> ${x.after}` : x.before}</span><small>average ${x.avg}</small></p>
+      <div class="swap-track" role="img" aria-label="${esc(`${x.label}: ${moved ? `${x.before} now, ${x.after} after the swaps` : `${x.before}`}, average ${x.avg}: ${word}`)}">
+        ${moved ? `<span class="was ${tone(d0)}"></span>` : ''}<span class="now"></span>${d1 === 0 ? '<span class="mark"></span>' : ''}
+      </div>
+    </li>`;
+  };
+  return `<div class="card swap-nums">
+    <p class="eyebrow">Your numbers against the average</p>
+    ${rows.size ? `<ul class="swap-bars">${list.map(line).join('')}</ul>
+    <p class="swap-key"><span class="k-was"></span>now <span class="k-now"></span>after the swaps <span class="k-mid"></span>average <span class="k-dot"></span>level <span class="k-red"></span>under <span class="k-amber"></span>over</p>` : ''}
+    ${mv.heavy ? `<p class="swap-mv">Average mana value ${mv.mine.toFixed(2)}, the average deck's ${mv.avg.toFixed(2)}: a heavier curve.</p>` : ''}
+  </div>`;
+}
+
+const ROLE_ONE = { Ramp: 'Ramp', 'Card draw': 'Card draw', Removal: 'Removal', 'Board wipes': 'Board wipe', Counterspells: 'Counterspell', Tutors: 'Tutor' };
+const used = new Set();   // view-transition names on screen: each must be unique
+const BACKING = /decks with this commander run it|EDHREC lists for this commander/;
+
+function row(s) {
+  const c = s.card || {};
+  const act = s.kind === 'cut' ? 'keep' : 'skip';
+  const meta = [s.type, s.type === 'Land' ? '' : `${s.cmc} mana`, ...s.roles.map(r => ROLE_ONE[r] || r)].filter(Boolean);
+  let vt = 'sw-' + swapKey(s.name).replace(/[^a-z0-9]+/g, '-');
+  while (used.has(vt)) vt += '-x';
+  used.add(vt);
+  const name = `${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name)}`;
+  const text = String(c.oracle_text || '').trim();
+  const why = s.why.filter(w => w !== 'In your sideboard.' && !BACKING.test(w));
+  const back = s.why.find(w => BACKING.test(w));
+  // One reason line in view; the rest of the reasons, EDHREC's numbers and the card text fold away.
+  const lead = why[0] || '';
+  const more = [...why.slice(1), ...(back ? [back] : [])];
+  return `<li class="swap-row" id="${rowId(s)}" tabindex="-1" style="view-transition-name:${vt}">
+    ${pic(c, 'swap-pic', '(min-width: 1100px) 88px, 64px')}
+    <div class="swap-head">
+      ${c.scryfall_uri ? `<a class="swap-name" href="${esc(c.scryfall_uri)}" target="_blank" rel="noopener">${name}</a>` : `<span class="swap-name">${name}</span>`}
+      <p class="swap-meta dots">${dots(meta)}</p>
+      ${s.side ? '<span class="swap-flag">In your sideboard</span>' : ''}
+    </div>
+    <button type="button" class="swap-btn" data-act="${act}" data-name="${esc(s.name)}"
+      aria-label="${act === 'keep' ? `Keep ${esc(s.name)}: do not offer it as a cut` : `Skip ${esc(s.name)}: do not offer it again`}">${act === 'keep' ? 'Keep' : 'Skip'}</button>
+    <div class="swap-why">
+      ${lead ? `<p>${esc(lead)}</p>` : ''}
+      ${more.length || text ? `<details class="swap-text"><summary>${more.length ? 'More, and card text' : 'Card text'}</summary>${more.map(w => `<p class="swap-back">${esc(w)}</p>`).join('')}${text ? `<p class="swap-oracle">${esc(text)}</p>` : ''}</details>` : ''}
+    </div>
+  </li>`;
+}
+
+function list(kind, items, r) {
+  if (!items.length) return '';
+  const qty = kind === 'cut' ? r.cutQty : r.addQty;
+  const groups = grouped(items, r).map(g => `<div class="swap-group">
+      <p class="swap-gap">${esc(g.title)}</p>
+      <ul class="swap-rows">${g.items.map(row).join('')}</ul>
+    </div>`).join('');
+  return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
+    <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
+    <p class="swap-lead">${kind === 'cut' ? 'From what you run more of. Keep takes a card off.'
+    : `${ctx.deck.side.length ? 'Your sideboard first. ' : ''}Skip brings the next card.`}</p>
+    ${groups}
+  </section>`;
+}
+
+function hiddenButton(r) {
+  const n = r.kept + r.skipped;
+  return n ? `<button type="button" class="btn small line" id="swapsBack">Bring back ${plural(n, 'hidden card')}</button>` : '';
+}
+
+const NOTE = '<p class="note swap-note">Roles come from rules text, so read a card before you swap it. EDHREC\'s numbers only set the order.</p>';
+
+function draw() {
+  const r = last = compute();
+  used.clear();
+  const top = [];
+  const lists = list('cut', r.cuts, r) + list('add', r.adds, r);
+  if (r.rough) top.push(`<p class="swap-rough">Only ${plural(r.sample, 'deck')} on EDHREC match this filter, so its numbers are rough. Try "All decks" for a bigger sample.</p>`);
+  if (lists) {
+    top.push(strip(r));
+    top.push(`<p class="swap-count">${esc(countLine(r))}</p>`);
+    top.push(`<div class="swap-acts"><button type="button" class="btn small dark" id="swapsCopy">Copy the list</button>${hiddenButton(r)}</div>`);
+    top.push(...leftoverLines(r).map(x => `<p class="swap-left">${esc(x)}</p>`));
+  } else {
+    const msg = quietLine(r);
+    top.push(`<div class="card swap-quiet">
+      ${msg ? `<p class="swap-count">${esc(msg)}</p>` : ''}
+      ${leftoverLines(r).map(x => `<p class="swap-left">${esc(x)}</p>`).join('')}
+      ${hiddenButton(r) ? `<div class="swap-acts">${hiddenButton(r)}</div>` : ''}
+    </div>`);
+  }
+  const nums = barsCard(r.gaps, r.recount, r.gaps.mv);
+  const body = $('#swapsBody');
+  body.innerHTML = `<div class="swap-top">${top.join('')}</div>`
+    + (nums || lists ? `<div class="swap-grid">${nums}${lists}</div>` : '')
+    + NOTE;
+  // A picture that cannot load becomes a card-shaped tile with the card's type on it: never an empty box.
+  for (const img of body.querySelectorAll('img.swap-big, img.swap-pic')) {
+    const fail = () => {
+      const t = document.createElement('span');
+      t.className = `swap-tile ${img.className}`;
+      t.setAttribute('aria-hidden', 'true');
+      t.textContent = img.dataset.type;
+      img.replaceWith(t);
+    };
+    if (img.complete && !img.naturalWidth) fail();
+    else img.addEventListener('error', fail, { once: true });
+  }
+}
+
+function drawWaiting(message, isError) {
+  last = null;
+  const { avg, mine } = ctx;
+  const gaps = findGaps(avg, mine);
+  $('#swapsBody').innerHTML = `<div class="swap-top"><p class="status${isError ? ' error' : ''}" role="status">${esc(message)}</p>`
+    + (isError ? '<div class="swap-acts"><button type="button" class="btn small dark" id="swapsRetry">Try again</button></div>' : '')
+    + `</div><div class="swap-grid">${barsCard(gaps, [], gaps.mv)}</div>`;
+}
+
+// Row changes after Keep or Skip slide into place where the browser can do it and motion is allowed.
+function redraw() {
+  const calm = !document.startViewTransition || !matchMedia('(prefers-reduced-motion: no-preference)').matches;
+  if (calm) return draw();
+  const t = document.startViewTransition(draw);
+  t.ready?.catch(() => {});
+  t.finished?.catch(() => {});
+}
+
+// ctx: { data, avg, mine, deck, cards, loadCards, api }, or null to hide the block.
+export async function showSwaps(next) {
+  ctx = next;
+  const my = ++run;
+  const on = !!ctx;
+  $('#swaps').hidden = !on;
+  $('#swapsLink').hidden = !on;
+  $('#swapsJump').hidden = !on;
+  if (!on) return;
+  lede();
+  const other = otherCommander();
+  if (other) {
+    last = null;
+    const names = other.pasted.join(' + ');
+    $('#swapsBody').innerHTML = `<div class="swap-top"><div class="card swap-quiet">
+      <p class="swap-count">Your paste names ${esc(other.pasted.join(' and '))} as its commander, but these averages are for ${esc(other.searched.join(' and '))}. Suggestions for another commander would not fit your deck.</p>
+      <div class="swap-acts"><button type="button" class="btn small dark" id="swapsSearch" data-q="${esc(names)}">Get averages for ${esc(names)}</button></div>
+    </div></div>`;
+    return;
+  }
+  const { data } = ctx;
+  const key = [data.slug, data.bracket, data.budget].join('|');
+  pool = pools.get(key) || null;
+  try {
+    if (!pool) {
+      drawWaiting('Working out what to cut and add…');
+      const params = new URLSearchParams({ slug: data.slug });
+      if (data.bracket) params.set('bracket', data.bracket);
+      if (data.budget) params.set('budget', data.budget);
+      const played = await ctx.api(`/api/played?${params}`);
+      if (my !== run) return;
+      pools.set(key, played);
+      pool = played;
+    }
+    // The sideboard and the cards other decks play need their card data too (types, rules text, pictures).
+    await ctx.loadCards([...pool.cards.map(c => c.name), ...ctx.deck.side.map(e => e.name), ...ctx.deck.commanders.map(e => e.name)]);
+    if (my !== run) return;
+    draw();
+  } catch (err) {
+    if (my !== run) return;
+    drawWaiting(`Could not work out suggestions: ${err.message}`, true);
+  }
+}
+
+$('#swaps').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b || !ctx) return;
+  if (b.dataset.act === 'keep' || b.dataset.act === 'skip') {
+    const m = memory();
+    m[b.dataset.act].push(b.dataset.name);
+    store.set(memKey(), m);
+    const kind = b.dataset.act === 'keep' ? 'cut' : 'add';
+    redraw();
+    $('#swapsSay').textContent = b.dataset.act === 'keep' ? `Kept ${b.dataset.name}. It will not be offered as a cut.` : `Skipped ${b.dataset.name}. It will not be offered again.`;
+    // The pressed button is gone: the focus moves to the next card of the same list, or to the way back.
+    (document.querySelector(`.swap-list.${kind} .swap-btn`) || $('#swapsBack') || $('#swapsTitle'))?.focus({ preventScroll: true });
+  } else if (b.id === 'swapsBack') {
+    store.set(memKey(), { keep: [], skip: [] });
+    redraw();
+    $('#swapsSay').textContent = 'Every kept and skipped card is back.';
+    (document.querySelector('.swap-list .swap-btn') || $('#swapsTitle'))?.focus({ preventScroll: true });
+  } else if (b.id === 'swapsCopy' && last) {
+    const text = swapsText(last);
+    try { await navigator.clipboard.writeText(text); } catch {
+      // Older browsers, or a page that is not allowed to use the clipboard: copy through a hidden box.
+      const box = document.createElement('textarea');
+      box.value = text; box.setAttribute('readonly', ''); box.className = 'sr';
+      document.body.append(box); box.select();
+      try { document.execCommand('copy'); } catch { /* nothing more to try */ }
+      box.remove();
+    }
+    b.textContent = 'Copied';
+    $('#swapsSay').textContent = 'The cut and add list is copied.';
+    setTimeout(() => { if (b.isConnected) b.textContent = 'Copy the list'; }, 1800);
+  } else if (b.id === 'swapsRetry') {
+    showSwaps(ctx);
+  } else if (b.id === 'swapsSearch') {
+    $('#commander').value = b.dataset.q;
+    $('#search').requestSubmit();
+  }
+});

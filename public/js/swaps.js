@@ -1,0 +1,443 @@
+// What to cut, what to add: the logic only (no page code), so Node can test it.
+// It reads the two summaries the page already has (the average deck and the pasted deck) and offers
+//   adds  that close the rows where the pasted deck is 2 or more cards short of the average, and
+//   cuts  that make room for them, taken from the rows where the deck sits above the average.
+// Swaps are worked out one pair at a time (one add and its cut). After each pair every row is counted
+// again, and a pair that would open a new gap of 2 or more anywhere, or deepen one, is dropped.
+// Every suggestion carries the row it answers, with both numbers. How many decks play a card only
+// decides which card comes first inside a row; it is never the reason.
+import { TYPE_ORDER, ROLE_ORDER, frontFace, lookup, rolesOf, primaryType } from './classify.js';
+import { bracketFlags, bracketFloor } from './brackets.js';
+
+export const GAP = 2;            // a row counts as short or over from this many cards
+export const HEAVY_MV = 0.25;    // average mana value this far above the average deck's reads as a heavy curve
+export const MAX_ROWS = 8;       // suggestions shown per list
+export const SMALL_SAMPLE = 30;  // under this many decks EDHREC's numbers are rough
+export const STAPLE = 0.5;       // a card this share of all decks in the colours run is never offered as a cut
+
+// The rows as the breakdown table names them, and how one card of a row reads inside a sentence.
+export const LABELS = {
+  Ramp: 'Ramp', 'Card draw': 'Card draw', Removal: 'Removal', 'Board wipes': 'Board wipes',
+  Counterspells: 'Counterspells', Tutors: 'Tutors',
+  Land: 'Lands', Creature: 'Creatures', Instant: 'Instants', Sorcery: 'Sorceries', Artifact: 'Artifacts',
+  Enchantment: 'Enchantments', Planeswalker: 'Planeswalkers', Battle: 'Battles',
+};
+const ONE = {
+  Ramp: 'ramp', 'Card draw': 'card draw', Removal: 'removal', 'Board wipes': 'a board wipe',
+  Counterspells: 'a counterspell', Tutors: 'a tutor',
+  Land: 'a land', Creature: 'a creature', Instant: 'an instant', Sorcery: 'a sorcery', Artifact: 'an artifact',
+  Enchantment: 'an enchantment', Planeswalker: 'a planeswalker', Battle: 'a battle',
+};
+const TYPES = TYPE_ORDER.filter(t => t !== 'Other');
+const ROWS = [...ROLE_ORDER, ...TYPES];
+
+// One key per card: front face, no accents, lower case ("Dáin" and "Dain" are the same card).
+export const swapKey = (name) => frontFace(String(name || '')).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const key = swapKey;
+const pct = (x) => (x < 0.005 ? 'under 1%' : `${Math.round(x * 100)}%`);
+const num = (n) => Number(n).toLocaleString('en-US');
+const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+
+// Every row of the comparison: { key, kind: 'role' | 'type', mine, avg, diff }.
+export function rowsOf(avg, mine) {
+  return ROWS.map(k => {
+    const kind = ROLE_ORDER.includes(k) ? 'role' : 'type';
+    const a = (kind === 'role' ? avg.roles[k] : avg.types[k]) || 0;
+    const m = (kind === 'role' ? mine.roles[k] : mine.types[k]) || 0;
+    return { key: k, kind, mine: m, avg: a, diff: m - a };
+  });
+}
+
+// The rows that differ by GAP or more, biggest first, plus the mana value comparison.
+export function findGaps(avg, mine) {
+  const rows = rowsOf(avg, mine);
+  const big = (a, b) => Math.abs(b.diff) - Math.abs(a.diff);
+  return {
+    short: rows.filter(r => r.diff <= -GAP).sort(big),
+    over: rows.filter(r => r.diff >= GAP).sort(big),
+    mv: { mine: mine.avgCmc, avg: avg.avgCmc, heavy: mine.avgCmc - avg.avgCmc >= HEAVY_MV },
+  };
+}
+
+// "Board wipes: you run 3, the average runs 5."
+export function gapLine(row) {
+  return `${LABELS[row.key]}: you run ${row.mine}, the average runs ${row.avg}.`;
+}
+
+// EDHREC's synergy in steps of 10 points, so a card two decks play cannot outrank a staple by a hair.
+// A card that protects the board (hexproof, indestructible, shroud, ward, protection, phasing out). The table has no
+// row for protection, so the list's numbers can never show it is spare: it is never offered as a cut.
+const PROTECTS = /\b(?:hexproof|indestructible|shroud|ward|protection from|phases? out)\b/i;
+const protects = (c) => !c.roles.length && PROTECTS.test(c.card?.oracle_text || '');
+
+const band = (c) => Math.floor(Math.max(0, c.synergy || 0) * 10 + 1e-9);
+
+// The numbers behind a card, as words. Backing only: it never stands as the reason.
+function backing(c, listed) {
+  if (c.share == null) return listed ? `Not among the ${num(listed)} cards EDHREC lists for this commander.` : '';
+  return `${pct(c.share)} of ${num(c.of)} decks with this commander run it, against ${pct(c.share - (c.synergy || 0))} of all decks in these colours.`;
+}
+
+// Compares two rank lists: the first difference decides.
+function better(a, b) {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
+}
+const byRank = (x, y) => (better(x.rank, y.rank) ? -1 : better(y.rank, x.rank) ? 1 : 0);
+
+// input:
+//   avg, mine     summaries from summarize() (classify.js); mine.signals from bracketSignals() when there is one
+//   main, side    the pasted deck: [{ qty, name }]
+//   commanders    every commander name (searched and pasted): never suggested either way
+//   pool          EDHREC's commander page: [{ name, decks, of, synergy }]
+//   cards         Map(lowercase name -> card from /api/cards)
+//   identity      the commander's colour identity, e.g. ['R', 'W'] (null when unknown)
+//   bracket       the chosen bracket from brackets.js (null for "All decks")
+//   target        cards wanted in the main deck: 99, or 98 for a partner pair
+//   keep, skip    names the player kept (never cut) and skipped (never offered)
+export function suggestSwaps(input) {
+  const { avg, mine, main = [], side = [], commanders = [], pool = [], cards, identity = null, bracket = null } = input;
+  const keep = new Set([...(input.keep || [])].map(key));
+  const skip = new Set([...(input.skip || [])].map(key));
+  const target = input.target || 99;
+  const gaps = findGaps(avg, mine);
+  const rows = Object.fromEntries(rowsOf(avg, mine).map(r => [r.key, r]));
+  const sample = Math.max(0, ...pool.map(p => p.of || 0));
+
+  const cmdr = new Set(commanders.flatMap(n => String(n || '').split(' // ')).map(key).filter(Boolean));
+  const info = (name) => {
+    const card = lookup(cards, name);
+    if (!card) return null;
+    const type = card.primary_type || primaryType(card.type_line);
+    return {
+      card, name: card.name, key: key(card.name), type, roles: [...rolesOf(card)], cmc: Math.round(Number(card.cmc) || 0),
+      basic: type === 'Land' && /\bBasic\b/.test(card.type_line || ''), flags: bracketFlags(card),
+    };
+  };
+  const stats = new Map();
+  for (const p of pool) {
+    const k = key(p.name);
+    if (!stats.has(k) && p.of > 0) stats.set(k, { decks: p.decks, of: p.of, share: p.decks / p.of, synergy: Number(p.synergy) || 0 });
+  }
+  const withStats = (c) => ({ ...c, ...(stats.get(c.key) || { share: null }) });
+  const rowsFor = (c) => [...c.roles, c.type].filter(k => rows[k]);   // every row a card counts in
+
+  // The pasted main deck, by card.
+  const mainCards = [];
+  const inMain = new Map();
+  for (const e of main) {
+    const c = info(e.name) || { name: e.name, key: key(e.name), type: 'Other', roles: [], cmc: 0, basic: false, flags: {}, card: null };
+    inMain.set(c.key, (inMain.get(c.key) || 0) + e.qty);
+    const had = mainCards.find(m => m.key === c.key);
+    if (had) had.qty += e.qty; else mainCards.push(withStats({ ...c, qty: e.qty, cutQty: 0 }));
+  }
+  const size = { total: mine.total, target, over: mine.total - target };
+
+  // What the swaps so far have done to each row.
+  const added = Object.fromEntries(ROWS.map(k => [k, 0]));
+  const cut = Object.fromEntries(ROWS.map(k => [k, 0]));
+  const now = (k) => rows[k].diff + added[k] - cut[k];
+  const count = (k) => rows[k].mine + added[k] - cut[k];
+  const touched = (k) => added[k] > 0 || cut[k] > 0;
+  // A row's numbers as words: the list's own, or its numbers with the swaps listed so far.
+  const numbers = (k) => (touched(k) ? `${count(k)} with the changes here, the average runs ${rows[k].avg}` : `you run ${rows[k].mine}, the average runs ${rows[k].avg}`);
+  const rowLine = (k) => `${LABELS[k]}: ${numbers(k)}.`;
+  // How far a row that started 2 or more short still is from the average.
+  const need = (k) => (rows[k].diff <= -GAP ? Math.max(0, -now(k)) : 0);
+
+  // ---------- what may be added ----------
+  const legal = (c) => !identity || !(c.card.color_identity || []).some(x => !identity.includes(x));
+  const cands = new Map();
+  const offer = (name, fromSide) => {
+    const c = info(name);
+    if (!c || cmdr.has(c.key) || skip.has(c.key) || inMain.has(c.key) || !legal(c)) return;
+    if (c.basic) return;                          // basic lands are offered by number, below
+    const had = cands.get(c.key);
+    if (had) { had.side = had.side || fromSide; return; }
+    cands.set(c.key, withStats({ ...c, left: 1, side: fromSide }));
+  };
+  for (const e of side) offer(e.name, true);
+  for (const p of pool) offer(p.name, false);
+  // Basic lands: only the ones the average list runs more of than the pasted list, and only that many.
+  const avgLands = new Map();
+  for (const e of avg.lists?.Land || []) avgLands.set(key(e.name), { qty: e.qty, name: e.name });
+  for (const [k, e] of avgLands) {
+    const c = info(e.name);
+    if (!c || !c.basic || skip.has(k) || !legal(c)) continue;
+    const have = inMain.get(k) || 0;
+    if (e.qty > have) cands.set(k, withStats({ ...c, left: e.qty - have, side: false, basicGap: { mine: have, avg: e.qty } }));
+  }
+
+  // Bracket rules: an add never lifts the list above the chosen bracket (with "All decks", never above
+  // the bracket the list already sits in). Game Changers, mass land denial and extra turns are what count.
+  const counts = { gameChangers: 0, extraTurns: 0, massLandDenial: 0 };
+  for (const c of mainCards) {
+    if (c.flags.gameChanger) counts.gameChangers += c.qty;
+    if (c.flags.extraTurns) counts.extraTurns += c.qty;
+    if (c.flags.massLandDenial) counts.massLandDenial += c.qty;
+  }
+  if (mine.signals?.counts) Object.assign(counts, mine.signals.counts);
+  const ceiling = bracket ? bracket.number : bracketFloor(counts).bracket;
+  const flagged = (c) => !!(c.flags.gameChanger || c.flags.extraTurns || c.flags.massLandDenial);
+  const withCard = (c) => ({
+    gameChangers: counts.gameChangers + (c.flags.gameChanger ? 1 : 0),
+    extraTurns: counts.extraTurns + (c.flags.extraTurns ? 1 : 0),
+    massLandDenial: counts.massLandDenial + (c.flags.massLandDenial ? 1 : 0),
+  });
+  const allowed = (c) => !flagged(c) || bracketFloor(withCard(c)).bracket <= ceiling;
+
+  // How many of a card's rows it would leave 2 or more over the average (a draw artifact for a list that
+  // already runs extra card draw). Such a card waits behind one that only fills what is short.
+  const strain = (c) => rowsFor(c).filter(k => now(k) + 1 >= GAP).length;
+  // Adds that close a row that is 2 or more short, best first: the card that closes two rows at once,
+  // then a card the player already has, then a card that pushes no other row over, then EDHREC's synergy,
+  // then how many decks play it.
+  const gapAdds = () => {
+    const out = [];
+    for (const c of cands.values()) {
+      if (c.left <= 0 || !allowed(c)) continue;
+      if (c.type === 'Land' && !(need('Land') > 0)) continue;   // a land only ever fills a land shortfall
+      const fills = rowsFor(c).filter(k => need(k) > 0);
+      if (!fills.length) continue;
+      out.push({ c, fills, rank: [fills.length, c.side ? 1 : 0, -strain(c), band(c), c.share || 0] });
+    }
+    return out.sort(byRank);
+  };
+  // Adds for an open slot: from the card types that sit under the average (even by one), the type furthest under first.
+  const slotAdds = () => {
+    const out = [];
+    for (const c of cands.values()) {
+      if (c.left <= 0 || !allowed(c) || !(now(c.type) < 0)) continue;
+      const also = c.roles.filter(r => now(r) < 0);
+      out.push({ c, fills: [c.type, ...also], rank: [-now(c.type), also.length, c.side ? 1 : 0, -strain(c), band(c), c.share || 0] });
+    }
+    return out.sort(byRank);
+  };
+
+  // ---------- what may be cut ----------
+  // First from a type the list ran 2 or more extra of, then from any type that now sits above the average,
+  // and last from a type that is level (which leaves it one under, never two). Inside each: not on EDHREC's
+  // page first, then the lowest synergy. Never the plain share of decks, and never a card that protects the board.
+  // Synergy says nothing about a card that most decks in these colours run anyway (Sol Ring, Command Tower):
+  // its synergy is low because everyone plays it, not because it can go. Those are left alone, like Game Changers.
+  const staple = (c) => c.share != null && !c.basic && c.share - (c.synergy || 0) >= STAPLE;
+  const cutOptions = () => {
+    const out = [];
+    for (const c of mainCards) {
+      if (cmdr.has(c.key) || keep.has(c.key) || c.type === 'Other' || c.flags.gameChanger || staple(c) || protects(c)) continue;
+      if (c.cutQty >= (c.basic ? c.qty : 1)) continue;
+      // Never deepen a shortfall: not a card with a role the list is short of or level on.
+      if (c.roles.some(r => now(r) <= 0)) continue;
+      const spare = now(c.type);
+      let tier = 0;
+      if (c.type === 'Land') {
+        // Lands leave only for a land surplus; a basic only while the list runs more of it than the average list.
+        if (rows.Land.diff >= GAP && spare >= 1 && (!c.basic || c.qty - c.cutQty > (avgLands.get(c.key)?.qty || 0))) tier = 3;
+      } else if (spare >= 1) tier = rows[c.type].diff >= GAP ? 3 : 2;
+      else if (spare === 0) tier = 1;
+      if (!tier) continue;
+      out.push({ c, tier, rank: [tier, c.share == null ? 1 : 0, -(c.synergy || 0), c.roles.length ? 0 : 1] });
+    }
+    return out.sort(byRank);
+  };
+
+  // ---------- one pair at a time ----------
+  const adds = [];
+  const cuts = [];
+  let addQty = 0, cutQty = 0;
+  const total = () => size.total + addQty - cutQty;
+  const snapshot = () => Object.fromEntries(ROWS.map(k => [k, now(k)]));
+  // The first row this step leaves 2 or more off and further off than it was: a new gap, or a deeper one.
+  const newGap = (before) => ROWS.find(k => Math.abs(now(k)) >= GAP && Math.abs(now(k)) > Math.abs(before[k])) || null;
+
+  const applyAdd = (o) => { for (const k of rowsFor(o.c)) added[k] += 1; o.c.left -= 1; addQty += 1; if (flagged(o.c)) Object.assign(counts, withCard(o.c)); };
+  const undoAdd = (o, was) => { for (const k of rowsFor(o.c)) added[k] -= 1; o.c.left += 1; addQty -= 1; Object.assign(counts, was); };
+  const applyCut = (o) => { for (const k of rowsFor(o.c)) cut[k] += 1; o.c.cutQty += 1; cutQty += 1; };
+  const undoCut = (o) => { for (const k of rowsFor(o.c)) cut[k] -= 1; o.c.cutQty -= 1; cutQty -= 1; };
+
+  // The words for a suggestion are written from the rows as they stood just before it.
+  const describeAdd = (o, slot) => {
+    const { c, fills } = o;
+    // Listed under the biggest gap it closes (a role before a type on a tie).
+    const primary = slot ? fills[0] : [...fills].sort((a, b) => (need(b) - need(a)) || (rows[a].kind === 'role' ? -1 : 1))[0];
+    const why = [];
+    if (slot) why.push(`Your list has ${size.total} cards, so this needs no cut. ${rowLine(primary)}`);
+    for (const k of fills) if (k !== primary) why.push(`Also ${ONE[k]}: ${numbers(k)}.`);
+    if (c.basicGap) why.push(`The average list runs ${c.basicGap.avg} ${c.name}; you run ${c.basicGap.mine}.`);
+    if (c.side) why.push('In your sideboard.');
+    if (!c.basic) { const b = backing(c, 0); if (b) why.push(b); }
+    if (c.flags.gameChanger) {
+      const n = counts.gameChangers + 1;
+      why.push(n <= 3 ? `A Game Changer, your ${ordinal(n)}: Bracket 3 allows up to 3.` : `A Game Changer, your ${ordinal(n)}: fine from Bracket 4 up.`);
+    }
+    return {
+      kind: 'add', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
+      gap: primary, gapText: slot ? rowLine(primary) : gapLine(rows[primary]), group: slot ? 'slot' : primary, fills,
+      side: !!c.side, slot: !!slot, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
+      gameChanger: !!c.flags.gameChanger, why,
+    };
+  };
+  const describeCut = (o) => {
+    const { c, tier } = o;
+    const why = [];
+    if (tier === 2) why.push(rowLine(c.type));
+    if (tier === 1) why.push(`Nothing else can go without touching a role you are short of or level on. ${rowLine(c.type)}`);
+    if (c.basic) why.push(`You run ${c.qty} ${c.name}; the average list runs ${avgLands.get(c.key)?.qty || 0}.`);
+    else {
+      if (!c.roles.length && c.type !== 'Land') why.push('It fills none of the six roles in the table.');
+      for (const r of c.roles) why.push(`It is ${ONE[r]} too: ${numbers(r)}${count(r) - 1 === rows[r].avg ? ', so this leaves you level' : ''}.`);
+      why.push(backing(c, stats.size));
+    }
+    return {
+      kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
+      gap: c.type, gapText: tier === 3 ? gapLine(rows[c.type]) : rowLine(c.type), group: tier === 3 ? c.type : 'room', tier, basic: c.basic,
+      share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why: why.filter(Boolean),
+    };
+  };
+  // A second copy of the same basic land joins its row ("2 Mountain") instead of making a new one.
+  const push = (list, s, k) => {
+    const had = list.find(x => x.key === k && x.group === s.group);
+    if (had) { had.qty += 1; return; }
+    list.push({ ...s, key: k });
+  };
+  const full = (list, c) => list.length >= MAX_ROWS && !list.some(x => x.key === c.key);
+
+  let stop = null;            // why the work ended early: 'cap' (list is full) or 'pair' (no swap is clean)
+  for (let guard = 0; guard < 400; guard++) {
+    const before = snapshot();
+    if (total() > target) {
+      // Over size: a cut alone.
+      const o = cutOptions().find(x => {
+        if (full(cuts, x.c)) return false;
+        applyCut(x); const bad = newGap(before); undoCut(x); return !bad;
+      });
+      if (!o) { if (cuts.length >= MAX_ROWS) stop = 'cap'; break; }
+      const words = describeCut(o);
+      applyCut(o); push(cuts, words, o.c.key);
+      continue;
+    }
+    if (total() < target) {
+      // Open slots: an add alone. The rows that are 2 or more short come first.
+      const clean = (x) => { if (full(adds, x.c)) return false; const was = { ...counts }; applyAdd(x); const bad = newGap(before); undoAdd(x, was); return !bad; };
+      let slot = false;
+      let o = gapAdds().find(clean);
+      if (!o) { o = slotAdds().find(clean); slot = true; }
+      if (!o) { if (adds.length >= MAX_ROWS) stop = 'cap'; break; }
+      const words = describeAdd(o, slot);
+      applyAdd(o); push(adds, words, o.c.key);
+      continue;
+    }
+    // The right size: one add and its cut, kept only when the recount opens no new gap.
+    const options = gapAdds();
+    if (!options.length) break;
+    let done = false;
+    let capped = false;
+    for (const a of options) {
+      if (full(adds, a.c)) { capped = true; continue; }
+      const words = describeAdd(a, false);
+      const was = { ...counts };
+      applyAdd(a);
+      const c = cutOptions().find(x => {
+        if (full(cuts, x.c)) { capped = true; return false; }
+        applyCut(x); const bad = newGap(before); undoCut(x); return !bad;
+      });
+      if (!c) { undoAdd(a, was); continue; }
+      const cutWords = describeCut(c);
+      applyCut(c);
+      push(adds, words, a.c.key);
+      push(cuts, cutWords, c.c.key);
+      done = true;
+      break;
+    }
+    if (!done) { stop = capped ? 'cap' : 'pair'; break; }
+  }
+
+  // ---------- the recount ----------
+  const unmet = gaps.short.filter(g => need(g.key) > 0).map(g => ({ ...g, left: need(g.key) }));
+  const recount = ROWS.filter(touched).filter(k => added[k] !== cut[k]).map(k => ({ key: k, label: LABELS[k], before: rows[k].mine, after: count(k), avg: rows[k].avg }));
+  const quiet = !gaps.short.length && !gaps.over.length && size.over === 0;
+  // Rows still 2 or more over after the swaps: said plainly, since cutting only for a surplus is not done.
+  const overLeft = ROWS.filter(k => now(k) >= GAP).map(k => ({ key: k, label: LABELS[k], count: count(k), avg: rows[k].avg }));
+  return {
+    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount,
+    cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
+    after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
+    quiet, kept: keep.size, skipped: skip.size, overLeft,
+  };
+}
+
+// Who the commanders are, which colours the deck may use and how many cards the main deck should hold.
+//   searched  the commander names the averages are for; pasted  the names in the paste's own Commander section
+//   fallback  the colour identity EDHREC gives, used when no commander card could be looked up
+// A paste's own commanders decide (they are the deck on screen); 99 cards for one commander, 98 for a pair.
+export function frameOf({ searched = [], pasted = [], cards, fallback = null }) {
+  const own = pasted.length ? pasted : searched;
+  const colours = new Set();
+  let known = false;
+  for (const n of own) {
+    const c = lookup(cards, n);
+    if (c) { known = true; for (const x of c.color_identity || []) colours.add(x); }
+  }
+  return { commanders: [...searched, ...pasted], identity: known ? [...colours] : fallback, target: 100 - (own.length || 1) };
+}
+
+// "2 out, 2 in: you stay at 99 cards, and no swap opens a new gap or widens one."
+export function countLine(r) {
+  const t = r.size.target;
+  if (!r.addQty && !r.cutQty) return '';
+  const moves = r.cutQty && r.addQty ? `${r.cutQty} out, ${r.addQty} in` : r.addQty ? `${r.addQty} in, none out` : `${r.cutQty} out, none in`;
+  const lands = r.after === t ? (r.size.total === t ? `you stay at ${t} cards` : `that brings you to ${t} cards`)
+    : r.after > t ? `that leaves you at ${r.after} cards, ${r.after - t} over` : `that leaves you at ${r.after} cards, ${t - r.after} under`;
+  return `${moves}: ${lands}, and no swap opens a new gap or widens one.`;
+}
+
+// What the suggestions could not do, said plainly.
+export function leftoverLines(r) {
+  const out = [];
+  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const still = r.unmet.map(u => `${LABELS[u.key]} (${u.left} more)`).join(', ');
+  if (r.stop === 'cap') out.push('This is the first batch. Make these swaps, paste the new list and compare again for the rest.');
+  else if (still && r.stop === 'pair') out.push(`Still short: ${still}. No swap closes ${r.unmet.length === 1 ? 'it' : 'them'} without opening or widening a gap of 2 or more somewhere else.`);
+  else if (still) out.push(`Still short: ${still}. Your sideboard and EDHREC's page hold no card for ${r.unmet.length === 1 ? 'it' : 'them'} that fits your colours and bracket.`);
+  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing else can go without touching a role you are short of or level on, so pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself.`);
+  const over = (r.overLeft || []).map(o => `${o.label} (${o.count}, average ${o.avg})`).join(', ');
+  if (over && r.stop !== 'cap' && (r.adds.length || r.cuts.length)) out.push(`Still over: ${over}. Running more than the average is not a fault by itself, so nothing is cut only for that.`);
+  if (r.slotsLeft > 0 && r.stop !== 'cap') out.push(`${plural(r.slotsLeft, 'slot')} still open: no card in your sideboard or on EDHREC's page fills a row you are under on.`);
+  return out;
+}
+
+// The one line shown when there is nothing to cut or add.
+export function quietLine(r) {
+  if (r.adds.length || r.cuts.length) return '';
+  if (r.quiet) return 'No role, card type or land count is 2 or more off the average, and your list is the right size. Nothing to cut or add.';
+  if (!r.gaps.short.length && r.size.over === 0) return 'Nothing is 2 or more short, so there is nothing to add, and your list is the right size, so nothing has to go. Running more of something than the average is not a fault by itself.';
+  return '';
+}
+
+// Suggestions in the order they are shown: grouped under the row they answer, groups in first-seen order.
+// Each group: { id, title, items }.
+export function grouped(list, result) {
+  const out = [];
+  for (const s of list) {
+    let g = out.find(x => x.id === s.group);
+    if (!g) {
+      const title = s.group === 'slot' ? 'Room in your list'
+        : s.group === 'room' ? (result?.adds?.length ? 'To make room' : `To get down to ${result?.size?.target || 99} cards`)
+          : s.gapText;
+      out.push(g = { id: s.group, title, items: [] });
+    }
+    g.items.push(s);
+  }
+  // The rows that were 2 or more off come first; "to make room" and open slots go last.
+  const last = (g) => (g.id === 'room' || g.id === 'slot' ? 1 : 0);
+  return out.sort((a, b) => last(a) - last(b));
+}
+
+// The cut and add list as plain text, for the clipboard.
+export function swapsText(result) {
+  const line = (x) => `${x.qty} ${x.name}`;
+  const out = [];
+  if (result.cuts.length) out.push('Cut', ...result.cuts.map(line));
+  if (result.adds.length) out.push(...(out.length ? [''] : []), 'Add', ...result.adds.map(line));
+  return out.join('\n');
+}

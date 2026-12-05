@@ -1,4 +1,5 @@
 // Hand-written test data shaped like real Scryfall / EDHREC responses.
+import { KRENKO_PLAYED } from './swaps-fixtures.js';
 // expect = the roles the classifier should find.
 
 export const CARDS = [
@@ -97,7 +98,7 @@ export const EDHREC = {
   },
   'commanders/krenko-mob-boss': {
     creature: 31, instant: 9, sorcery: 8, artifact: 10, enchantment: 3, battle: 0, planeswalker: 0, land: 38, basic: 26, nonbasic: 12,
-    container: { json_dict: { card: { name: 'Krenko, Mob Boss', sanitized: 'krenko-mob-boss', color_identity: ['R'], num_decks: 23456 } } },
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', sanitized: 'krenko-mob-boss', color_identity: ['R'], num_decks: 23456 }, cardlists: KRENKO_PLAYED } },
   },
   'commanders/krenko-mob-boss/core': { land: 38, creature: 30, container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 1200 } } } },
   // More brackets, so `npm run mock` can show the cross-bracket table. Exhibition is left out on purpose.

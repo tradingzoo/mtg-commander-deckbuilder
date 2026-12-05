@@ -23,6 +23,7 @@
       </a>
       <nav class="links" id="sectionLinks" aria-label="Sections" hidden>
         <a href="#breakdown">Breakdown</a>
+        <a href="#swaps" id="swapsLink" hidden>Cut / add</a>
         <a href="#across">Brackets</a>
         <a href="#yours">Your deck</a>
       </nav>
@@ -84,6 +85,7 @@
           <p class="eyebrow">Deck breakdown</p>
           <h2>Card by card</h2>
           <p class="muted">Tap a row to see the cards in it.</p>
+          <p id="swapsJump" class="note" hidden><a href="#swaps">See what to cut and what to add</a></p>
         </div>
         <div class="card flush">
           <table id="table">
@@ -96,6 +98,18 @@
           <p class="eyebrow">Mana curve · non-land cards</p>
           <div id="curve" class="curve"></div>
         </div>
+      </div>
+    </section>
+
+    <section id="swaps" hidden>
+      <div class="wrap stack">
+        <div class="head">
+          <p class="eyebrow">Suggestions</p>
+          <h2 id="swapsTitle" tabindex="-1">What to cut, what to add</h2>
+          <p class="muted" id="swapsLede"></p>
+        </div>
+        <div id="swapsBody" class="stack"></div>
+        <p id="swapsSay" class="sr" role="status"></p>
       </div>
     </section>
 
