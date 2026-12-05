@@ -77,7 +77,7 @@ function showCard(deck, link) {
   const updated = deck.updated_at ? new Date(deck.updated_at) : null;
   const when = updated && !isNaN(updated) ? updated.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const how = deck.site === 'moxfield'
-    ? 'Read through Commander Spellbook, which gives the commander and main deck only.'
+    ? 'Moxfield decks come through Commander Spellbook, which gives the commander and main deck only: no deck name and no sideboard.'
     : (when ? `Last changed on Archidekt ${when}.` : '');
   card.innerHTML = `
     <div class="deckhead">

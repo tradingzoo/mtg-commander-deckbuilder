@@ -189,7 +189,7 @@ test('/api/deck: bad input is turned away before anything is fetched', async () 
 test('/api/deck: missing or private, busy, and unreadable answers get plain messages and are not cached', async () => {
   const cases = [
     ['site=archidekt&id=99999', 404, /not found, or it is private/],
-    ['site=moxfield&id=privateDeck1', 404, /not found, or it is private/],
+    ['site=moxfield&id=privateDeck1', 404, /Only public Moxfield decks/],
     ['site=archidekt&id=429', 429, /busy/],
     ['site=moxfield&id=mockBusy01', 429, /busy/],
   ];

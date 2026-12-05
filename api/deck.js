@@ -57,7 +57,8 @@ export default async function handler(req, res) {
   // Spellbook answers 400 with a reason: "Decklist not available" for a missing or private deck.
   if (site === 'moxfield' && r.status === 400) {
     const why = String(r.body?.detail || '');
-    return fail(res, /not available/i.test(why) ? 404 : 502, /not available/i.test(why) ? notFound : 'The Moxfield reader could not read this deck.');
+    const privateMox = 'This Moxfield deck could not be read. Only public Moxfield decks can be imported: set it to Public on Moxfield and try again.';
+    return fail(res, /not available/i.test(why) ? 404 : 502, /not available/i.test(why) ? privateMox : 'The Moxfield reader could not read this deck.');
   }
   if (r.status !== 200 || !r.body || typeof r.body !== 'object') return fail(res, 502, `${conf.label} gave an answer this app could not read.`);
 
