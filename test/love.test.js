@@ -103,6 +103,11 @@ test('love: pickReason says why a supporting card is there', () => {
   assert.equal(pickReason(C['Magda, Brazen Outlaw'], C['Mjölnir, Storm Hammer'], DAIN), 'A Dwarf for Dáin');
   assert.equal(pickReason(fullThrottle, C['Cloud, Midgar Mercenary'], DAIN), 'Gives extra combats');
   assert.equal(pickReason({ name: 'Plains', type_line: 'Basic Land — Plains', oracle_text: '' }, C['Cloud, Midgar Mercenary'], DAIN), '');
+  // Real oracle text: a phase-out trick protects, removal and card draw say what they do.
+  const clever = { name: 'Clever Concealment', type_line: 'Instant', oracle_text: 'Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature\'s color.)\nAny number of target nonland permanents you control phase out. (Treat them and anything attached to them as though they don\'t exist until your next turn.)' };
+  const swords = { name: 'Swords to Plowshares', type_line: 'Instant', oracle_text: 'Exile target creature. Its controller gains life equal to its power.' };
+  assert.equal(pickReason(clever, C['Cloud, Midgar Mercenary'], DAIN), 'Protects your creatures');
+  assert.equal(pickReason(swords, C['Cloud, Midgar Mercenary'], DAIN), 'Removes a threat');
 });
 
 // ---------- joins ----------
@@ -128,9 +133,11 @@ test('love: playedWithBoth joins the two lists (which also drops off-colour card
   assert.deepEqual(playedWithBoth(null, DAIN_CARDS), []);
 });
 
-test('love: lesserPicks keeps cards in under 15% of decks, strongest link first', () => {
+test('love: lesserPicks keeps cards in under 15% of decks, least played first', () => {
   const r = lesserPicks(playedWithBoth(PLAYED, DAIN_CARDS), 6);
-  assert.deepEqual(r.map(p => p.name), ['Sword of Fire and Ice', 'Genji Glove']);
+  assert.deepEqual(r.map(p => p.name), ['Genji Glove', 'Sword of Fire and Ice']);
+  const tie = lesserPicks([{ name: 'B', share: 0.1, lift: 2 }, { name: 'A', share: 0.1, lift: 5 }, { name: 'C', share: 0.2, lift: 9 }]);
+  assert.deepEqual(tie.map(p => p.name), ['A', 'B']);
 });
 
 test('love: shareOut shows each pick once, under the loved card it is played with most', () => {

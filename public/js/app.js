@@ -3,7 +3,7 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
-import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, shareOut, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE } from './love.js';
+import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, shareOut, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE, shareLine } from './love.js';
 import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions, gems, gemSource, interactiveTags, GEM_RULES, GEM_MIN_SAMPLE } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
@@ -549,8 +549,13 @@ function renderLove() {
     loveCombos = { key: '', data: null };
     loved = (store.get(loveKey(data.slug)) || []).filter(n => typeof n === 'string').slice(0, MAX_LOVED);
     setStatus($('#loveStatus'), '');
-    if (loved.length) loadCards(loved).catch(() => []).then(() => { if (lovedFor === data.slug) { renderLove(); fetchLoveCombos(); } });
-    loved.forEach(fetchLove);
+    // Saved cards load one at a time, so a reload never fires five lookups at once.
+    if (loved.length) loadCards(loved).catch(() => []).then(async () => {
+      if (lovedFor !== data.slug) return;
+      renderLove();
+      fetchLoveCombos();
+      for (const n of [...loved]) { if (lovedFor !== data.slug) break; await fetchLove(n); }
+    });
   }
   const wantPics = [];
   const cmd = commanderCard();
@@ -560,6 +565,9 @@ function renderLove() {
     const off = offOf(n);
     return `<button type="button" class="chip lovechip${off.length ? ' off' : ''}" data-remove="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}${off.length ? '<small>can’t play</small>' : ''}<span aria-hidden="true">×</span></button>`;
   }).join('');
+  // Before any card is added: three hidden gems to try, one tap each.
+  const ideas = loved.length ? [] : gemCandidates(data, state.all?.data).slice(0, 3).map(g => g.name);
+  $('#loveIdeas').innerHTML = ideas.length ? `<span>Ideas from the hidden gems:</span>${ideas.map(n => `<button type="button" class="chip" data-idea="${esc(n)}">${esc(n)}</button>`).join('')}` : '';
   const avgCards = (state.avgEntries || []).map(e => ({ card: lookup(cardCache, e.name), qty: e.qty }));
   const { dir, all } = commanderStats();
   const label = themeLabel();
@@ -571,7 +579,8 @@ function renderLove() {
   const lovedCards = playable.map(n => lookup(cardCache, n)).filter(Boolean);
   const played = new Map(lovedCards.map(c => [c.name.toLowerCase(), loveData.get(c.name.toLowerCase())?.played || []]));
   const pairs = lovedCards.length > 1 ? pairLinks(lovedCards, { combos, played }) : [];
-  $('#lovePairs').innerHTML = pairs.length ? `<h3>How your cards link</h3><ul>${pairs.map(p => `<li><b>${esc(shortName(p.a))} + ${esc(shortName(p.b))}</b>: ${esc(p.why.join(' · '))}</li>`).join('')}</ul>` : '';
+  const thumb = (n) => { const c = lookup(cardCache, n); return c?.image ? `<img src="${esc(c.image)}" alt="" width="44" height="61" loading="lazy">` : ''; };
+  $('#lovePairs').innerHTML = pairs.length ? `<h3>How your cards link</h3><ul>${pairs.map(p => `<li><span class="pthumbs" aria-hidden="true">${thumb(p.a)}${thumb(p.b)}</span><div><b>${esc(shortName(p.a))} + ${esc(shortName(p.b))}</b>${p.why.map(w => `<span>${esc(w)}</span>`).join('')}</div></li>`).join('')}</ul>` : '';
 
   // Supporting cards, each shown once: under the loved card it is played with most.
   const lists = shareOut(order.map(name => {
@@ -579,7 +588,10 @@ function renderLove() {
     if (!d?.played || offOf(name).length) return { name, picks: [] };
     let picks = playedWithBoth(d.played, dir, { exclude: [name, ...loved], limit: 40 });
     if (label) picks = [...picks, ...playedWithBoth(d.played, all, { exclude: [name, ...loved, ...picks.map(p => p.name)], limit: 40 }).map(p => ({ ...p, fromAll: true }))];
-    return { name, picks: lesserPicks(picks, 12) };
+    // Every pick says why it is there; a card with no reason in words is left out (unknown cards wait for their text).
+    const card = lookup(cardCache, name);
+    picks = lesserPicks(picks, 40).filter(p => { const pc = lookup(cardCache, p.name); return !pc || pickReason(pc, card, cmd); });
+    return { name, picks: picks.slice(0, 12) };
   }));
   const shownPicks = new Set();
   $('#lovePanels').innerHTML = order.map((name) => {
@@ -589,7 +601,7 @@ function renderLove() {
     const lshort = shortName(card.name);
     const stat = dir.find(c => c.name.toLowerCase() === name.toLowerCase()) || all.find(c => c.name.toLowerCase() === name.toLowerCase());
     const big = card.image_normal || card.image;
-    const pill = !off.length && stat ? `<span class="lpill">In ${share1(stat.decks / stat.of)} of ${esc(stat.where)} decks</span>` : '';
+    const pill = off.length ? '' : `<p class="lshare">${esc(shareLine(stat, stat?.where, short))}${stat ? '' : '.'}</p>`;
     const reason = off.length
       ? `<p class="offnote">${esc(card.name)} is ${esc(colourWords(card.color_identity))}, so ${esc(short)} (${esc(colourWords(colours()))}) can’t play it.</p>`
       : `<p class="why">${esc(reasonLine(card, cmd, { commanderShort: short, dirLabel: label, avgCards }))}</p>`;
@@ -604,12 +616,12 @@ function renderLove() {
       picks.forEach(p => shownPicks.add(p.name.toLowerCase()));
       wantPics.push(...picks.map(p => p.name).filter(n => !lookup(cardCache, n) && !lovePicsAsked.has(n.toLowerCase())));
       if (picks.length) {
-        parts.push(`<h4>Lesser-played cards that go with both</h4><ul class="ltiles scroll">${picks.map(p => {
+        parts.push(`<h4>Lesser-played cards that go with both</h4><p class="lsub">How much more often players run each with ${esc(lshort)}, and its share of ${esc(dir[0]?.where || short)} decks.</p><ul class="ltiles scroll">${picks.map(p => {
           const pc = lookup(cardCache, p.name);
-          const where = (p.fromAll ? all : dir).find(c => c.name === p.name)?.where || short;
+          const where = `${(p.fromAll ? all : dir).find(c => c.name === p.name)?.where || short} decks`;
           const x = p.lift >= 10 ? Math.round(p.lift) : Math.round(p.lift * 10) / 10;
           const why = pickReason(pc, card, cmd);
-          return tileWrap(pc?.scryfall_uri, `${tileImg(pc?.image_normal || pc?.image)}<span class="tname">${esc(p.name)}</span>${why ? `<span class="twhy">${esc(why)}</span>` : ''}<span class="tlift">${x}× more often with ${esc(lshort)}</span><span class="tshare">${share1(p.share)} of ${esc(where)} decks</span>`);
+          return tileWrap(pc?.scryfall_uri, `${tileImg(pc?.image_normal || pc?.image)}<span class="tname">${esc(p.name)}</span>${why ? `<span class="twhy">${esc(why)}</span>` : ''}<span class="tlift">${x}× with ${esc(lshort)} · in ${share1(p.share)}${p.fromAll ? ` of all ${esc(where)}` : ''}</span>`);
         }).join('')}</ul>`);
       } else {
         parts.push(`<p class="muted">${d.note ? esc(d.note) : `No lesser-played card stands out as played with both ${esc(lshort)} and ${esc(short)}.`}</p>`);
@@ -627,7 +639,7 @@ function renderLove() {
         if (ties.length) {
           parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><ul class="ltiles scroll">${ties.map(t => {
             const st = statOf(t.name);
-            return tileWrap(t.uri, `${tileImg(t.image)}<span class="tname">${esc(t.name)}</span><span class="twhy">Mentions ${esc(TIE_WORDS[cw].label)} and ${esc(TIE_WORDS[lw].label)}</span><span class="tshare">${st ? `${share1(st.decks / st.of)} of ${esc(st.where)} decks` : `Rarely played with ${esc(short)}`}</span>`);
+            return tileWrap(t.uri, `${tileImg(t.image)}<span class="tname">${esc(t.name)}</span><span class="twhy">Mentions ${esc(TIE_WORDS[cw].label)} and ${esc(TIE_WORDS[lw].label)}</span><span class="tlift">${st ? `In ${share1(st.decks / st.of)} of ${esc(st.where)} decks` : `Rarely played with ${esc(short)}`}</span>`);
           }).join('')}</ul>`);
         } else if (d.ties_error) parts.push(`<p class="status error">${esc(d.ties_error)}</p>`);
       }
@@ -681,6 +693,13 @@ $('#loveForm').addEventListener('submit', async (e) => {
   renderLove();
   fetchLove(card.name);
   fetchLoveCombos();
+});
+
+$('#loveIdeas').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-idea]');
+  if (!btn) return;
+  $('#loveInput').value = btn.dataset.idea;
+  $('#loveForm').requestSubmit();
 });
 
 $('#loveChips').addEventListener('click', (e) => {

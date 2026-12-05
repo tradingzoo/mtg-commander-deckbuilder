@@ -124,7 +124,7 @@ try {
         tiles: [...document.querySelectorAll('#lovePanels .ltiles')].map(u => [...u.querySelectorAll('.tname')].map(e => e.textContent)),
       }));
       if (lv.head !== 'Skullclamp' || lv.why.length < 20) fails.push(`${tag} loved card panel wrong: ${JSON.stringify(lv)}`);
-      if (JSON.stringify(lv.tiles[0]) !== JSON.stringify(['Brash Taunter', 'Disrupt Decorum', 'Vandalblast'])) fails.push(`${tag} played-with-both cards wrong (want lesser-played, strongest first, in colour): ${JSON.stringify(lv.tiles)}`);
+      if (JSON.stringify(lv.tiles[0]) !== JSON.stringify(['Disrupt Decorum', 'Vandalblast', 'Brash Taunter'])) fails.push(`${tag} played-with-both cards wrong (want lesser-played, least played first, in colour): ${JSON.stringify(lv.tiles)}`);
       if (!(lv.tiles[1] || []).includes('Goblin Gaveleer') || (lv.tiles[1] || []).includes('Goblin Chieftain')) fails.push(`${tag} tie cards wrong: ${JSON.stringify(lv.tiles[1])}`);
       for (const [name, want] of [['Skullclamp', /in your list already/], ['Krenko, Mob Boss', /your commander already/], ['Zzzz Not A Card', /doesn't know/]]) {
         await p.fill('#loveInput', name);
@@ -137,6 +137,16 @@ try {
       const loveSpill = await spill(p, w);
       if (loveSpill.length) fails.push(`${tag} cards-you-love spills: ${loveSpill.join(', ')}`);
       await p.locator('#love').screenshot({ path: `${out}${tag}-love.png` });
+      // A 6th card is refused with a line; then every card comes off again.
+      for (const name of ['Sol Ring', 'Arcane Signet', 'Cultivate', 'Lightning Bolt']) {
+        await p.fill('#loveInput', name);
+        await p.click('#loveForm button[type=submit]');
+        await p.waitForFunction((n) => document.querySelector('#loveStatus').textContent === `Added ${n}.`, name, { timeout: 5000 }).catch(() => fails.push(`${tag} could not add ${name}`));
+      }
+      await p.fill('#loveInput', 'Beast Within');
+      await p.click('#loveForm button[type=submit]');
+      if (!/up to 5 cards/.test(await p.textContent('#loveStatus')) || (await p.$$eval('#loveChips .chip', els => els.length)) !== 5) fails.push(`${tag} a 6th loved card was not refused`);
+      for (const name of ['Sol Ring', 'Arcane Signet', 'Cultivate', 'Lightning Bolt']) await p.click(`#loveChips .chip[data-remove="${name}"]`);
       await p.click('#loveChips .chip[data-remove="Skullclamp"]');
       if (await p.$$eval('#lovePanels > *', els => els.length) !== 0) fails.push(`${tag} removing a loved card left its panel`);
       if ((await p.evaluate(() => localStorage.getItem('cdb.loved.krenko-mob-boss'))) !== '[]') fails.push(`${tag} removing a loved card did not forget it`);

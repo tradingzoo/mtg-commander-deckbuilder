@@ -1,3 +1,5 @@
+import { rolesOf } from './classify.js';
+
 // "Cards you love": what links a favourite card to the commander and to the other favourites.
 // Pure helpers, shared by api/love.js (the Scryfall search words) and the page. Node-testable.
 
@@ -148,6 +150,7 @@ const DOES = [
   [/additional combat phase/i, () => ['combat'], () => 'gives extra combats'],
   [/whenever equipped creature attacks/i, () => ['attack'], () => 'triggers each time the equipped creature attacks'],
   [/whenever (?:CARDNAME|this creature|a creature you control|another creature you control) attacks/i, () => ['attack'], () => 'triggers when it attacks'],
+  [/phases? out|(?:gains?|have) (?:hexproof|indestructible|protection)/i, () => [], () => 'protects your creatures'],
   [/create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes Treasure'],
   [/creature tokens?/i, () => ['token'], () => 'makes creature tokens'],
 ];
@@ -201,13 +204,17 @@ export function pickReason(pick, loved, commander) {
   const w3 = caresAbout(commander).find(w => w !== 'attack' && pIs.includes(w));
   if (w3) return `${cap(aWord(w3))} for ${cshort}`;
   const does = doesWhat(pick)[0];
-  return does ? cap(does.phrase) : '';
+  if (does) return cap(does.phrase);
+  const role = ROLE_WORDS.find(([r]) => rolesOf(pick).has(r));
+  return role ? role[1] : '';
 }
+const ROLE_WORDS = [['Removal', 'Removes a threat'], ['Board wipes', 'Wipes the board'], ['Counterspells', 'Counters a spell'],
+  ['Card draw', 'Draws cards'], ['Tutors', 'Finds a card'], ['Ramp', 'Ramp']];
 
-// Lesser-played links only (under 15% of the commander's decks), strongest link first.
+// Lesser-played links only (under 15% of the commander's decks), least played first, then the strongest link.
 export const PICK_MAX_SHARE = 0.15;
 export function lesserPicks(picks, limit = MAX_PICKS) {
-  return picks.filter(p => p.share < PICK_MAX_SHARE).sort((a, b) => b.lift - a.lift || a.name.localeCompare(b.name)).slice(0, limit);
+  return picks.filter(p => p.share < PICK_MAX_SHARE).sort((a, b) => a.share - b.share || b.lift - a.lift || a.name.localeCompare(b.name)).slice(0, limit);
 }
 
 const COLOUR_NAMES = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
