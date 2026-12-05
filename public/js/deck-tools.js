@@ -233,8 +233,8 @@ function goneRow(d) {
 // The commander's art from Scryfall (its art crop of the front face). While it loads, or when it cannot be had,
 // the box shows the deck's colours and the commander's first letter, never an empty grey box. It only decorates:
 // the commander's name is written beside it. The first few load at once; the rest when they come near the screen.
-function art(d, soon = false) {
-  const box = h('div', { class: 'dk-art', 'aria-hidden': 'true' },
+function art(d, soon = false, cls = '') {
+  const box = h('span', { class: `dk-art${cls ? ` ${cls}` : ''}`, 'aria-hidden': 'true' },
     h('span', { class: 'dk-art-mark' }, (frontFace(d.commander || d.slug || '?').match(/\p{L}/u) || ['?'])[0].toUpperCase()));
   const list = d.colors.length ? d.colors : ['C'];
   box.style.setProperty('--dk-edge', `linear-gradient(90deg, ${list.map((c, i) => `var(--pip-${c}) ${(i / list.length) * 100}% ${((i + 1) / list.length) * 100}%`).join(', ')})`);
@@ -322,14 +322,20 @@ function renderSaved(focus = null) {
 function renderQuick() {
   const el = $('#deckQuick');
   if (!el) return;
-  if (!S.decks.length) { el.hidden = true; el.replaceChildren(); placeSaved(); return; }
+  if (!S.decks.length) {
+    // nothing saved yet: one quiet line says what will appear here (not when this browser cannot save at all)
+    if (S.problem === 'blocked') { el.hidden = true; el.replaceChildren(); }
+    else { el.replaceChildren(h('p', { class: 'dk-quick-hint' }, 'Decks you save will show up here, one tap to open.')); el.hidden = false; }
+    placeSaved();
+    return;
+  }
   const top = S.decks.slice(0, 4);
   el.replaceChildren(
     h('p', { class: 'dk-quick-label' }, 'Your saved decks'),
     h('div', { class: 'dk-chips' }, top.map(d => h('button', {
       type: 'button', class: `dk-chip${d.id === S.openId ? ' dk-chip-open' : ''}`, 'data-act': 'quick', 'data-id': d.id,
-      'aria-label': `Open ${d.name}${d.priced ? `, ${cash(d.priced.usd)}` : ''}`, disabled: !!S.busy,
-    }, h('span', { class: 'dk-chip-name' }, d.name), d.priced ? cashEl('span', d.priced.usd, { class: 'dk-chip-cost' }) : null))),
+      'aria-label': `Open ${d.name}${d.priced ? `, ${cash(d.priced.usd)}` : ''}`, title: d.name, disabled: !!S.busy,
+    }, art(d, true, 'dk-chip-art'), h('span', { class: 'dk-chip-name' }, d.name), d.priced ? cashEl('span', d.priced.usd, { class: 'dk-chip-cost' }) : null))),
     h('button', { type: 'button', class: 'dk-quick-all', 'data-act': 'all', 'aria-controls': 'saved', 'aria-expanded': 'false' },
       S.decks.length > 1 ? `See all ${S.decks.length} saved decks` : 'Rename or delete it'));
   el.hidden = false;

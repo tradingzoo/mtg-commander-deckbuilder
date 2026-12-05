@@ -194,7 +194,7 @@ try {
       await save(p, HTML_NAME);
       const list = await names(p);
       if (list.length !== 4 || list[0] !== HTML_NAME || !list.includes(LONG_NAME)) fails.push(`${tag} saved decks are: ${list.join(' | ')}`);
-      if (await p.locator('#dkList .dk-name img, #deckQuick img').count()) fails.push(`${tag} a deck name became a picture on the page`);
+      if (await p.locator('#dkList .dk-name img, #deckQuick .dk-chip-name img').count()) fails.push(`${tag} a deck name became a picture on the page`);
       await check('four saved decks');
       const quick = await p.$$eval('#deckQuick .dk-chip-name', els => els.map(e => e.textContent));
       if (quick.length !== 4 || quick[0] !== HTML_NAME) fails.push(`${tag} the quick-open buttons are: ${quick.join(' | ')}`);
