@@ -160,7 +160,7 @@ details.dk-menu[open] > summary { background: var(--surface); }
 
 /* ---------- save this list (in "Your deck") ---------- */
 .dk-save { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 1rem 1.1rem; display: grid; gap: .6rem; }
-.dk-save label { font: 500 .74rem/1 var(--f-label); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.dk-save label { font: 500 .74rem/1 var(--f-label); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); }
 .dk-save-row { display: flex; gap: .6rem; flex-wrap: wrap; }
 .dk-save-row .dk-field { flex: 1 1 14rem; width: auto; }
 .dk-save-row .btn { flex: 0 1 auto; min-height: 48px; }
