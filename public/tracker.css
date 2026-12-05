@@ -123,6 +123,15 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
 }
 .b .short { display: none; }
 .who .nm:only-child { max-width: 100%; }
+/* Long names and commanders wrap instead of ending in "…": the name over up to two lines, the commander under it over up to four.
+   The "Turn" tag stays beside the name. Only very short tiles (a phone held sideways) keep one line each. */
+@container (min-height: 200px) {
+  .who { flex-wrap: wrap; align-items: flex-start; row-gap: .15rem; }
+  .who .nm, .who .cmd { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; }
+  .who .nm { flex: 0 1 auto; max-width: 100%; -webkit-line-clamp: 2; line-height: 1.15; }
+  .who .cmd { order: 2; flex: 0 0 auto; width: 100%; -webkit-line-clamp: 4; line-height: 1.25; }
+  .panel.active .who::after { order: 1; }
+}
 /* Narrow tiles (five or six players on a phone): name above commander, shorter badge words, smaller out mark. */
 @container (max-width: 170px) {
   .who { flex-direction: column; align-items: flex-start; gap: .15rem; padding-inline: .6rem; }

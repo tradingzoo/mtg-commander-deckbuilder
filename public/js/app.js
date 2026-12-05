@@ -128,9 +128,10 @@ $('#search').addEventListener('submit', async (e) => {
 });
 
 // "2 sideboard or maybeboard cards and 1 commander left out", or '' when the paste had neither.
-function leftOutNote(deck) {
+// `trimmed`: copies of the searched commander taken out of a plain list (one with no Commander section, like a Moxfield export).
+function leftOutNote(deck, trimmed = 0) {
   const count = (list) => list.reduce((n, e) => n + e.qty, 0);
-  const side = count(deck.side), cmd = count(deck.commanders);
+  const side = count(deck.side), cmd = count(deck.commanders) + trimmed;
   const bits = [
     side ? `${side} sideboard or maybeboard card${side === 1 ? '' : 's'}` : '',
     cmd ? `${cmd} commander${cmd === 1 ? '' : 's'}` : '',
@@ -157,7 +158,8 @@ $('#compare').addEventListener('click', async () => {
     state.mine = analyze(entries, state.mineOwnCommander ? [] : commandersOf(state.commander));
     render();
     if (state.cross) renderCross();
-    setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
+    const trimmed = entries.reduce((n, e) => n + e.qty, 0) - state.mine.total;
+    setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck, trimmed)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
     $('#table').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     setStatus(status, err.message, true);
@@ -463,7 +465,9 @@ function renderCross() {
   const mine = state.mine;
   const all = cols.map(c => c.summary).concat(mine ? [mine] : []);
   const sel = state.commander.bracket;
-  const head = cols.map(c => `<th class="n${c.bracket.id === sel ? ' sel' : ''}" title="${esc(c.bracket.name)}">${c.bracket.number}<small>${esc(c.bracket.name)}</small></th>`).join('')
+  // On phones the bracket names are shortened so all columns fit without scrolling sideways.
+  const SHORT = { Exhibition: 'Exh.', Upgraded: 'Upg.', Optimized: 'Opt.' };
+  const head = cols.map(c => `<th class="n${c.bracket.id === sel ? ' sel' : ''}" title="${esc(c.bracket.name)}">${c.bracket.number}<small><span class="long">${esc(c.bracket.name)}</span><span class="short" aria-hidden="true">${esc(SHORT[c.bracket.name] || c.bracket.name)}</span></small></th>`).join('')
     + (mine ? '<th class="n">You</th>' : '');
   const rows = [`<tr><td>Decks on EDHREC</td>${cols.map(c => `<td class="n">${c.data.commander.num_decks ? Number(c.data.commander.num_decks).toLocaleString() : '?'}</td>`).join('')}${mine ? '<td class="n"></td>' : ''}</tr>`];
   for (const r of metrics((get) => all.some(s => get(s)))) {
