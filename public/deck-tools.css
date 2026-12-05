@@ -74,6 +74,8 @@ details.dk-menu > summary {
   &:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 details.dk-menu[open] > summary { background: var(--surface); }
+/* each row is its own layer (for the list animation), so the row whose menu is open is lifted over the rows below it */
+.dk-row:has(details.dk-menu[open]), .dk-group:has(details.dk-menu[open]) { position: relative; z-index: 6; }
 .dk-menu-pop {
   position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; min-width: 9.5rem; display: grid; padding: .3rem;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgb(15 26 22 / .14);

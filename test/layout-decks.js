@@ -190,6 +190,11 @@ try {
       const row = (n) => p.locator('#dkList .dk-row').filter({ has: p.locator('.dk-name', { hasText: n }) });
       await row('Krenko, Mob Boss').first().locator('summary[data-act="menu"]').click();
       { const s = await spill(p, w); if (s.length) fails.push(`${tag} the open ⋯ menu spills off the side: ${s.join(', ')}`); }
+      // The open menu is on top: what sits at the middle of Rename and Delete is that button, not the next row.
+      for (const act of ['rename', 'delete']) {
+        const covered = await row('Krenko, Mob Boss').first().locator(`.dk-menu-pop [data-act="${act}"]`).evaluate((b) => { const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return at && !b.contains(at) ? (at.className || at.tagName) : ''; });
+        if (covered) fails.push(`${tag} the open ⋯ menu's ${act} is covered by ${covered}`);
+      }
       await row('Krenko, Mob Boss').first().locator('[data-act="rename"]').click();
       const field = p.locator('#dkList .dk-rename input');
       await field.fill('chulane, teller of tales');
