@@ -183,6 +183,33 @@ export function reasonLine(loved, commander, { commanderShort, dirLabel, avgCard
   return `${lshort} ${what}.`;
 }
 
+const cap = (x) => x[0].toUpperCase() + x.slice(1);
+
+// A short reason for a supporting card: "Equipment for Cloud", "A Dwarf for Dáin", "Makes Treasure".
+export function pickReason(pick, loved, commander) {
+  if (!pick) return '';
+  const lshort = shortName(loved?.name);
+  const cshort = shortName(commander?.name, { commander: true });
+  const pIs = isWords(pick), pCares = caresAbout(pick);
+  const lCares = caresAbout(loved).filter(w => w !== 'attack');
+  const w1 = lCares.find(w => pIs.includes(w));
+  if (w1) return `${cap(aWord(w1))} for ${lshort}`;
+  const w2 = pCares.find(w => w !== 'attack' && isWords(loved).includes(w));
+  if (w2) return `Rewards ${TIE_WORDS[w2].label} like ${lshort}`;
+  const w4 = pIs.find(w => !TYPES[w] && w !== 'artifact' && isWords(loved).includes(w));
+  if (w4) return `${cap(aWord(w4))}, like ${lshort}`;
+  const w3 = caresAbout(commander).find(w => w !== 'attack' && pIs.includes(w));
+  if (w3) return `${cap(aWord(w3))} for ${cshort}`;
+  const does = doesWhat(pick)[0];
+  return does ? cap(does.phrase) : '';
+}
+
+// Lesser-played links only (under 15% of the commander's decks), strongest link first.
+export const PICK_MAX_SHARE = 0.15;
+export function lesserPicks(picks, limit = MAX_PICKS) {
+  return picks.filter(p => p.share < PICK_MAX_SHARE).sort((a, b) => b.lift - a.lift || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
 const COLOUR_NAMES = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 // "blue and black"
 export function colourWords(list) {
@@ -289,7 +316,7 @@ export function pairLinks(cards, { combos = null, played = new Map() } = {}) {
       const ka = a.name.toLowerCase(), kb = b.name.toLowerCase();
       const combo = [...(combos?.included || []), ...(combos?.almost || [])]
         .find(c => { const s = (c.cards || []).map(n => String(n).toLowerCase()); return s.includes(ka) && s.includes(kb); });
-      if (combo) why.push(`Combo: ${combo.produces?.[0] || 'see Commander Spellbook'}`);
+      if (combo) why.push(`${combo.missing?.length ? 'One card from a combo' : 'Combo'}: ${combo.results?.[0] || 'see Commander Spellbook'}`);
       const lift = Math.max(...[[ka, kb], [kb, ka]].map(([x, y]) => (played.get(x) || []).find(p => String(p.name).toLowerCase() === y)?.lift || 0));
       if (lift >= STRONG.minLift) why.push(`Often played together on EDHREC (${Math.round(lift * 10) / 10}×)`);
       if (why.length) out.push({ a: a.name, b: b.name, why });

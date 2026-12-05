@@ -3,7 +3,7 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
-import { MAX_LOVED, reasonLine, shortName, playedWithBoth, offColour, colourWords, shareOut } from './love.js';
+import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, shareOut, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE } from './love.js';
 import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions, gems, gemSource, interactiveTags, GEM_RULES, GEM_MIN_SAMPLE } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
@@ -475,10 +475,10 @@ $('#gemsMore').addEventListener('click', () => {
 // The loved cards of the commander on screen (names), kept per commander in this browser.
 let loved = [];
 let lovedFor = null;   // the commander slug `loved` belongs to
-const loveData = new Map();   // lowercase name -> { played, note, error } once /api/love answered, { loading } before
+const loveData = new Map();   // lowercase name -> /api/love answer, { loading } before, { error } on failure
 const lovePicsAsked = new Set();
+let loveCombos = { key: '', data: null };   // Commander Spellbook answer for the in-colour loved cards
 const loveKey = (slug) => `cdb.loved.${slug}`;
-const imgTag = (c, w = 146) => (c?.image ? `<img src="${esc(c.image)}" alt="" loading="lazy" width="${w}" height="${Math.round(w * 204 / 146)}">` : '<span class="noimg" aria-hidden="true"></span>');
 
 function commanderCard() {
   const name = commandersOf(state.commander, state.lastInput)[0];
@@ -497,38 +497,65 @@ function commanderStats() {
   return { dir, all };
 }
 
+const colours = () => state.commander.commander.color_identity || [];
+const offOf = (name) => offColour(lookup(cardCache, name) || {}, colours());
+
 async function fetchLove(name) {
   const k = name.toLowerCase();
   if (loveData.has(k)) return;
   loveData.set(k, { loading: true });
+  const slug = state.commander.slug;
   try {
-    const d = await api(`/api/love?card=${encodeURIComponent(name)}`);
-    loveData.set(k, d);
-    // Pictures for the cards that link it to the commander.
+    await loadCards([name]).catch(() => []);
+    const card = lookup(cardCache, name);
+    const ties = card && !offOf(name).length ? tieWords(commanderCard(), card) : null;
+    const q = `card=${encodeURIComponent(name)}${ties ? `&ties=${ties.join(',')}&colours=${colours().join('')}` : ''}`;
+    const d = await api(`/api/love?${q}`);
+    if (lovedFor !== slug) return;
+    loveData.set(k, { ...d, tieWords: ties });
     const { dir, all } = commanderStats();
-    const picks = [...playedWithBoth(d.played, dir, { exclude: [name, ...loved], limit: 12 }), ...playedWithBoth(d.played, all, { exclude: [name, ...loved], limit: 12 })];
-    await loadCards(picks.map(p => p.name)).catch(() => []);
+    const picks = [...playedWithBoth(d.played, dir, { exclude: [name, ...loved], limit: 40 }), ...playedWithBoth(d.played, all, { exclude: [name, ...loved], limit: 40 })];
+    await loadCards(lesserPicks(picks, 12).map(p => p.name)).catch(() => []);
   } catch (e) {
+    if (lovedFor !== slug) return;
     loveData.set(k, { error: e.message || 'Could not load this card. Try again in a minute.' });
   }
-  if (loved.some(n => n.toLowerCase() === k)) renderLove();
+  if (lovedFor === slug && loved.some(n => n.toLowerCase() === k)) renderLove();
 }
+
+// One Commander Spellbook call per change of the list, with only the cards the commander can play.
+async function fetchLoveCombos() {
+  const slug = state.commander.slug;
+  const main = loved.filter(n => lookup(cardCache, n) && !offOf(n).length);
+  const key = `${slug}|${main.join('|')}`;
+  if (!main.length || loveCombos.key === key) return;
+  loveCombos = { key, data: null };
+  try {
+    const data = await api('/api/combos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commanders: commandersOf(state.commander, state.lastInput), main }) });
+    if (loveCombos.key === key) { loveCombos.data = data; renderLove(); }
+  } catch {
+    if (loveCombos.key === key) { loveCombos.data = { error: true }; renderLove(); }
+  }
+}
+
+const tileImg = (src, alt = '') => (src ? `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>');
+const tileWrap = (uri, inner) => `<li>${uri ? `<a href="${esc(uri)}" target="_blank" rel="noopener">${inner}</a>` : `<div>${inner}</div>`}</li>`;
 
 function renderLove() {
   const data = state.commander;
   if (lovedFor !== data.slug) {
     lovedFor = data.slug;
+    loveData.clear();
+    loveCombos = { key: '', data: null };
     loved = (store.get(loveKey(data.slug)) || []).filter(n => typeof n === 'string').slice(0, MAX_LOVED);
     setStatus($('#loveStatus'), '');
-    if (loved.length) loadCards(loved).catch(() => []).then(() => { if (lovedFor === data.slug) renderLove(); });
+    if (loved.length) loadCards(loved).catch(() => []).then(() => { if (lovedFor === data.slug) { renderLove(); fetchLoveCombos(); } });
     loved.forEach(fetchLove);
   }
   const wantPics = [];
   const cmd = commanderCard();
   const short = shortName(cmd.name, { commander: true });
-  $('#loveLede').textContent = `Add up to ${MAX_LOVED} cards you want in the deck. See why each one fits ${short}, and the cards players run with both.`;
-  const colours = data.commander.color_identity || [];
-  const offOf = (name) => offColour(lookup(cardCache, name) || {}, colours);
+  $('#loveLede').textContent = `Add up to ${MAX_LOVED} cards you want in the deck. See why each one fits ${short}, the lesser-played cards that link them, and combos.`;
   $('#loveChips').innerHTML = loved.map(n => {
     const off = offOf(n);
     return `<button type="button" class="chip lovechip${off.length ? ' off' : ''}" data-remove="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}${off.length ? '<small>can’t play</small>' : ''}<span aria-hidden="true">×</span></button>`;
@@ -537,50 +564,83 @@ function renderLove() {
   const { dir, all } = commanderStats();
   const label = themeLabel();
   const order = [...loved].reverse();   // newest first
-  // Picks for every in-colour card, each pick shown once: under the loved card it is played with most.
+  const playable = order.filter(n => !offOf(n).length);
+  const combos = loveCombos.data && !loveCombos.data.error ? loveCombos.data : null;
+
+  // How the loved cards link to each other.
+  const lovedCards = playable.map(n => lookup(cardCache, n)).filter(Boolean);
+  const played = new Map(lovedCards.map(c => [c.name.toLowerCase(), loveData.get(c.name.toLowerCase())?.played || []]));
+  const pairs = lovedCards.length > 1 ? pairLinks(lovedCards, { combos, played }) : [];
+  $('#lovePairs').innerHTML = pairs.length ? `<h3>How your cards link</h3><ul>${pairs.map(p => `<li><b>${esc(shortName(p.a))} + ${esc(shortName(p.b))}</b>: ${esc(p.why.join(' · '))}</li>`).join('')}</ul>` : '';
+
+  // Supporting cards, each shown once: under the loved card it is played with most.
   const lists = shareOut(order.map(name => {
     const d = loveData.get(name.toLowerCase());
     if (!d?.played || offOf(name).length) return { name, picks: [] };
-    let picks = playedWithBoth(d.played, dir, { exclude: [name, ...loved], limit: 12 });
-    if (picks.length < 4 && label) picks = [...picks, ...playedWithBoth(d.played, all, { exclude: [name, ...loved, ...picks.map(p => p.name)], limit: 12 - picks.length }).map(p => ({ ...p, fromAll: true }))];
-    return { name, picks };
+    let picks = playedWithBoth(d.played, dir, { exclude: [name, ...loved], limit: 40 });
+    if (label) picks = [...picks, ...playedWithBoth(d.played, all, { exclude: [name, ...loved, ...picks.map(p => p.name)], limit: 40 }).map(p => ({ ...p, fromAll: true }))];
+    return { name, picks: lesserPicks(picks, 12) };
   }));
-  const tile = (p, lovedShort) => {
-    const pc = lookup(cardCache, p.name);
-    const where = (p.fromAll ? all : dir).find(c => c.name === p.name)?.where || short;
-    const x = p.lift >= 10 ? Math.round(p.lift) : Math.round(p.lift * 10) / 10;
-    const img = pc?.image ? `<img src="${esc(pc.image_normal || pc.image)}" alt="" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>';
-    const inner = `${img}<span class="tname">${esc(p.name)}</span><span class="tlift">${x}× more often with ${esc(lovedShort)}</span><span class="tshare">${share1(p.share)} of ${esc(where)} decks</span>`;
-    return `<li>${pc?.scryfall_uri ? `<a href="${esc(pc.scryfall_uri)}" target="_blank" rel="noopener">${inner}</a>` : `<div>${inner}</div>`}</li>`;
-  };
-  $('#lovePanels').innerHTML = order.map((name, i) => {
+  const shownPicks = new Set();
+  $('#lovePanels').innerHTML = order.map((name) => {
     const card = lookup(cardCache, name) || { name };
     const d = loveData.get(name.toLowerCase()) || { loading: true };
     const off = offOf(name);
+    const lshort = shortName(card.name);
     const stat = dir.find(c => c.name.toLowerCase() === name.toLowerCase()) || all.find(c => c.name.toLowerCase() === name.toLowerCase());
     const big = card.image_normal || card.image;
-    const pill = off.length ? ''
-      : stat ? `<span class="lpill">In ${share1(stat.decks / stat.of)} of ${esc(stat.where)} decks</span>`
-        : `<span class="lpill gem" title="Not among EDHREC's listed cards for ${esc(short)}">Surprise pick</span>`;
+    const pill = !off.length && stat ? `<span class="lpill">In ${share1(stat.decks / stat.of)} of ${esc(stat.where)} decks</span>` : '';
     const reason = off.length
-      ? `<p class="offnote">${esc(card.name)} is ${esc(colourWords(card.color_identity))}, so ${esc(short)} (${esc(colourWords(colours))}) can’t play it.</p>`
+      ? `<p class="offnote">${esc(card.name)} is ${esc(colourWords(card.color_identity))}, so ${esc(short)} (${esc(colourWords(colours()))}) can’t play it.</p>`
       : `<p class="why">${esc(reasonLine(card, cmd, { commanderShort: short, dirLabel: label, avgCards }))}</p>`;
-    const head = `<div class="lovehead${off.length ? ' off' : ''}">${big ? `<img src="${esc(big)}" alt="${esc(card.name)}" loading="lazy" width="244" height="340">` : '<span class="noimg" aria-hidden="true"></span>'}
-      <div><h3>${esc(card.name)}</h3>${pill}${reason}</div></div>`;
-    if (off.length) return `<article class="lovepanel">${head}</article>`;
-    const lovedShort = shortName(card.name);
-    let body;
-    if (d.loading) body = '<p class="muted">Looking up the cards played with it…</p>';
-    else if (d.error) body = `<p class="status error">${esc(d.error)}</p>`;
+    const head = `<div class="loveimg">${big ? `<img src="${esc(big)}" alt="${esc(card.name)}" loading="lazy" width="244" height="340">` : '<span class="noimg" aria-hidden="true"></span>'}</div>
+      <div class="lovetext"><h3>${esc(card.name)}</h3>${pill}${reason}</div>`;
+    if (off.length) return `<article class="lovepanel off">${head}</article>`;
+    const parts = [];
+    if (d.loading) parts.push('<p class="muted">Looking up the cards played with it…</p>');
+    else if (d.error) parts.push(`<p class="status error">${esc(d.error)}</p>`);
     else {
-      const picks = lists.find(l => l.name === name).picks.slice(0, 6);
+      const picks = lists.find(l => l.name === name).picks.slice(0, MAX_PICKS);
+      picks.forEach(p => shownPicks.add(p.name.toLowerCase()));
       wantPics.push(...picks.map(p => p.name).filter(n => !lookup(cardCache, n) && !lovePicsAsked.has(n.toLowerCase())));
-      body = picks.length
-        ? `<h4>Played with ${esc(lovedShort)} and ${esc(short)}</h4><ul class="ltiles">${picks.map(p => tile(p, lovedShort)).join('')}</ul>`
-        : `<p class="muted">${d.note ? esc(d.note) : `No other card stands out as played with both ${esc(lovedShort)} and ${esc(short)}${i ? ' beyond the ones shown above' : ''}.`}</p>`;
+      if (picks.length) {
+        parts.push(`<h4>Lesser-played cards that go with both</h4><ul class="ltiles scroll">${picks.map(p => {
+          const pc = lookup(cardCache, p.name);
+          const where = (p.fromAll ? all : dir).find(c => c.name === p.name)?.where || short;
+          const x = p.lift >= 10 ? Math.round(p.lift) : Math.round(p.lift * 10) / 10;
+          const why = pickReason(pc, card, cmd);
+          return tileWrap(pc?.scryfall_uri, `${tileImg(pc?.image_normal || pc?.image)}<span class="tname">${esc(p.name)}</span>${why ? `<span class="twhy">${esc(why)}</span>` : ''}<span class="tlift">${x}× more often with ${esc(lshort)}</span><span class="tshare">${share1(p.share)} of ${esc(where)} decks</span>`);
+        }).join('')}</ul>`);
+      } else {
+        parts.push(`<p class="muted">${d.note ? esc(d.note) : `No lesser-played card stands out as played with both ${esc(lshort)} and ${esc(short)}.`}</p>`);
+      }
+      // Cards whose rules text ties the two together (Scryfall search).
+      if (d.tieWords) {
+        const skip = new Set([...loved, ...commandersOf(data, state.lastInput)].map(n => n.toLowerCase()));
+        const inAvg = new Set((state.avgEntries || []).map(e => frontFace(e.name).toLowerCase()));
+        const statOf = (n) => dir.find(c => c.name === n) || all.find(c => c.name === n);
+        // Lesser-played only: not in the average deck, and in under 15% of the commander's decks.
+        const ties = (d.ties || []).filter(t => !skip.has(t.name.toLowerCase()) && !shownPicks.has(t.name.toLowerCase())
+          && !inAvg.has(frontFace(t.name).toLowerCase()) && !(statOf(t.name) && statOf(t.name).decks / statOf(t.name).of >= PICK_MAX_SHARE)).slice(0, MAX_PICKS);
+        ties.forEach(t => shownPicks.add(t.name.toLowerCase()));
+        const [cw, lw] = d.tieWords;
+        if (ties.length) {
+          parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><ul class="ltiles scroll">${ties.map(t => {
+            const st = statOf(t.name);
+            return tileWrap(t.uri, `${tileImg(t.image)}<span class="tname">${esc(t.name)}</span><span class="twhy">Mentions ${esc(TIE_WORDS[cw].label)} and ${esc(TIE_WORDS[lw].label)}</span><span class="tshare">${st ? `${share1(st.decks / st.of)} of ${esc(st.where)} decks` : `Rarely played with ${esc(short)}`}</span>`);
+          }).join('')}</ul>`);
+        } else if (d.ties_error) parts.push(`<p class="status error">${esc(d.ties_error)}</p>`);
+      }
+      // Combos with this card.
+      const cs = combos ? combosFor(card.name, combos) : [];
+      if (cs.length) {
+        parts.push(`<h4>Combos</h4><ul class="lcombos">${cs.map(c => `<li><p><b>${esc(c.cards.map(n => shortName(n)).join(' + '))}</b>${c.complete ? '' : ` <span class="lpill">add ${esc(c.missing.map(n => shortName(n)).join(', '))}</span>`}</p><p>${esc(c.results[0] || '')}${c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">How it works</a>` : ''}</p></li>`).join('')}</ul>`);
+      }
     }
-    return `<article class="lovepanel">${head}${body}</article>`;
+    return `<article class="lovepanel">${head}<div class="lovemore">${parts.join('')}</div></article>`;
   }).join('');
+  $('#loveCredit').hidden = !loved.length;
+  $('#love').dataset.combos = !playable.length || loveCombos.data ? 'done' : 'loading';   // for the layout bot
   // A direction change can bring picks whose pictures are not loaded yet: load them once, then draw again.
   if (wantPics.length) {
     wantPics.forEach(n => lovePicsAsked.add(n.toLowerCase()));
@@ -620,6 +680,7 @@ $('#loveForm').addEventListener('submit', async (e) => {
   setStatus(status, `Added ${card.name}.`);
   renderLove();
   fetchLove(card.name);
+  fetchLoveCombos();
 });
 
 $('#loveChips').addEventListener('click', (e) => {
@@ -632,6 +693,7 @@ $('#loveChips').addEventListener('click', (e) => {
   store.set(loveKey(state.commander.slug), loved);
   setStatus($('#loveStatus'), `Removed ${name}.`);
   renderLove();
+  fetchLoveCombos();
   ($('#loveChips button.chip') || $('#loveInput')).focus();
 });
 

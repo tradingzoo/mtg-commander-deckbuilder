@@ -189,6 +189,36 @@ export const EDHREC = {
 // Commander Spellbook variants (trimmed real shapes from find-my-combos, 2026-11-16).
 const feat = (status, name) => ({ feature: { id: 1, name, status, uncountable: true }, quantity: 1 });
 const uses = (...names) => names.map(name => ({ card: { id: 1, name }, quantity: 1, zoneLocations: ['B'] }));
+// An EDHREC card page (for "cards you love"): the commander lists and "New ..." lists are not
+// cards played with it; the rest are, across all colours (Counterspell is blue).
+EDHREC['cards/skullclamp'] = {
+  container: { json_dict: {
+    card: { name: 'Skullclamp', num_decks: 250000, color_identity: [] },
+    cardlists: [
+      { header: 'Top Commanders', cardviews: [{ name: 'Krenko, Mob Boss', num_decks: 9000, potential_decks: 23456 }] },
+      { header: 'New Cards', cardviews: [{ name: 'Sol Ring', num_decks: 1, potential_decks: 2, lift: 9 }] },
+      { header: 'High Lift Cards', cardviews: [
+        { name: 'Brash Taunter', lift: 3.4, num_decks: 900, potential_decks: 20000 },
+        { name: 'Disrupt Decorum', lift: 2.5, num_decks: 700, potential_decks: 21000 },
+        { name: 'Counterspell', lift: 5.1, num_decks: 800, potential_decks: 30000 },
+      ] },
+      { header: 'Creatures', cardviews: [
+        { name: 'Goblin Chieftain', lift: 4.2, num_decks: 3000, potential_decks: 20000 },
+        { name: 'Palace Jailer', lift: 1.2, num_decks: 500, potential_decks: 20000 },
+        { name: 'Brash Taunter', lift: 3.4, num_decks: 900, potential_decks: 20000 },
+        { name: 'Vandalblast', lift: 1.9, num_decks: 600, potential_decks: 20000 },
+      ] },
+    ],
+  } },
+};
+
+// Scryfall search answer for cards that tie Goblins to Equipment.
+export const LOVE_TIES = [
+  { object: 'card', name: 'Goblin Gaveleer', type_line: 'Creature — Goblin Warrior', color_identity: ['R'], scryfall_uri: 'https://scryfall.com/card/dds/36/goblin-gaveleer',
+    oracle_text: 'Trample\nGoblin Gaveleer gets +2/+0 for each Equipment attached to it.', image_uris: { normal: null } },
+  { object: 'card', name: 'Goblin Chieftain', type_line: 'Creature — Goblin', color_identity: ['R'], image_uris: { normal: null } },
+];
+
 export const COMBOS = [
   { id: '3750-5039', uses: uses('The Reaver Cleaver', 'Aggravated Assault'), bracketTag: 'S', popularity: 48512,
     notablePrerequisites: 'The Reaver Cleaver attached to a creature with power five or greater that can attack this turn.',

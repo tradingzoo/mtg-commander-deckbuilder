@@ -36,6 +36,7 @@ export function slimTie(c, words) {
     name: String(c?.name || '').slice(0, 150),
     type_line: String(c?.type_line || face?.type_line || '').slice(0, 120),
     image: face?.image_uris?.normal || null,
+    uri: typeof c?.scryfall_uri === 'string' && c.scryfall_uri.startsWith('https://scryfall.com/') ? c.scryfall_uri : null,
     words,
   };
 }

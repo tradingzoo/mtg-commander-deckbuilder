@@ -113,6 +113,33 @@ try {
       const gemSpill = await spill(p, w);
       if (gemSpill.length) fails.push(`${tag} hidden gems spill: ${gemSpill.join(', ')}`);
       await p.locator('#gems').screenshot({ path: `${out}${tag}-gems.png` });
+      // Cards you love: add one, see why it fits, lesser-played cards played with both (each once), cards that tie
+      // the two together; refuse the commander and a repeat; remove with the chip.
+      await p.fill('#loveInput', 'Skullclamp');
+      await p.click('#loveForm button[type=submit]');
+      await p.waitForFunction(() => document.querySelector('#lovePanels .ltiles') && document.querySelector('#love').dataset.combos === 'done', null, { timeout: 8000 })
+        .catch(() => fails.push(`${tag} adding a loved card showed no panel`));
+      const lv = await p.evaluate(() => ({
+        head: document.querySelector('#lovePanels h3')?.textContent, why: document.querySelector('#lovePanels .why')?.textContent || '',
+        tiles: [...document.querySelectorAll('#lovePanels .ltiles')].map(u => [...u.querySelectorAll('.tname')].map(e => e.textContent)),
+      }));
+      if (lv.head !== 'Skullclamp' || lv.why.length < 20) fails.push(`${tag} loved card panel wrong: ${JSON.stringify(lv)}`);
+      if (JSON.stringify(lv.tiles[0]) !== JSON.stringify(['Brash Taunter', 'Disrupt Decorum', 'Vandalblast'])) fails.push(`${tag} played-with-both cards wrong (want lesser-played, strongest first, in colour): ${JSON.stringify(lv.tiles)}`);
+      if (!(lv.tiles[1] || []).includes('Goblin Gaveleer') || (lv.tiles[1] || []).includes('Goblin Chieftain')) fails.push(`${tag} tie cards wrong: ${JSON.stringify(lv.tiles[1])}`);
+      for (const [name, want] of [['Skullclamp', /in your list already/], ['Krenko, Mob Boss', /your commander already/], ['Zzzz Not A Card', /doesn't know/]]) {
+        await p.fill('#loveInput', name);
+        await p.click('#loveForm button[type=submit]');
+        await p.waitForFunction((src) => new RegExp(src).test(document.querySelector('#loveStatus').textContent), want.source, { timeout: 5000 })
+          .catch(async () => fails.push(`${tag} adding "${name}" should say ${want}: got "${await p.textContent('#loveStatus')}"`));
+      }
+      const loveTaps = await smallTaps(p, '#loveChips .chip, #loveForm button, #loveInput');
+      if (loveTaps.length) fails.push(`${tag} cards-you-love small tap areas: ${loveTaps.join(', ')}`);
+      const loveSpill = await spill(p, w);
+      if (loveSpill.length) fails.push(`${tag} cards-you-love spills: ${loveSpill.join(', ')}`);
+      await p.locator('#love').screenshot({ path: `${out}${tag}-love.png` });
+      await p.click('#loveChips .chip[data-remove="Skullclamp"]');
+      if (await p.$$eval('#lovePanels > *', els => els.length) !== 0) fails.push(`${tag} removing a loved card left its panel`);
+      if ((await p.evaluate(() => localStorage.getItem('cdb.loved.krenko-mob-boss'))) !== '[]') fails.push(`${tag} removing a loved card did not forget it`);
       // A direction kept while the bracket changes, where EDHREC has none: the page falls back to all decks and says so.
       await p.selectOption('#bracket', 'core');
       await p.click('#go');
@@ -132,6 +159,8 @@ try {
       await p.click('#go');
       await p.waitForSelector('#results:not([hidden])', { timeout: 5000 });
       if (w >= 800 && !(await p.locator('nav.links').isVisible())) fails.push(`${tag} header section links missing after a search`);
+      const overlap = await p.evaluate(() => { const b = document.querySelector('header.top .brand').getBoundingClientRect(); const n = document.querySelector('nav.links'); if (!n.offsetParent) return 0; const r = n.getBoundingClientRect(); const pill = document.querySelector('.hdr-pill').getBoundingClientRect(); return Math.max(b.right - r.left, r.right - pill.left, 0); });
+      if (overlap > 0) fails.push(`${tag} header words overlap by ${Math.round(overlap)} px`);
       const navTaps = await smallTaps(p, 'header.top a, .mbar a');   // the phone bar's "Brackets" button too
       if (navTaps.length) fails.push(`${tag} header or phone bar small tap areas after a search: ${navTaps.join(', ')}`);
       await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp');
