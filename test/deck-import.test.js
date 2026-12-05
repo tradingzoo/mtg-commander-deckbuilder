@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { installMockFetch, calls } from './mock-fetch.js';
 import { ARCHIDEKT_JESKA, ARCHIDEKT_TNT, SPELLBOOK_MOXFIELD } from './deck-fixtures.js';
-import { parseDeckLink, looksLikeDeckLink, normalizeArchidekt, normalizeSpellbook, deckToText, deckTitle, countCards, cleanName, MAX_ENTRIES } from '../public/js/deck-import.js';
+import { parseDeckLink, findDeckLink, looksLikeDeckLink, normalizeArchidekt, normalizeSpellbook, deckToText, deckTitle, countCards, cleanName, MAX_ENTRIES } from '../public/js/deck-import.js';
 import { parseDeckSections } from '../public/js/classify.js';
 import deck from '../api/deck.js';
 
@@ -43,6 +43,16 @@ test('links: lookalike hosts, other pages and junk are not deck links', () => {
     'https://archidekt.com/decks/notanumber', 'https://archidekt.com/search/decks', 'https://edhrec.com/commanders/krenko-mob-boss',
     'Krenko, Mob Boss', '1 Sol Ring', '', null, 'https://moxfield.com/decks/abcdefgh extra',
   ]) assert.equal(parseDeckLink(s), null, String(s));
+});
+
+test('links: a deck link inside short share text is found; a pasted list is never searched', () => {
+  assert.deepEqual(findDeckLink('Check out my deck on Moxfield https://moxfield.com/decks/4R7clNZ-8USfjQauqOpjEQ'), { site: 'moxfield', id: '4R7clNZ-8USfjQauqOpjEQ' });
+  assert.deepEqual(findDeckLink('(https://archidekt.com/decks/10424133/jeska).'), { site: 'archidekt', id: '10424133' });
+  assert.deepEqual(findDeckLink('my deck: <archidekt.com/decks/42>'), { site: 'archidekt', id: '42' });
+  assert.equal(findDeckLink('see https://moxfield.com.evil.io/decks/abcdefgh'), null);
+  assert.equal(findDeckLink('1 Sol Ring\n1 Arcane Signet\n1 Command Tower\n1 https://moxfield.com/decks/abcdefgh'), null);
+  assert.equal(findDeckLink('x '.repeat(250) + 'https://moxfield.com/decks/abcdefgh'), null);
+  assert.ok(looksLikeDeckLink('my deck https://archidekt.com/decks/42'));
 });
 
 test('links: looksLikeDeckLink catches a meant-to-be link so it gets a clear message, not a card search', () => {
@@ -189,7 +199,7 @@ test('/api/deck: bad input is turned away before anything is fetched', async () 
 test('/api/deck: missing or private, busy, and unreadable answers get plain messages and are not cached', async () => {
   const cases = [
     ['site=archidekt&id=99999', 404, /not found, or it is private/],
-    ['site=moxfield&id=privateDeck1', 404, /Only public Moxfield decks/],
+    ['site=moxfield&id=privateDeck1', 404, /not found, or it is not public\. Check the link, or set the deck to Public/],
     ['site=archidekt&id=429', 429, /busy/],
     ['site=moxfield&id=mockBusy01', 429, /busy/],
   ];
@@ -221,6 +231,13 @@ test('/api/deck: a site that times out, fails, or answers nonsense', async () =>
     globalThis.fetch = async () => new Response('{}', { status: 503 });
     r = await call(deck, '/api/deck?site=archidekt&id=1');
     assert.equal(r.status, 502);
+    assert.match(r.body.error, /^Archidekt isn't answering right now/);
+    r = await call(deck, '/api/deck?site=moxfield&id=abcdefgh');
+    assert.match(r.body.error, /^The Moxfield reader isn't answering right now/);
+    globalThis.fetch = async () => new Response('{"detail":"Unsupported website"}', { status: 400 });
+    r = await call(deck, '/api/deck?site=moxfield&id=abcdefgh');
+    assert.equal(r.status, 502);
+    assert.match(r.body.error, /could not read this deck/);
   } finally {
     globalThis.fetch = real;
   }

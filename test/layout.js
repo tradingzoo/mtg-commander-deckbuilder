@@ -143,6 +143,15 @@ try {
       if (lr.some(x => x < 44)) fails.push(`${tag} deck link box or Import button under 44 px tall: ${lr.join(', ')}`);
       const deckState = () => p.evaluate(() => ({ h2: document.querySelector('#cmdr h2')?.textContent || '', cmp: document.querySelector('#compareStatus').textContent,
         link: document.querySelector('#deckLinkStatus').textContent, card: document.querySelector('#deckCard').hidden ? '' : document.querySelector('#deckCard').innerText.replace(/\s+/g, ' ') }));
+      // A deck link in the top box whose average deck does not load (the mock has no Bracket 2 list for these
+      // partners): the page's own reason stays at the top, not a pointer to itself. The button said "Import deck".
+      await p.evaluate(() => scrollTo(0, 0));
+      await p.fill('#commander', 'https://archidekt.com/decks/1727139/tnt');
+      if ((await p.textContent('#go')).trim() !== 'Import deck') fails.push(`${tag} the top button does not say Import deck for a deck link`);
+      await p.click('#go');
+      await p.waitForFunction(() => document.querySelector('#status.error'), null, { timeout: 8000 }).catch(() => {});
+      const topMsg = await p.textContent('#status');
+      if (!topMsg || /See the message/.test(topMsg) || /Reading the deck/.test(topMsg)) fails.push(`${tag} a failed average load lost its reason: "${topMsg}"`);
       // a. An Archidekt link in the box for another commander: the partners' average loads, then Compare runs.
       await p.selectOption('#bracket', '');   // the mock data has the partners' average for all decks only
       await p.fill('#deckLink', 'https://archidekt.com/decks/1727139/tnt');

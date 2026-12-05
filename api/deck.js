@@ -48,7 +48,8 @@ export default async function handler(req, res) {
     r = await upstream(url);
   } catch (e) {
     const slow = e?.name === 'TimeoutError' || e?.name === 'AbortError';
-    return fail(res, slow ? 504 : 502, `${conf.label} ${slow ? 'took too long to answer' : 'could not be reached'}.`);
+    const name = site === 'moxfield' ? 'The Moxfield reader' : conf.label;
+    return fail(res, slow ? 504 : 502, `${name} ${slow ? 'took too long to answer' : 'could not be reached'}. Try again in a minute.`);
   }
 
   const notFound = `This ${conf.label} deck was not found, or it is private. Set it to public or unlisted and try again.`;
@@ -57,10 +58,13 @@ export default async function handler(req, res) {
   // Spellbook answers 400 with a reason: "Decklist not available" for a missing or private deck.
   if (site === 'moxfield' && r.status === 400) {
     const why = String(r.body?.detail || '');
-    const privateMox = 'This Moxfield deck could not be read. Only public Moxfield decks can be imported: set it to Public on Moxfield and try again.';
-    return fail(res, /not available/i.test(why) ? 404 : 502, /not available/i.test(why) ? privateMox : 'The Moxfield reader could not read this deck.');
+    // The reader gives the same answer for a deck that does not exist and one that is not public.
+    const notMox = 'This Moxfield deck was not found, or it is not public. Check the link, or set the deck to Public on Moxfield and try again.';
+    return fail(res, /not available/i.test(why) ? 404 : 502, /not available/i.test(why) ? notMox : 'The Moxfield reader could not read this deck.');
   }
-  if (r.status !== 200 || !r.body || typeof r.body !== 'object') return fail(res, 502, `${conf.label} gave an answer this app could not read.`);
+  const who = site === 'moxfield' ? 'The Moxfield reader' : conf.label;
+  if (r.status >= 500) return fail(res, 502, `${who} isn't answering right now. Try again in a minute.`);
+  if (r.status !== 200 || !r.body || typeof r.body !== 'object') return fail(res, 502, `${who} gave an answer this app could not read.`);
 
   const deck = site === 'archidekt' ? normalizeArchidekt(r.body, id) : normalizeSpellbook(r.body, site, id);
   if (!countCards(deck.main) && !countCards(deck.commanders)) return fail(res, 404, `This ${conf.label} deck has no cards in it.`);

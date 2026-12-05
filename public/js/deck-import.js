@@ -34,9 +34,23 @@ export function parseDeckLink(text) {
   return { site, id };
 }
 
+// A short paste that carries a deck link among other words ("Check out my deck on Moxfield https://…"):
+// the first deck link in it, or null. Long text (a pasted list) is never searched, so a card list is a card list.
+export function findDeckLink(text) {
+  const s = String(text || '').trim();
+  if (!s || s.length > 400 || s.split('\n').length > 3) return null;
+  if (s.split('\n').some(line => /^\s*\d+x?\s+\S/i.test(line))) return null;   // a card line: this is a list
+  for (const word of s.split(/\s+/)) {
+    const hit = parseDeckLink(word.replace(/^[<("'\[]+|[>)"'\].,!?]+$/g, ''));
+    if (hit) return hit;
+  }
+  return null;
+}
+
 // Does the text look like someone meant a deck link (so a wrong one gets a clear message, not a card search)?
 export function looksLikeDeckLink(text) {
   const s = String(text || '').trim();
+  if (findDeckLink(s)) return true;
   return !/\s/.test(s) && /^(https?:\/\/)?(www\.)?(moxfield|archidekt)\.com\b/i.test(s);
 }
 

@@ -129,30 +129,36 @@ table.cross .mine-col { color: var(--mine); font-weight: 600; }
 /* Combos */
 .btnrow { display: flex; gap: .6rem; flex-wrap: wrap; }
 .btnrow .btn { flex: 1 1 10rem; }
-/* Deck link import: link box, then a card about the deck that was read: its numbers, its biggest
-   differences from the average, and its cards as pictures by type. */
+/* Deck link import: link box, then a card about the deck that was read: the commander's art behind its
+   name, the biggest differences from the average, and the deck as card pictures by type. */
 .linkrow { display: flex; gap: .5rem; flex-wrap: wrap; }
-.linkrow input { flex: 1 1 12rem; min-width: 0; min-height: 48px; padding: .7rem 1rem; border-radius: var(--r); border: 1.5px solid var(--brand-2); background: var(--card); color: var(--ink); font: 500 1rem/1.3 var(--f-body); }
+.linkrow input { flex: 1 1 9rem; min-width: 0; min-height: 48px; padding: .7rem 1rem; border-radius: var(--r); border: 1.5px solid var(--brand-2); background: var(--card); color: var(--ink); font: 500 1rem/1.3 var(--f-body); }
 .linkrow .btn { flex: 0 0 auto; }
-.deckcard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
-.deckcard > *, .deckhead > div { min-width: 0; }
-.deckhead { display: flex; gap: 14px; align-items: flex-start; }
-.deckhead img { width: 110px; border-radius: 6px; flex: none; }
-@media (max-width: 420px) { .deckhead img { width: 84px; } }
-@media (max-width: 360px) { .deckhead img { width: 64px; } }
-.deckhead p, .deckmeta p { margin: 2px 0; color: var(--muted); font-size: .9rem; }
-.deckhead { align-items: center; }
-#deckCard { scroll-margin-top: 4.5rem; }
-.deckcard h3 { margin: 0 0 4px; font-size: 1.25rem; line-height: 1.25; overflow-wrap: anywhere; }
+.deckcard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 0 0 1.1rem; overflow: clip; }
+.deckcard > *, .decktext { min-width: 0; }
+.deckcard > :not(.deckhead) { margin-inline: 1.2rem; }
+.deckhead { position: relative; padding: 1.1rem 1.2rem 0; }
+.deckhead .deckart { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.deckhead.has-art { min-height: 13rem; display: flex; align-items: flex-end; padding: 1.2rem; }
+.deckhead.has-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(15,26,22,.88) 0%, rgba(15,26,22,.55) 45%, rgba(15,26,22,0) 80%); }
+.decktext { position: relative; z-index: 1; }
+.deckhead p { margin: 2px 0; color: var(--muted); font-size: .95rem; }
+.deckcard h3 { margin: 0 0 4px; font: 400 1.6rem/1.15 var(--f-display); overflow-wrap: anywhere; }
+.deckhead.has-art h3, .deckhead.has-art p, .deckhead.has-art .eyebrow { color: #f7f5ee; }
+.deckhead.has-art .eyebrow { opacity: .85; }
 .deckcard .eyebrow { margin-bottom: .45rem; }
-.deckcard .deckacts { display: flex; flex-wrap: wrap; gap: 0 1.2rem; margin-top: 4px; }
+.deckcard .deckacts { display: flex; flex-wrap: wrap; gap: 0 1.2rem; margin-top: -.4rem; margin-bottom: 0; }
 .deckcard .deckacts a, .linkbtn { display: inline-flex; align-items: center; min-height: 44px; font: 600 .95rem/1.2 var(--f-body); color: var(--brand-2); }
 .linkbtn { background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; align-self: flex-start; }
-.diffs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; }
-.diffs li { background: var(--bg); border-radius: 12px; padding: .7rem .85rem; display: grid; gap: .15rem; }
-.diffs b { font: 400 2.1rem/1 var(--f-display, Gloock, serif); color: var(--mine); }
-.diffs span { font-weight: 700; }
-.diffs small, .diffnote { color: var(--muted); font-size: .85rem; }
+.decknote { margin-block: 0; color: var(--muted); font-size: .85rem; }
+.diffs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.diffs li { background: var(--bg); border-radius: 12px; padding: .7rem .75rem; display: grid; gap: .15rem; align-content: start; }
+.diffs b { font: 700 2.1rem/1 var(--f-body); letter-spacing: -.02em; }
+.diffs .up b { color: var(--good); }
+.diffs .down b { color: var(--bad); }
+.diffs span { font-weight: 700; overflow-wrap: anywhere; }
+.diffs small, .diffnote { color: var(--muted); font-size: .82rem; }
+@media (max-width: 420px) { .diffs li { padding: .6rem .55rem; } .diffs b { font-size: 1.7rem; } .diffs span { font-size: .9rem; } }
 #deckPics h4 { margin: .9rem 0 .4rem; font: 700 .95rem/1.2 var(--f-body); }
 #deckPics h4 span { color: var(--muted); font-weight: 500; margin-left: .3rem; }
 .scroll.strip { display: flex; gap: .45rem; overflow-x: auto; background: none; border: 0; border-radius: 0; padding: 0 0 .4rem; scroll-snap-type: x proximity; }
@@ -160,7 +166,21 @@ table.cross .mine-col { color: var(--mine); font-weight: 600; }
 .strip img { width: 92px; height: auto; aspect-ratio: 146 / 204; border-radius: 5px; display: block; background: var(--surface); }
 .strip .noimg { display: flex; align-items: center; justify-content: center; text-align: center; width: 92px; aspect-ratio: 146 / 204; border-radius: 5px; background: var(--surface); font-size: .72rem; padding: .3rem; }
 .strip figcaption { position: absolute; right: 4px; bottom: 4px; background: var(--ink); color: var(--card); font: 700 .75rem/1 var(--f-body); padding: .2rem .35rem; border-radius: 999px; }
+/* Laptop: the whole deck shows, wrapped (no cut-off rows), and the differences sit beside it. */
+@media (min-width: 700px) {
+  .scroll.strip { flex-wrap: wrap; overflow: visible; gap: .4rem; }
+  .strip figure, .strip img, .strip .noimg { width: 76px; }
+  .deckhead.has-art { min-height: 15rem; }
+}
+@media (min-width: 900px) {
+  .deckcard.has-diffs { grid-template-columns: minmax(0, 1fr) 15rem; column-gap: 0; }
+  .has-diffs .deckhead, .has-diffs .deckacts, .has-diffs .decknote { grid-column: 1 / -1; }
+  .has-diffs #deckDiffs { grid-column: 2; grid-row: 3; margin-left: 0; position: sticky; top: 4.5rem; align-self: start; }
+  .has-diffs #deckPics { grid-column: 1; grid-row: 3; }
+  .has-diffs #deckDiffs .diffs { grid-template-columns: 1fr; }
+}
 #table { scroll-margin-top: 4.5rem; }
+#deckCard { scroll-margin-top: 4.5rem; }
 .combo { display: flex; flex-direction: column; gap: .45rem; }
 .combo .pics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; max-width: 26rem; }
 .combo figure { margin: 0; position: relative; min-width: 0; }

@@ -3,7 +3,7 @@
 // Works from three places: the link box in "Your deck", a link pasted on its own into the list box, and a link
 // typed into the commander box at the top. Kept apart from app.js: this file only drives the page's own
 // controls, so if it fails the rest of the page still works.
-import { parseDeckLink, looksLikeDeckLink, deckToText, deckTitle, countCards, SITES } from './deck-import.js';
+import { parseDeckLink, findDeckLink, looksLikeDeckLink, deckToText, deckTitle, countCards, SITES } from './deck-import.js';
 import { slugFromInput, frontFace, TYPE_ORDER } from './classify.js';
 
 const $ = (s) => document.querySelector(s);
@@ -19,7 +19,7 @@ function setStatus(el, msg, isError = false) {
   el.classList.toggle('error', isError);
 }
 
-const BAD_LINK = 'That link has no deck in it. Use a link to a public Moxfield or Archidekt deck, like moxfield.com/decks/… or archidekt.com/decks/…';
+const BAD_LINK = 'That link has no deck in it. Use a link to a public Moxfield or Archidekt deck, like moxfield.com/decks/… or archidekt.com/decks/…, or paste the list instead.';
 
 let busy = false;
 const fetched = new Set();   // links read in this visit: reading one again skips the short shared cache
@@ -56,6 +56,7 @@ function runSearch(input) {
   return new Promise((resolve) => {
     const go = $('#go'), status = $('#status');
     $('#commander').value = input;
+    heroHint();
     const done = () => resolve(!status.classList.contains('error') && !$('#results').hidden);
     const obs = new MutationObserver(() => { if (!go.disabled) { obs.disconnect(); done(); } });
     obs.observe(go, { attributes: true, attributeFilter: ['disabled'] });
@@ -79,28 +80,28 @@ function showCard(deck, link) {
   const how = deck.site === 'moxfield'
     ? 'Moxfield decks come through Commander Spellbook, which gives the commander and main deck only: no deck name and no sideboard.'
     : (when ? `Last changed on Archidekt ${when}.` : '');
+  card.classList.remove('has-diffs');
   card.innerHTML = `
     <div class="deckhead">
-      <img alt="" hidden>
-      <div>
+      <img class="deckart" alt="" hidden>
+      <div class="decktext">
         <p class="eyebrow">Imported from ${esc(label)}</p>
         <h3>${esc(deckTitle(deck))}</h3>
         <p>${esc(bits.join(' · '))}</p>
       </div>
     </div>
-    <div class="deckmeta">
-      ${how ? `<p>${esc(how)}</p>` : ''}
-      <p class="deckacts"><a href="${esc(deck.url)}" target="_blank" rel="noopener">Open on ${esc(label)}</a><button type="button" class="linkbtn" id="deckAgain">Import again</button><a href="#breakdown">See the full table</a></p>
-    </div>
+    <p class="deckacts"><a href="${esc(deck.url)}" target="_blank" rel="noopener">Open on ${esc(label)}</a><button type="button" class="linkbtn" id="deckAgain">Import again</button><a href="#breakdown">See the full table</a></p>
     <div id="deckDiffs"></div>
-    <div id="deckPics"></div>`;
-  // The commander's picture shows only once it has loaded: never an empty box.
+    <div id="deckPics"></div>
+    ${how ? `<p class="decknote">${esc(how)}</p>` : ''}`;
+  // The commander's art fills the top of the card once it has loaded: never an empty box.
   const first = deck.commanders?.[0]?.name;
-  const img = card.querySelector('img');
+  const img = card.querySelector('.deckart');
+  const head = card.querySelector('.deckhead');
   if (first) {
-    img.addEventListener('load', () => { img.hidden = false; }, { once: true });
+    img.addEventListener('load', () => { img.hidden = false; head.classList.add('has-art'); }, { once: true });
     img.addEventListener('error', () => img.remove(), { once: true });
-    img.src = `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(frontFace(first))}&format=image&version=small`;
+    img.src = `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(frontFace(first))}&format=image&version=art_crop`;
   } else img.remove();
   card.querySelector('#deckAgain').addEventListener('click', () => importFlow(link, { then: 'compare', statusEl: $('#deckLinkStatus') }));
   card.hidden = false;
@@ -118,10 +119,11 @@ function showDiffs() {
   }).filter(r => r.label && Math.abs(r.diff) >= 1 && !/excluding commander|unknown/i.test(r.label));
   rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
   const top = rows.slice(0, 3);
+  $('#deckCard').classList.add('has-diffs');
   if (!top.length) { box.innerHTML = '<p class="diffnote">This deck matches the average deck on every row.</p>'; return; }
   const fmt = (n) => (Math.round(n * 10) / 10).toString();
   box.innerHTML = `<p class="eyebrow">Biggest differences from the average</p>
-    <ul class="diffs">${top.map(r => `<li><b>${r.diff > 0 ? '+' : '−'}${fmt(Math.abs(r.diff))}</b><span>${esc(r.label)}</span><small>${fmt(r.mine)} in yours, ${fmt(r.avg)} on average</small></li>`).join('')}</ul>`;
+    <ul class="diffs">${top.map(r => `<li class="${r.diff > 0 ? 'up' : 'down'}"><b>${r.diff > 0 ? '+' : '−'}${fmt(Math.abs(r.diff))}</b><span>${esc(r.label)}</span><small>${fmt(r.mine)} in yours, ${fmt(r.avg)} on average</small></li>`).join('')}</ul>`;
 }
 
 // The deck as card pictures, one row per card type. Pictures load as they scroll into view.
@@ -166,7 +168,8 @@ $('#editList')?.addEventListener('click', () => { foldList(false); $('#mydeck').
 // The differences describe the imported deck. Editing the list makes them out of date, so they go; a new
 // search with the same deck draws the table again, so they follow it.
 let edited = false;
-$('#mydeck')?.addEventListener('input', () => { edited = true; const d = $('#deckDiffs'); if (d) d.innerHTML = ''; });
+// Once the list is changed by hand the card no longer describes it, so it goes.
+$('#mydeck')?.addEventListener('input', () => { edited = true; const c = $('#deckCard'); if (c) c.hidden = true; });
 const tbody = $('#table tbody');
 if (tbody) new MutationObserver(() => {
   if (!edited && !$('#deckCard').hidden && $('#deckDiffs')?.innerHTML && !$('#table').classList.contains('hide-mine')) showDiffs();
@@ -182,7 +185,7 @@ function whenEnabled(btn) {
 
 // The whole import: read the deck, fill the list box, load the commander if needed, then compare.
 async function importFlow(text, { then = 'compare', statusEl }) {
-  const link = parseDeckLink(text);
+  const link = parseDeckLink(text) || findDeckLink(text);
   if (!link) return setStatus(statusEl, BAD_LINK, true);
   if (busy) return;
   busy = true;
@@ -210,13 +213,14 @@ async function importFlow(text, { then = 'compare', statusEl }) {
     const needSearch = $('#results').hidden || (want && slugFromInput(want) !== loadedSlug());
     if (needSearch) {
       if (!want) {
-        setStatus(statusEl, `This ${label} deck has no commander marked. Search for its commander above, then tap Compare.`, true);
+        setStatus(statusEl, `This ${label} deck has no commander marked. Search for its commander above, then tap Compare, or paste the list instead.`, true);
         return;
       }
       setStatus(statusEl, `Got ${countCards(deck.main)} cards. Loading the average ${want} deck…`);
       const ok = await runSearch(want);
       if (!ok) {
-        setStatus(statusEl, `Got the deck, but the average deck for ${want} did not load. See the message at the top.`, true);
+        // The search has put its own reason in the message at the top. Keep it there, and repeat it here.
+        if (statusEl !== $('#status')) setStatus(statusEl, `Got the deck, but the average deck for ${want} did not load: ${$('#status').textContent}`, true);
         return;
       }
     }
@@ -270,13 +274,33 @@ document.addEventListener('submit', (e) => {
   importFlow(text, { then: 'compare', statusEl: $('#status') });
 }, true);
 
-// A deck link is not a card name: don't send it to the name suggestions.
+// A deck link typed at the top: the button says what will happen, a line says which deck site it is,
+// and the link is not sent to the card name suggestions.
+const GO_LABEL = $('#go')?.textContent || 'Get averages';
+let hinted = false;
+function heroHint() {
+  const go = $('#go'), status = $('#status');
+  if (!go || !status) return;
+  const link = findDeckLink($('#commander').value) || parseDeckLink($('#commander').value);
+  go.textContent = link ? 'Import deck' : GO_LABEL;
+  if (link) {
+    setStatus(status, `${SITES[link.site].label} deck link: Import deck reads it and compares it with the average.`);
+    hinted = true;
+  } else if (hinted) {
+    if (/deck link: Import deck/.test(status.textContent)) setStatus(status, '');
+    hinted = false;
+  }
+}
 document.addEventListener('input', (e) => {
-  if (e.target?.id !== 'commander' || !looksLikeDeckLink(e.target.value)) return;
+  if (e.target?.id !== 'commander') return;
+  heroHint();
+  if (!looksLikeDeckLink(e.target.value)) return;
   e.stopImmediatePropagation();
   const list = $('#suggest');
   if (list) list.innerHTML = '';
 }, true);
+// The page fills the box with the last search when it opens; the label follows what is there.
+heroHint();
 
 const saved = store.get('deckLink');
 if (saved && $('#deckLink') && typeof saved === 'string') $('#deckLink').value = saved;
