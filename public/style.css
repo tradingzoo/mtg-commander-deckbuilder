@@ -291,7 +291,7 @@ footer a { color: #dcab4c; }
     .swap-strip:has(li:nth-child(5)) { flex-direction: column; }
     .swap-strip:has(li:nth-child(5)) .swap-arrow { display: none; }
     .swap-strip:has(li:nth-child(5)) .swap-side { flex: none; }
-    .swap-strip:has(li:nth-child(5)) li { flex: 0 0 calc((100% - 4.2rem) / 8); max-width: 130px; }
+    .swap-strip:has(li:nth-child(5)) li { flex: 1 1 0; min-width: 84px; max-width: 140px; }
   }
   .swap-count { font-weight: 600; text-wrap: pretty; }
   @media (max-width: 699px) {
