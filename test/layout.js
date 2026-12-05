@@ -104,7 +104,7 @@ try {
       // A direction kept while the bracket changes, where EDHREC has none: the page falls back to all decks and says so.
       await p.selectOption('#bracket', 'core');
       await p.click('#go');
-      await p.waitForFunction(() => /No Goblins decks for these filters/.test(document.querySelector('#status').textContent) && document.querySelector('.chip[data-theme=""]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5000 })
+      await p.waitForFunction(() => /no Goblins decks for this commander at these filters/.test(document.querySelector('#status').textContent) && document.querySelector('.chip[data-theme=""]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5000 })
         .catch(() => fails.push(`${tag} a direction missing at the new bracket did not fall back to all decks with a note`));
       await p.selectOption('#bracket', '');
       await p.click('#go');

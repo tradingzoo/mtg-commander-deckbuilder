@@ -35,18 +35,19 @@ export function shifts(rows, limit = 6) {
 
 // Cards that set a direction apart: in at least 25% of its decks, at least 10 points above their share in all
 // decks, ranked by how many times more often they show up here (so a staple everyone plays does not lead).
-// A card missing from the all-decks list is under that list's lowest share (`floor`): "under 3% of all".
-export function definingCards(themeCards, allCards, { limit = 8, minShare = 0.25, minBoost = 0.1, exclude = [] } = {}) {
-  const list = allCards || [];
-  const all = new Map(list.map(c => [c.name.toLowerCase(), share(c)]));
-  const floor = list.length ? Math.max(0.01, Math.min(...list.map(share).filter(x => x > 0))) : 0.01;
+// EDHREC's all-decks list is cut per section, not at a share, so a card missing from it has no known share.
+// Its decks in this direction are also all-decks decks at the same filters, so it is in AT LEAST that many of
+// `allDecks`: that lower bound is shown ("at least 2% of all decks") and used for the ranking.
+export function definingCards(themeCards, allCards, { limit = 8, minShare = 0.25, minBoost = 0.1, exclude = [], allDecks = 0 } = {}) {
+  const all = new Map((allCards || []).map(c => [c.name.toLowerCase(), share(c)]));
   const skip = new Set(exclude.map(n => frontFace(n).toLowerCase()));
   return (themeCards || [])
     .filter(c => share(c) >= minShare && !skip.has(frontFace(c.name).toLowerCase()))
     .map(c => {
       const known = all.has(c.name.toLowerCase());
-      const everywhere = known ? all.get(c.name.toLowerCase()) : floor;
-      return { ...c, here: share(c), everywhere, under: !known, times: share(c) / Math.max(everywhere, 0.01) };
+      const total = Math.max(allDecks, c.of || 0);
+      const everywhere = known ? all.get(c.name.toLowerCase()) : total > 0 ? c.decks / total : 0;
+      return { ...c, here: share(c), everywhere, atLeast: !known, times: share(c) / Math.max(everywhere, 0.01) };
     })
     .filter(c => c.here - c.everywhere >= minBoost)
     .sort((x, y) => y.times - x.times || y.here - x.here || x.name.localeCompare(y.name))

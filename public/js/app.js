@@ -14,6 +14,8 @@ const cardCache = new Map();   // lowercase name -> card
 const state = { avg: null, mine: null, commander: null, open: new Set(), cross: null, theme: null, all: null };
 // Set by a tap on a direction chip just before the search runs again; undefined = not a chip tap.
 let nextTheme;
+// Set by the example on the home screen: search like a typed name, in this direction.
+let exampleTheme = null;
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -99,9 +101,10 @@ $('#search').addEventListener('submit', async (e) => {
   const fromChip = nextTheme !== undefined;
   const last = store.get('last');
   let theme = fromChip ? nextTheme
-    : themeFromInput(input) || (state.commander ? (state.commander.slug === slug ? state.theme : null)
+    : themeFromInput(input) || exampleTheme || (state.commander ? (state.commander.slug === slug ? state.theme : null)
       : (last?.theme && slugFromInput(last.input || '') === slug ? last.theme : null)) || null;
   nextTheme = undefined;
+  exampleTheme = null;
   // A chip tap reports in the Direction card, where the person is looking; a search reports under the form.
   const status = fromChip ? $('#dirStatus') : $('#status');
   if (!slug) return setStatus(status, 'Enter a commander name.', true);
@@ -117,9 +120,10 @@ $('#search').addEventListener('submit', async (e) => {
     let note = '';
     let data = await api(`/api/edhrec?${params}`);
     let allData = null;
-    const themeName = (t) => (data.themes || []).concat(state.commander?.themes || []).find(x => x.slug === t)?.value || t.replace(/-/g, ' ');
+    const themeName = (t) => (data.themes || []).concat(state.commander?.themes || []).find(x => x.slug === t)?.value
+      || t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
     // A direction kept from another bracket or budget, or from an old link, that EDHREC has no decks for here.
-    const goBack = (t) => { note = `No ${themeName(t)} decks for these filters, so this shows all decks.`; theme = null; };
+    const goBack = (t) => { note = `EDHREC has no ${themeName(t)} decks for this commander${bracket || budget ? ' at these filters' : ''}, so this shows all decks.`; theme = null; };
     if (theme && !(data.themes || []).some(t => t.slug === theme)) goBack(theme);
     if (theme) {
       const themed = new URLSearchParams(params);
@@ -138,7 +142,7 @@ $('#search').addEventListener('submit', async (e) => {
     setStatus(status, `Looking up ${new Set([...entries, ...allEntries].map(x => x.name)).size} cards on Scryfall…`);
     const missing = await loadCards([...entries, ...allEntries].map(x => x.name));
     // Pictures for the cards that define the direction (some are not in either average deck).
-    if (allData) await loadCards(definingCards(data.cards, allData.cards, { exclude: commandersOf(data, input) }).map(c => c.name)).catch(() => []);
+    if (allData) await loadCards(definingCards(data.cards, allData.cards, { exclude: commandersOf(data, input), allDecks: Number(allData.commander.num_decks) || 0 }).map(c => c.name)).catch(() => []);
     if (state.commander?.slug !== data.slug) dirAll = false;
 
     state.commander = data;
@@ -441,8 +445,11 @@ function renderDirection() {
   }
   const n = themeDecks();
   const all = state.all;
-  const defining = all && n >= TINY_SAMPLE ? definingCards(data.cards, all.data.cards, { exclude: commandersOf(data) }) : [];
-  const lead = defining.map(d => lookup(cardCache, d.name)).find(card => card?.art);
+  const defining = all && n >= TINY_SAMPLE ? definingCards(data.cards, all.data.cards, { exclude: commandersOf(data), allDecks: Number(all.data.commander.num_decks) || 0 }) : [];
+  // The banner shows a card from inside the direction (a Dwarf for Dwarves) when one of them is.
+  const leadWord = themeWord(themeLabel());
+  const withArt = defining.map(d => lookup(cardCache, d.name)).filter(card => card?.art);
+  const lead = withArt.find(card => mentions(card, leadWord)) || withArt[0];
   const lines = [`<div class="dirtop">${lead ? `<figure><img src="${esc(lead.art)}" alt="" loading="lazy"><figcaption>${esc(lead.name)}${lead.artist ? ` · art by ${esc(lead.artist)}` : ''}</figcaption></figure>` : ''}
     <div><h3>${esc(themeLabel())}</h3><p class="muted">${n ? `${Number(n).toLocaleString()} deck${n === 1 ? '' : 's'} built this way` : ''}${where ? ` · ${esc(where)}` : ''}${all ? ` · out of ${Number(all.data.commander.num_decks || 0).toLocaleString()}` : ''}</p></div></div>`];
   if (n && n < SMALL_SAMPLE) lines.push(`<p class="warnline">Only ${n} deck${n === 1 ? '' : 's'} built this way, so these numbers are rough.</p>`);
@@ -454,7 +461,7 @@ function renderDirection() {
     const word = themeWord(themeLabel());
     const about = (list) => list.reduce((k, e) => k + (commandersOf(data).includes(e.name) ? 0 : mentions(lookup(cardCache, e.name), word) ? e.qty : 0), 0);
     const own = word ? { label: `Cards about ${themeLabel()}`, a: about(all.entries), b: about(state.avgEntries || []) } : null;
-    const moved = [...(own && (own.a || own.b) ? [{ ...own, d: own.b - own.a }] : []), ...shifts(rows)];
+    const moved = [...(own && Math.abs(own.b - own.a) >= 2 ? [{ ...own, d: own.b - own.a }] : []), ...shifts(rows)];
     const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '±') + fmt(Math.abs(Number(d.toFixed(2))));
     lines.push('<h4>What it changes, against all decks</h4>');
     lines.push(moved.length
@@ -466,7 +473,7 @@ function renderDirection() {
       lines.push(`<h4>Cards that define it</h4><ul class="defgrid">${defining.map(d => {
         const card = lookup(cardCache, d.name);
         const img = card?.image ? `<img src="${esc(card.image)}"${card.image_normal ? ` srcset="${esc(card.image)} 146w, ${esc(card.image_normal)} 488w" sizes="(max-width: 480px) 45vw, 170px"` : ''} alt="" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>';
-        return `<li>${img}<span>${esc(d.name)}</span><small>${pct(d.here)} of these decks<br>${d.under ? 'under ' : ''}${pct(d.everywhere)} of all decks</small></li>`;
+        return `<li>${img}<span>${esc(d.name)}</span><small>${pct(d.here)} of these decks<br>${d.atLeast ? 'at least ' : ''}${pct(d.everywhere)} of all decks</small></li>`;
       }).join('')}</ul>`);
     }
   } else {
@@ -638,6 +645,15 @@ $('#table').addEventListener('click', (e) => {
 
 
 // ---------- start ----------
+
+// The home screen's example: Dáin of the Ancient Halls built around Equipment.
+$('#tryExample')?.addEventListener('click', () => {
+  $('#commander').value = 'Dáin of the Ancient Halls';
+  $('#bracket').value = '';
+  $('#budget').value = '';
+  exampleTheme = 'equipment';
+  $('#search').requestSubmit();
+});
 
 const last = store.get('last');
 if (last) {

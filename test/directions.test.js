@@ -26,23 +26,29 @@ test('directions: shifts keep moves of 2+ cards (0.25 mana value), biggest first
 
 test('directions: defining cards lead with what shows up most times more often, not with staples', () => {
   const all = [{ name: 'Staple', decks: 65, of: 100 }, { name: 'Niche', decks: 10, of: 100 }, { name: 'Low', decks: 30, of: 100 },
-    { name: 'Small', decks: 3, of: 100 }, { name: 'Flat', decks: 52, of: 100 }];
+    { name: 'Small', decks: 1, of: 100 }, { name: 'Flat', decks: 52, of: 100 }];
   const theme = [
     { name: 'Staple', decks: 8, of: 10 },   // 80% vs 65%: 1.2 times
     { name: 'Niche', decks: 4, of: 10 },    // 40% vs 10%: 4 times
     { name: 'Low', decks: 2, of: 10 },      // under 25% of the direction: out
-    { name: 'Missing', decks: 5, of: 10 },  // not on the all-decks list: under its 3% floor
+    { name: 'Missing', decks: 3, of: 10 },  // not on the all-decks list: at least 3 of the 100 decks
     { name: 'Flat', decks: 6, of: 10 },     // 60% vs 52%: under 10 points, out
     { name: 'Cmd', decks: 10, of: 10 },
   ];
-  const out = definingCards(theme, all, { exclude: ['Cmd'] });
+  const out = definingCards(theme, all, { exclude: ['Cmd'], allDecks: 100 });
   assert.deepEqual(out.map(c => c.name), ['Missing', 'Niche', 'Staple']);
-  assert.equal(out[0].under, true);
-  assert.equal(Math.round(out[0].everywhere * 100), 3, 'a missing card shows the list floor, not 0%');
-  assert.equal(out[1].under, false);
+  assert.equal(out[0].atLeast, true);
+  assert.equal(out[0].everywhere, 0.03, 'a missing card shows its lower bound, never the list floor');
+  assert.equal(out[1].atLeast, false);
   assert.equal(Math.round(out[1].here * 100), 40);
-  assert.deepEqual(definingCards(theme, [], { exclude: ['Cmd'] }).map(c => c.name).slice(0, 1), ['Staple'], 'no all-decks list: every card is "under 1%"');
   assert.deepEqual(definingCards(null, all), []);
+});
+
+test('directions: real case, Hellkite Charger in 4 of 13 Extra Combats decks of 201 (Dáin, Bracket 3)', () => {
+  const out = definingCards([{ name: 'Hellkite Charger', decks: 4, of: 13 }], [{ name: 'Sol Ring', decks: 190, of: 201 }], { allDecks: 201 });
+  assert.equal(out.length, 1);
+  assert.equal(Math.round(out[0].everywhere * 1000) / 10, 2, 'at least 2% of all decks, not "under 1%"');
+  assert.equal(out[0].atLeast, true);
 });
 
 test('directions: gems are lesser-played but tied to the commander, never sorted by play count', () => {
