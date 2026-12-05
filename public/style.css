@@ -287,6 +287,11 @@ footer a { color: #dcab4c; }
     .swap-card > span { font-size: .86rem; }
     .swap-strip:not(.one) .swap-arrow { display: grid; align-self: center; }
     .swap-strip:not(.one) .swap-arrow::before { content: "→"; }
+    /* Five or more on a side: side by side they get too thin, so out sits above in, each on its own full row. */
+    .swap-strip:has(li:nth-child(5)) { flex-direction: column; }
+    .swap-strip:has(li:nth-child(5)) .swap-arrow { display: none; }
+    .swap-strip:has(li:nth-child(5)) .swap-side { flex: none; }
+    .swap-strip:has(li:nth-child(5)) li { flex: 0 0 calc((100% - 4.2rem) / 8); max-width: 130px; }
   }
   .swap-count { font-weight: 600; text-wrap: pretty; }
   @media (max-width: 699px) {

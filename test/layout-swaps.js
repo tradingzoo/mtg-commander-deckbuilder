@@ -55,6 +55,11 @@ const check = (p, w) => p.evaluate((w) => {
     const want = innerWidth < 700 ? 1 : innerWidth < 1100 ? 2 : 3;
     if (cols !== want) bad.push(`grid has ${cols} columns at ${innerWidth} px, want ${want}`);
   }
+  // Cards in the strip never overlap each other (eight a side once squeezed into half the width).
+  const cards = [...box.querySelectorAll('.swap-strip li')].map(li => li.getBoundingClientRect()).filter(r => r.width);
+  const overlap = cards.some((a, i) => cards.slice(i + 1).some(b => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+  const spillName = [...box.querySelectorAll('.swap-strip li')].some(li => [...li.querySelectorAll('*')].some(el => { const r = el.getBoundingClientRect(), l = li.getBoundingClientRect(); return r.width && (r.right > l.right + 1 || r.left < l.left - 1); }));
+  if (overlap || spillName) bad.push('cards in the strip overlap or run out of their place');
   const cut = [...box.querySelectorAll('.swap-chip, .swap-card > span, .swap-name, .swap-qty')].filter(el => el.getBoundingClientRect().width && el.scrollWidth > el.clientWidth + 1);
   if (cut.length) bad.push('cut-off text: ' + cut.slice(0, 3).map(el => el.textContent.trim().slice(0, 20)).join(', '));
   return bad;
