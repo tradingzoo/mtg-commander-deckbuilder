@@ -46,7 +46,7 @@ const HTML_NAME = '<img src=x onerror=alert(1)>';
 
 const spill = (p, w) => p.evaluate((w) => [...document.querySelectorAll('body *')].filter(el => {
   const r = el.getBoundingClientRect();
-  if (!r.width || el.closest('.scroll, datalist, script, style')) return false;
+  if (!r.width || el.closest('.scroll, datalist, script, style, details:not([open]) > :not(summary)')) return false;
   return r.right > w + 1 || r.left < -1;
 }).slice(0, 5).map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.className ? '.' + String(el.className).split(' ')[0] : '')), w);
 const wide = (p, w) => p.evaluate((w) => document.documentElement.scrollWidth > w + 1, w);
@@ -189,6 +189,7 @@ try {
       // Rename by keyboard: a taken name is refused, Escape cancels, a free name is kept.
       const row = (n) => p.locator('#dkList .dk-row').filter({ has: p.locator('.dk-name', { hasText: n }) });
       await row('Krenko, Mob Boss').first().locator('summary[data-act="menu"]').click();
+      { const s = await spill(p, w); if (s.length) fails.push(`${tag} the open ⋯ menu spills off the side: ${s.join(', ')}`); }
       await row('Krenko, Mob Boss').first().locator('[data-act="rename"]').click();
       const field = p.locator('#dkList .dk-rename input');
       await field.fill('chulane, teller of tales');

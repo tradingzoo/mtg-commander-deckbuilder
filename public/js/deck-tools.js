@@ -15,6 +15,14 @@ import { priceKey, CURRENCIES, deckPrice, money, rateFor } from './prices.js';
 const $ = (s) => document.querySelector(s);
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// The sticky header's height changes with the screen width (it is 55 px on most phones, 63 px at 412 px),
+// so jumps to the results keep clear of it by measuring it instead of guessing.
+{
+  const head = document.querySelector('header.top');
+  const mark = () => document.documentElement.style.setProperty('--dk-head', `${Math.ceil(head.getBoundingClientRect().height)}px`);
+  if (head) { mark(); if ('ResizeObserver' in window) new ResizeObserver(mark).observe(head); }
+}
+
 // h('p', { class: 'note' }, 'text', child, ...): strings become text nodes, so nothing typed by a person is read as HTML.
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
