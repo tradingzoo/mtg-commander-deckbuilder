@@ -382,6 +382,14 @@ test('wipes: one that clears creatures comes before one that does not, and a che
   assert.ok(ori.why.includes('It clears artifacts and enchantments, not creatures.'), ori.why.join(' | '));
 });
 
+test('wipes: a creature wipe beats Ori even when Ori, a creature, also fills a creature shortfall', () => {
+  // Creatures 1 against 3 and board wipes 0 against 2: Ori would close both rows, Settle only one.
+  const r = swaps({ ...W13, avg: ['4 Plains', '1 Settle the Wreckage', '1 Kindred Judgment', '1 Goblin Chieftain', '1 Goblin Warchief', '1 Goblin Matron'],
+    main: ['4 Plains', '1 Goblin Chieftain', '1 Sol Ring', '1 Thought Vessel', '1 Mind Stone'], target: 9, side: ['1 Settle the Wreckage'],
+    pool: [played('Ori, Plate Stacker', 0.62, 0.55), played('Settle the Wreckage', 0.15, 0.12)] });
+  assert.equal(r.adds[0].name, 'Settle the Wreckage', names(r.adds).join(', '));
+});
+
 test('cuts: a role the list runs more of goes first in the reasons, and a "make room" cut names its row', () => {
   // 2 over size; creatures run 3 against 1, and Goblin Matron is also a tutor the average list does not run.
   const r = swaps({ target: 5, avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Siege-Gang Commander', '1 Goblin Matron', '1 Goblin Warchief'] });
@@ -390,7 +398,7 @@ test('cuts: a role the list runs more of goes first in the reasons, and a "make 
   assert.equal(matron.why[0], 'It is a tutor: you run 1, the average runs 0, so this leaves you level.');
   // A list where every extra card has a needed role: the cut says which row it comes from.
   const room = swaps({ target: 6, avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Goblin Chieftain', '1 Enlightened Tutor', '1 Gamble'], identity: ['R', 'W'] });
-  assert.match(room.cuts[0].why[0], /^Makes room for the adds\. .* so this one comes from creatures\. Creatures: you run 1, the average runs 1\.$/);
+  assert.match(room.cuts[0].why[0], /^Makes room for the adds\. Your extra cards all fill roles you need, so this comes from creatures instead\. Creatures: you run 1, the average runs 1\.$/);
   for (const c of [...r.cuts, ...room.cuts]) for (const w of c.why) assert.doesNotMatch(w, /Nothing else can go/);
 });
 

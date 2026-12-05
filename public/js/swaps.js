@@ -208,9 +208,9 @@ export function suggestSwaps(input) {
   // How many of a card's rows it would leave 2 or more over the average (a draw artifact for a list that
   // already runs extra card draw). Such a card waits behind one that only fills what is short.
   const strain = (c) => rowsFor(c).filter(k => now(k) + 1 >= GAP).length;
-  // Adds that close a row that is 2 or more short, best first: the card that closes two rows at once,
-  // then a card the player already has, then a wipe that hits creatures before one that does not, then a role
-  // card under 6 mana before a costlier one, then a card that pushes no other row over, then EDHREC's
+  // Adds that close a row that is 2 or more short, best first: a wipe that hits creatures before one that does
+  // not (even when that one also fills a second row: Ori, Plate Stacker is a creature), then the card that closes
+  // two rows at once, then a card the player already has, then a role card under 6 mana before a costlier one, then a card that pushes no other row over, then EDHREC's
   // synergy, then how many decks play it.
   const partWipe = (c, fills) => (fills.includes('Board wipes') && !hitsCreatures(c) ? 1 : 0);
   const late = (c, fills) => (fills.some(k => rows[k].kind === 'role') && c.cmc >= LATE ? 1 : 0);
@@ -221,7 +221,7 @@ export function suggestSwaps(input) {
       if (c.type === 'Land' && !(need('Land') > 0)) continue;   // a land only ever fills a land shortfall
       const fills = rowsFor(c).filter(k => need(k) > 0);
       if (!fills.length) continue;
-      out.push({ c, fills, rank: [fills.length, c.side ? 1 : 0, -partWipe(c, fills), -late(c, fills), -strain(c), band(c), c.share || 0] });
+      out.push({ c, fills, rank: [-partWipe(c, fills), fills.length, c.side ? 1 : 0, -late(c, fills), -strain(c), band(c), c.share || 0] });
     }
     return out.sort(byRank);
   };
@@ -305,7 +305,7 @@ export function suggestSwaps(input) {
     const { c, tier } = o;
     const why = [];
     if (tier === 2) why.push(rowLine(c.type));
-    if (tier === 1) why.push(`Makes room for the adds. Every card in the rows you run 2 or more extra of has a role you need, so this one comes from ${LABELS[c.type].toLowerCase()}. ${rowLine(c.type)}`);
+    if (tier === 1) why.push(`Makes room for the adds. Your extra cards all fill roles you need, so this comes from ${LABELS[c.type].toLowerCase()} instead. ${rowLine(c.type)}`);
     if (c.basic) why.push(`You run ${c.qty} ${c.name}; the average list runs ${avgLands.get(c.key)?.qty || 0}.`);
     else {
       if (!c.roles.length && c.type !== 'Land') why.push('It fills none of the six roles in the table.');
