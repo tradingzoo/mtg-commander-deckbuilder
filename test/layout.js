@@ -192,6 +192,8 @@ try {
       await p.locator('#seats .cm').first().fill('Dáin of the Ancient Halls');
       await p.click('#start');
       await p.waitForSelector('.panel');
+      // Upright, long names and commanders wrap whole instead of ending in "…" (a phone held sideways keeps one line).
+      if (h >= 500) { const cutNames = await p.$$eval('.who .nm, .who .cmd', els => els.filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)); if (cutNames.length) fails.push(`${tag} tracker names cut: ${cutNames.join(', ')}`); }
       const tdk = await dark(p, ['body', '.center']);
       if (tdk.length) fails.push(`${tag} tracker dark where light mode wants light: ${tdk.join(', ')}`);
       const tsp = await spill(p, w);
