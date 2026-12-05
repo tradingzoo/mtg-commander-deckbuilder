@@ -1,5 +1,5 @@
 // Replaces global fetch with canned EDHREC/Scryfall answers (for tests and `npm run mock`).
-import { CARDS, EDHREC, COMBOS } from './fixtures.js';
+import { CARDS, EDHREC, COMBOS, LOVE_TIES } from './fixtures.js';
 import { ARCHIDEKT_JESKA, ARCHIDEKT_TNT } from './deck-fixtures.js';
 import { cardKey } from '../public/js/combos.js';
 import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED, GOODGAMES_SEALED, WARGAMERS_SEALED } from './sealed-fixtures.js';
@@ -31,6 +31,8 @@ export function installMockFetch() {
 
     if (u.hostname === 'json.edhrec.com') {
       const key = u.pathname.replace(/^\/pages\//, '').replace(/\.json$/, '');
+      if (key === 'cards/edhrec-forbids') return json(403, { error: 'Forbidden' });
+      if (key === 'cards/edhrec-down') return new Response('down', { status: 500 });
       return EDHREC[key] ? json(200, EDHREC[key]) : json(404, { error: 'Not found' });
     }
     // Sealed product lists (card finder's Sealed and Deals pages).
@@ -98,6 +100,13 @@ export function installMockFetch() {
     }
     if (u.hostname === 'open.er-api.com') return json(200, FX);
     if (u.hostname === 'api.scryfall.com') {
+      // "Cards you love" searches: Goblins + Equipment finds cards, Vehicles fails, anything else finds none.
+      if (u.pathname === '/cards/search' && /legal:commander/.test(u.searchParams.get('q') || '')) {
+        const q = u.searchParams.get('q');
+        if (/vehicle/.test(q)) return new Response('down', { status: 500 });
+        if (/goblin/.test(q) && /equipment/.test(q)) return json(200, { object: 'list', total_cards: LOVE_TIES.length, data: LOVE_TIES });
+        return json(404, { object: 'error', code: 'not_found' });
+      }
       if (u.pathname === '/cards/search' && /gimli of the glittering caves/i.test(u.searchParams.get('q') || '')) {
         return json(200, { object: 'list', data: GIMLI_PRINTS });
       }

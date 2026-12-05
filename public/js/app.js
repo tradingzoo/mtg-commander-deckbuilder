@@ -3,12 +3,20 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
+import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, shareOut, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE, shareLine, tieLabel } from './love.js';
+import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions, gems, gemSource, interactiveTags, GEM_RULES, GEM_MIN_SAMPLE } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const cardCache = new Map();   // lowercase name -> card
-const state = { avg: null, mine: null, commander: null, open: new Set(), cross: null };
+// theme: the chosen build direction (EDHREC theme slug) or null for all decks. all: the all-decks answer and
+// summary at the same filters, kept while a direction is chosen so the page can say what the direction changes.
+const state = { avg: null, mine: null, commander: null, open: new Set(), cross: null, theme: null, all: null };
+// Set by a tap on a direction chip just before the search runs again; undefined = not a chip tap.
+let nextTheme;
+// Set by the example on the home screen: search like a typed name, in this direction.
+let exampleTheme = null;
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -94,22 +102,64 @@ $('#search').addEventListener('submit', async (e) => {
   if (linked.budget) $('#budget').value = linked.budget;
   const bracket = $('#bracket').value;
   const budget = $('#budget').value;
-  const status = $('#status');
+  // The direction: a chip tap, else one in an EDHREC link, else the one already chosen for this commander
+  // (or remembered from the last visit). A different commander starts at all decks.
+  const fromChip = nextTheme !== undefined;
+  const last = store.get('last');
+  let theme = fromChip ? nextTheme
+    : themeFromInput(input) || exampleTheme || (state.commander ? (state.commander.slug === slug ? state.theme : null)
+      : (last?.theme && slugFromInput(last.input || '') === slug ? last.theme : null)) || null;
+  nextTheme = undefined;
+  exampleTheme = null;
+  // A chip tap reports in the Direction card, where the person is looking; a search reports under the form.
+  const status = fromChip ? $('#dirStatus') : $('#status');
   if (!slug) return setStatus(status, 'Enter a commander name.', true);
 
   $('#go').disabled = true;
-  setStatus(status, 'Getting the average deck from EDHREC…');
+  document.querySelectorAll('#dirChips button').forEach(b => { b.disabled = true; });
+  setStatus(status, theme ? 'Getting this direction\'s decks from EDHREC…' : 'Getting the average deck from EDHREC…');
   try {
     const params = new URLSearchParams({ slug });
     if (bracket) params.set('bracket', bracket);
     if (budget) params.set('budget', budget);
-    const data = await api(`/api/edhrec?${params}`);
+    // All decks first: it lists the directions EDHREC has at these filters, and the page compares against it.
+    let note = '';
+    let data = await api(`/api/edhrec?${params}`);
+    let allData = null;
+    const themeName = (t) => (data.themes || []).concat(state.commander?.themes || []).find(x => x.slug === t)?.value
+      || t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    // A direction kept from another bracket or budget, or from an old link, that EDHREC has no decks for here.
+    const goBack = (t) => { note = `EDHREC has no ${themeName(t)} decks for this commander${bracket || budget ? ' at these filters' : ''}, so this shows all decks.`; theme = null; };
+    if (theme && !(data.themes || []).some(t => t.slug === theme)) goBack(theme);
+    if (theme) {
+      const themed = new URLSearchParams(params);
+      themed.set('theme', theme);
+      try {
+        allData = data;
+        data = await api(`/api/edhrec?${themed}`);
+      } catch (err) {
+        if (!/no ".*" decks/i.test(err.message)) throw err;
+        data = allData; allData = null; goBack(theme);
+      }
+    }
 
     const entries = parseDecklist(data.deck.join('\n'));
-    setStatus(status, `Looking up ${entries.length} cards on Scryfall…`);
-    const missing = await loadCards(entries.map(x => x.name));
+    const allEntries = allData ? parseDecklist(allData.deck.join('\n')) : [];
+    setStatus(status, `Looking up ${new Set([...entries, ...allEntries].map(x => x.name)).size} cards on Scryfall…`);
+    const missing = await loadCards([...entries, ...allEntries].map(x => x.name));
+    // Pictures for the cards that define the direction (some are not in either average deck).
+    if (allData) await loadCards(definingCards(data.cards, allData.cards, { exclude: commandersOf(data, input), allDecks: Number(allData.commander.num_decks) || 0 }).map(c => c.name)).catch(() => []);
+    if (state.commander?.slug !== data.slug) dirAll = false;
+    // Every hidden-gem candidate is looked up, so the "interactive" switch filters the whole list.
+    setStatus(status, 'Looking up the hidden gems on Scryfall…');
+    await loadCards(gemCandidates(data, allData, input).map(c => c.name)).catch(() => []);
+    gemsShown = GEMS_STEP;
 
     state.commander = data;
+    state.lastInput = input;
+    state.theme = theme || null;
+    state.all = allData ? { data: allData, entries: allEntries, summary: analyze(allEntries, commandersOf(allData, input)) } : null;
+    state.avgEntries = entries;
     state.avg = analyze(entries, commandersOf(data, input));
     state.open.clear();
     state.cross = null;
@@ -118,17 +168,23 @@ $('#search').addEventListener('submit', async (e) => {
     // An emptied paste box means that deck is gone: a new search does not keep comparing it.
     if (!$('#mydeck').value.trim()) { state.mine = null; state.mineEntries = null; setStatus($('#compareStatus'), ''); }
     if (state.mineEntries) state.mine = analyze(state.mineEntries, state.mineOwnCommander ? [] : commandersOf(data, input));
-    store.set('last', { input, bracket, budget });
+    store.set('last', { input, bracket, budget, theme: state.theme });
 
     render();
-    setStatus(status, missing.length ? `Done. ${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : '');
+    if (fromChip) setStatus($('#status'), '');
+    // The fallback note goes in the Direction card only, where the page scrolls to.
+    setStatus(status, [fromChip ? note : '', missing.length ? `${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : ''].filter(Boolean).join(' '));
+    if (!fromChip) setStatus($('#dirStatus'), note);
+    $('#tryExample').hidden = true;   // the example is for an empty page
     $('#results').hidden = false;
     $('#sectionLinks').hidden = false;   // the header links only work once the sections exist
-    $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!fromChip) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    announceTheme();
   } catch (err) {
     setStatus(status, err.message, true);
   } finally {
     $('#go').disabled = false;
+    document.querySelectorAll('#dirChips button').forEach(b => { b.disabled = false; });
   }
 });
 
@@ -321,7 +377,7 @@ function render() {
   const pips = (c.color_identity.length ? c.color_identity : ['C']).map(x => `<span class="pip ${esc(x)}">${esc(x)}</span>`).join('');
   const b0 = bracketById(data.bracket);
   const BUDGET_LABELS = { budget: 'Budget', expensive: 'Expensive' };
-  const filters = [b0 ? `Bracket ${b0.number} · ${b0.name}` : data.bracket, BUDGET_LABELS[data.budget] || data.budget].filter(Boolean).join(' · ');
+  const filters = [b0 ? `Bracket ${b0.number} · ${b0.name}` : data.bracket, BUDGET_LABELS[data.budget] || data.budget, themeLabel() && `Direction: ${themeLabel()}`].filter(Boolean).join(' · ');
   $('#cmdr').innerHTML = `
     ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : ''}
     <div>
@@ -358,7 +414,433 @@ function render() {
   renderBracketNote();
   renderFacts();
   renderCurve();
+  renderDirection();
+  renderLove();
+  renderGems();
 }
+
+// ---------- hidden gems ----------
+
+const GEMS_STEP = 12;
+// A share with one decimal under 20%, so 14.9% never reads as the 15% limit.
+const share1 = (x) => (x < 0.2 ? `${(Math.floor(x * 1000) / 10).toFixed(1).replace(/\.0$/, '')}%` : pct(x));
+let gemsShown = GEMS_STEP;
+
+// The gem candidates for an answer: the direction's own card stats when it has enough decks, else all decks'.
+function gemCandidates(data, allData, input = '') {
+  const themeDecksNow = Number(data.commander?.num_decks) || 0;
+  const src = gemSource({ theme: data.theme, themeDecks: themeDecksNow, themeCards: data.cards, allCards: allData ? allData.cards : data.cards });
+  return gems(src.cards, { exclude: commandersOf(data, input) }).map(g => ({ ...g, fromAll: src.fromAll }));
+}
+
+function renderGems() {
+  const data = state.commander;
+  const list = gemCandidates(data, state.all?.data);
+  const colours = (data.commander.color_identity || []).join('/') || 'colourless';
+  const n = themeDecks();
+  const allN = state.all ? state.all.data.commander.num_decks : data.commander.num_decks;
+  const label = themeLabel();
+  const b = bracketById(data.bracket);
+  const fromAll = list[0]?.fromAll;
+  const where = label && !fromAll ? `${label} decks` : `${b ? `Bracket ${b.number} ` : ''}decks`;
+  $('#gemsLede').textContent = `Cards played in under ${pct(GEM_RULES.maxShare)} of ${data.commander.name || 'this commander'} ${where}, that still show up far more with it than in other ${colours} decks. Best fit first, never most played.`;
+  $('#gemsNote').textContent = label && fromAll
+    ? `${label} has only ${n} deck${n === 1 ? '' : 's'}${b ? ` at Bracket ${b.number}` : ''}, too few to find gems in, so these come from all ${Number(allN || 0).toLocaleString()} ${b ? `Bracket ${b.number} ` : ''}decks.`
+    : '';
+  const mine = new Set((state.mineEntries || []).map(e => frontFace(e.name).toLowerCase()));
+  const onlyInteractive = $('#gemsInteractive').checked;
+  const rows = list.map(g => ({ ...g, card: lookup(cardCache, g.name) })).map(g => ({ ...g, tags: interactiveTags(g.card) }))
+    .filter(g => !onlyInteractive || g.tags.length);
+  const shown = rows.slice(0, gemsShown);
+  const where2 = label && !fromAll ? `${label} decks` : `${b ? `Bracket ${b.number} ` : ''}decks`;
+  $('#gemsList').innerHTML = shown.length ? shown.map(g => {
+    const c = g.card;
+    const img = c?.image ? `<img src="${esc(c.image)}"${c.image_normal ? ` srcset="${esc(c.image)} 146w, ${esc(c.image_normal)} 488w" sizes="(max-width: 480px) 30vw, 146px"` : ''} alt="" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>';
+    const type = c?.type_line ? `<p class="type">${esc(c.type_line)}</p>` : '';
+    const tags = g.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join('') + (mine.has(frontFace(g.name).toLowerCase()) ? '<span class="gtag own">In your deck</span>' : '');
+    return `<li>${img}<div><h3>${c?.scryfall_uri ? `<a href="${esc(c.scryfall_uri)}" target="_blank" rel="noopener">${esc(g.name)}</a>` : esc(g.name)}</h3>${type}
+      <p>In ${g.decks.toLocaleString()} of ${g.of.toLocaleString()} ${esc(where2)} (${share1(g.share)})</p>
+      <p class="fit">+${Math.round(g.synergy * 100)} points more often than other ${esc(colours)} decks</p>${tags ? `<p class="gtags">${tags}</p>` : ''}</div></li>`;
+  }).join('') : `<li class="empty">${onlyInteractive ? 'None of these gems answer threats or bring the table in. Turn the switch off to see them all.' : 'No lesser-played cards stand out here yet.'}</li>`;
+  const left = rows.length - shown.length;
+  $('#gemsMore').hidden = left <= 0;
+  $('#gemsMore').textContent = `Show ${Math.min(GEMS_STEP, left)} more`;
+}
+
+$('#gemsInteractive').addEventListener('change', () => { gemsShown = GEMS_STEP; renderGems(); });
+$('#gemsMore').addEventListener('click', () => {
+  const first = gemsShown;
+  gemsShown += GEMS_STEP;
+  renderGems();
+  $(`#gemsList li:nth-child(${first + 1}) a, #gemsList li:nth-child(${first + 1})`)?.focus?.();
+});
+
+// ---------- cards you love ----------
+
+// The loved cards of the commander on screen (names), kept per commander in this browser.
+let loved = [];
+let lovedFor = null;   // the commander slug `loved` belongs to
+const loveData = new Map();   // lowercase name -> /api/love answer, { loading } before, { error } on failure
+const lovePicsAsked = new Set();
+let loveCombos = { key: '', data: null };   // Commander Spellbook answer for the in-colour loved cards
+const loveKey = (slug) => `cdb.loved.${slug}`;
+
+function commanderCard() {
+  const name = commandersOf(state.commander, state.lastInput)[0];
+  return lookup(cardCache, name) || { name, type_line: '', oracle_text: '', color_identity: state.commander.commander.color_identity || [] };
+}
+
+// Card stats for the commander: the direction's own first, then all decks' (where the direction has no row).
+function commanderStats() {
+  const data = state.commander;
+  const label = themeLabel();
+  const short = shortName(data.commander.name || '', { commander: true });
+  const b = bracketById(data.bracket);
+  const allWhere = `${short}${b ? ` Bracket ${b.number}` : ''}`;
+  const dir = (data.cards || []).map(c => ({ ...c, where: label ? `${short} ${label}` : allWhere }));
+  const all = state.all ? state.all.data.cards.map(c => ({ ...c, where: allWhere })) : [];
+  return { dir, all };
+}
+
+const colours = () => state.commander.commander.color_identity || [];
+const offOf = (name) => offColour(lookup(cardCache, name) || {}, colours());
+
+async function fetchLove(name) {
+  const k = name.toLowerCase();
+  if (loveData.has(k)) return;
+  loveData.set(k, { loading: true });
+  const slug = state.commander.slug;
+  try {
+    await loadCards([name]).catch(() => []);
+    const card = lookup(cardCache, name);
+    const ties = card && !offOf(name).length ? tieWords(commanderCard(), card) : null;
+    const q = `card=${encodeURIComponent(name)}${ties ? `&ties=${ties.join(',')}&colours=${colours().join('')}` : ''}`;
+    const d = await api(`/api/love?${q}`);
+    if (lovedFor !== slug) return;
+    loveData.set(k, { ...d, tieWords: ties });
+    const { dir, all } = commanderStats();
+    const picks = [...playedWithBoth(d.played, dir, { exclude: [name, ...loved], limit: 40 }), ...playedWithBoth(d.played, all, { exclude: [name, ...loved], limit: 40 })];
+    await loadCards(lesserPicks(picks, 12).map(p => p.name)).catch(() => []);
+  } catch (e) {
+    if (lovedFor !== slug) return;
+    loveData.set(k, { error: e.message || 'Could not load this card. Try again in a minute.' });
+  }
+  if (lovedFor === slug && loved.some(n => n.toLowerCase() === k)) renderLove();
+}
+
+// One Commander Spellbook call per change of the list, with only the cards the commander can play.
+async function fetchLoveCombos() {
+  const slug = state.commander.slug;
+  const main = loved.filter(n => lookup(cardCache, n) && !offOf(n).length);
+  const key = `${slug}|${main.join('|')}`;
+  if (!main.length || loveCombos.key === key) return;
+  loveCombos = { key, data: null };
+  try {
+    const data = await api('/api/combos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commanders: commandersOf(state.commander, state.lastInput), main }) });
+    if (loveCombos.key === key) { loveCombos.data = data; renderLove(); }
+  } catch {
+    if (loveCombos.key === key) { loveCombos.data = { error: true }; renderLove(); }
+  }
+}
+
+const tileImg = (src, alt = '') => (src ? `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>');
+const tileWrap = (uri, inner) => `<li>${uri ? `<a href="${esc(uri)}" target="_blank" rel="noopener">${inner}</a>` : `<div>${inner}</div>`}</li>`;
+
+function renderLove() {
+  const data = state.commander;
+  if (lovedFor !== data.slug) {
+    lovedFor = data.slug;
+    loveData.clear();
+    loveCombos = { key: '', data: null };
+    loved = (store.get(loveKey(data.slug)) || []).filter(n => typeof n === 'string').slice(0, MAX_LOVED);
+    setStatus($('#loveStatus'), '');
+    // Saved cards load one at a time, so a reload never fires five lookups at once.
+    if (loved.length) loadCards(loved).catch(() => []).then(async () => {
+      if (lovedFor !== data.slug) return;
+      renderLove();
+      fetchLoveCombos();
+      for (const n of [...loved]) { if (lovedFor !== data.slug) break; await fetchLove(n); }
+    });
+  }
+  const wantPics = [];
+  const cmd = commanderCard();
+  const short = shortName(cmd.name, { commander: true });
+  $('#loveLede').textContent = `Add up to ${MAX_LOVED} cards you want in the deck. See why each one fits ${short}, the lesser-played cards that link them, and combos.`;
+  $('#loveChips').innerHTML = loved.map(n => {
+    const off = offOf(n);
+    return `<button type="button" class="chip lovechip${off.length ? ' off' : ''}" data-remove="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}${off.length ? '<small>can’t play</small>' : ''}<span aria-hidden="true">×</span></button>`;
+  }).join('');
+  // Before any card is added: three hidden gems to try, one tap each.
+  const ideas = loved.length ? [] : gemCandidates(data, state.all?.data).map(g => g.name).filter(n => !/\bLand\b/.test(lookup(cardCache, n)?.type_line || 'Land')).slice(0, 3);
+  $('#loveIdeas').innerHTML = ideas.length ? `<p class="lsub">No favourites yet? Tap a hidden gem to try one:</p><ul class="ltiles ideas scroll">${ideas.map(n => {
+    const c = lookup(cardCache, n);
+    return `<li><button type="button" data-idea="${esc(n)}">${tileImg(c?.image_normal || c?.image)}<span class="tname">${esc(n)}</span><span class="twhy">+ Add</span></button></li>`;
+  }).join('')}</ul>` : '';
+  const avgCards = (state.avgEntries || []).map(e => ({ card: lookup(cardCache, e.name), qty: e.qty }));
+  const { dir, all } = commanderStats();
+  const label = themeLabel();
+  // Newest first, and cards the commander can play before the ones it can't.
+  const order = [...loved].reverse().sort((a, b) => (offOf(a).length > 0) - (offOf(b).length > 0));
+  const playable = order.filter(n => !offOf(n).length);
+  const combos = loveCombos.data && !loveCombos.data.error ? loveCombos.data : null;
+
+  // How the loved cards link to each other.
+  const lovedCards = playable.map(n => lookup(cardCache, n)).filter(Boolean);
+  const played = new Map(lovedCards.map(c => [c.name.toLowerCase(), loveData.get(c.name.toLowerCase())?.played || []]));
+  const known = new Set([...dir, ...all].map(c => c.name.toLowerCase()));   // the commander's lists hold only cards in its colours
+  const pairs = lovedCards.length > 1 ? pairLinks(lovedCards, { combos, played, inColour: (n) => known.has(String(n).toLowerCase()) }) : [];
+  const thumb = (n) => { const c = lookup(cardCache, n); return c?.image ? `<img src="${esc(c.image)}" alt="" width="44" height="61" loading="lazy">` : ''; };
+  $('#lovePairs').innerHTML = pairs.length ? `<h3>How your cards link</h3><ul>${pairs.map(p => `<li><span class="pthumbs" aria-hidden="true">${thumb(p.a)}${thumb(p.b)}</span><div><b>${esc(shortName(p.a))} + ${esc(shortName(p.b))}</b>${p.why.map(w => `<span>${esc(w)}</span>`).join('')}</div></li>`).join('')}</ul>` : '';
+
+  // Supporting cards, each shown once: under the loved card it is played with most.
+  const lists = shareOut(order.map(name => {
+    const d = loveData.get(name.toLowerCase());
+    if (!d?.played || offOf(name).length) return { name, picks: [] };
+    let picks = playedWithBoth(d.played, dir, { exclude: [name, ...loved], limit: 40 });
+    if (label) picks = [...picks, ...playedWithBoth(d.played, all, { exclude: [name, ...loved, ...picks.map(p => p.name)], limit: 40 }).map(p => ({ ...p, fromAll: true }))];
+    // Every pick says why it is there; a card with no reason in words is left out (unknown cards wait for their text).
+    const card = lookup(cardCache, name);
+    picks = lesserPicks(picks, 40).filter(p => { const pc = lookup(cardCache, p.name); return !pc || pickReason(pc, card, cmd); });
+    return { name, picks: picks.slice(0, 12) };
+  }));
+  const shownPicks = new Map();   // lowercase card name -> the loved card it is shown under
+  $('#lovePanels').innerHTML = order.map((name) => {
+    const card = lookup(cardCache, name) || { name };
+    const d = loveData.get(name.toLowerCase()) || { loading: true };
+    const off = offOf(name);
+    const lshort = shortName(card.name);
+    const stat = dir.find(c => c.name.toLowerCase() === name.toLowerCase()) || all.find(c => c.name.toLowerCase() === name.toLowerCase());
+    const big = card.image_normal || card.image;
+    const pill = off.length ? '' : `<p class="lshare">${esc(shareLine(stat, stat?.where, short))}${stat ? '' : '.'}</p>`;
+    const reason = off.length
+      ? `<p class="offnote">${esc(card.name)} is ${esc(colourWords(card.color_identity))}, so ${esc(short)} (${esc(colourWords(colours()))}) can’t play it.</p>`
+      : `<p class="why">${esc(reasonLine(card, cmd, { commanderShort: short, dirLabel: label, avgCards }))}</p>`;
+    const head = `<div class="loveimg">${big ? `<img src="${esc(big)}" alt="${esc(card.name)}" loading="lazy" width="244" height="340">` : '<span class="noimg" aria-hidden="true"></span>'}</div>
+      <div class="lovetext"><h3>${esc(card.name)}</h3>${pill}${reason}</div>`;
+    if (off.length) return `<article class="lovepanel off">${head}</article>`;
+    const parts = [];
+    if (d.loading) parts.push('<p class="muted">Looking up the cards played with it…</p>');
+    else if (d.error) parts.push(`<p class="status error">${esc(d.error)}</p>`);
+    else {
+      const picks = lists.find(l => l.name === name).picks.slice(0, MAX_PICKS);
+      picks.forEach(p => shownPicks.set(p.name.toLowerCase(), lshort));
+      wantPics.push(...picks.map(p => p.name).filter(n => !lookup(cardCache, n) && !lovePicsAsked.has(n.toLowerCase())));
+      if (picks.length) {
+        parts.push(`<h4>Lesser-played cards that go with both</h4><p class="lsub">How much more often players run each with ${esc(lshort)}, and its share of ${esc(dir[0]?.where || short)} decks.</p><ul class="ltiles scroll">${picks.map(p => {
+          const pc = lookup(cardCache, p.name);
+          const where = `${(p.fromAll ? all : dir).find(c => c.name === p.name)?.where || short} decks`;
+          const x = p.lift >= 10 ? Math.round(p.lift) : Math.round(p.lift * 10) / 10;
+          const why = pickReason(pc, card, cmd);
+          return tileWrap(pc?.scryfall_uri, `${tileImg(pc?.image_normal || pc?.image)}<span class="tname">${esc(p.name)}</span>${why ? `<span class="twhy">${esc(why)}</span>` : ''}<span class="tlift"><b>${x}×</b> with ${esc(lshort)} · in ${share1(p.share)}${p.fromAll ? ` of all ${esc(where)}` : ''}</span>`);
+        }).join('')}</ul>`);
+      } else {
+        parts.push(`<p class="muted">${d.note ? esc(d.note) : `No lesser-played card stands out as played with both ${esc(lshort)} and ${esc(short)}.`}</p>`);
+      }
+      // Cards whose rules text ties the two together (Scryfall search).
+      if (d.tieWords) {
+        const skip = new Set([...loved, ...commandersOf(data, state.lastInput)].map(n => n.toLowerCase()));
+        const inAvg = new Set((state.avgEntries || []).map(e => frontFace(e.name).toLowerCase()));
+        const statOf = (n) => dir.find(c => c.name === n) || all.find(c => c.name === n);
+        // Lesser-played only: not in the average deck, and in under 15% of the commander's decks.
+        const labelled = (d.ties || []).map(t => ({ ...t, label: tieLabel(t, d.tieWords) })).filter(t => t.label && !skip.has(t.name.toLowerCase()));
+        const fit = labelled.filter(t => !inAvg.has(frontFace(t.name).toLowerCase()) && !(statOf(t.name) && statOf(t.name).decks / statOf(t.name).of >= PICK_MAX_SHARE));
+        const ties = fit.filter(t => !shownPicks.has(t.name.toLowerCase())).slice(0, MAX_PICKS);
+        ties.forEach(t => shownPicks.set(t.name.toLowerCase(), lshort));
+        // Why the row is empty, truthfully: shown under another loved card, all common already, or none at all.
+        const elsewhere = [...new Set(fit.map(t => shownPicks.get(t.name.toLowerCase())).filter(Boolean))];
+        const [cw, lw] = d.tieWords;
+        if (ties.length) {
+          parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><ul class="ltiles scroll">${ties.map(t => {
+            const st = statOf(t.name);
+            return tileWrap(t.uri, `${tileImg(t.image)}<span class="tname">${esc(t.name)}</span><span class="twhy">${esc(t.label)}</span><span class="tlift">${st ? `In ${share1(st.decks / st.of)} of ${esc(st.where)} decks` : `Rarely played with ${esc(short)}`}</span>`);
+          }).join('')}</ul>`);
+        } else if (d.ties_error) parts.push(`<p class="status error">${esc(d.ties_error)}</p>`);
+        else {
+          const why = fit.length ? `They are shown under ${elsewhere.join(' and ')} above.`
+            : labelled.length ? `Every one of them is already common in ${short} decks.`
+              : `No card in ${short}'s colours does both.`;
+          parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><p class="muted">${esc(why)}</p>`);
+        }
+      }
+      // Combos with this card.
+      const cs = combos ? combosFor(card.name, combos) : [];
+      if (cs.length) {
+        parts.push(`<h4>Combos</h4><ul class="lcombos">${cs.map(c => `<li><p><b>${esc(c.cards.map(n => shortName(n)).join(' + '))}</b>${c.complete ? '' : ` <span class="lpill">add ${esc(c.missing.map(n => shortName(n)).join(', '))}</span>`}</p><p>${esc(c.results[0] || '')}${c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">How it works</a>` : ''}</p></li>`).join('')}</ul>`);
+      }
+    }
+    return `<article class="lovepanel">${head}<div class="lovemore">${parts.join('')}</div></article>`;
+  }).join('');
+  $('#loveCredit').hidden = !loved.length;
+  $('#love').dataset.combos = !playable.length || loveCombos.data ? 'done' : 'loading';   // for the layout bot
+  // A direction change can bring picks whose pictures are not loaded yet: load them once, then draw again.
+  if (wantPics.length) {
+    wantPics.forEach(n => lovePicsAsked.add(n.toLowerCase()));
+    loadCards(wantPics).catch(() => []).then(() => renderLove());
+  }
+}
+
+let loveAcTimer;
+$('#loveInput').addEventListener('input', (e) => {
+  clearTimeout(loveAcTimer);
+  const q = e.target.value.trim();
+  if (q.length < 2) return;
+  loveAcTimer = setTimeout(async () => {
+    try {
+      const { names } = await api(`/api/autocomplete?q=${encodeURIComponent(q)}`);
+      $('#loveSuggest').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+    } catch { /* suggestions are optional */ }
+  }, 250);
+});
+
+$('#loveForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const status = $('#loveStatus');
+  const typed = $('#loveInput').value.trim();
+  if (!typed) return setStatus(status, 'Type a card name first.', true);
+  if (loved.length >= MAX_LOVED) return setStatus(status, `You can add up to ${MAX_LOVED} cards. Remove one first.`, true);
+  setStatus(status, `Looking up ${typed}…`);
+  try { await loadCards([typed]); } catch { return setStatus(status, 'Could not reach Scryfall. Try again in a minute.', true); }
+  const card = lookup(cardCache, typed);
+  if (!card) return setStatus(status, `Scryfall doesn't know "${typed}". Check the spelling.`, true);
+  const key = card.name.toLowerCase();
+  if (commandersOf(state.commander, state.lastInput).some(n => n.toLowerCase() === key)) return setStatus(status, `${card.name} is your commander already.`, true);
+  if (loved.some(n => n.toLowerCase() === key)) return setStatus(status, `${card.name} is in your list already.`, true);
+  loved.push(card.name);
+  store.set(loveKey(state.commander.slug), loved);
+  $('#loveInput').value = '';
+  setStatus(status, `Added ${card.name}.`);
+  renderLove();
+  fetchLove(card.name);
+  fetchLoveCombos();
+});
+
+$('#loveIdeas').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-idea]');
+  if (!btn) return;
+  $('#loveInput').value = btn.dataset.idea;
+  $('#loveForm').requestSubmit();
+});
+
+$('#loveChips').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-remove]');
+  if (!btn) return;
+  const name = btn.dataset.remove;
+  const i = loved.indexOf(name);
+  if (i < 0) return;
+  loved.splice(i, 1);
+  store.set(loveKey(state.commander.slug), loved);
+  setStatus($('#loveStatus'), `Removed ${name}.`);
+  renderLove();
+  fetchLoveCombos();
+  ($('#loveChips button.chip') || $('#loveInput')).focus();
+});
+
+// ---------- directions (EDHREC themes) ----------
+
+const theme = () => (state.theme ? state.commander?.themes?.find(t => t.slug === state.theme) || { slug: state.theme, value: state.theme, count: null } : null);
+const themeLabel = () => theme()?.value || '';
+const themeDecks = () => Number(state.commander?.commander?.num_decks) || theme()?.count || 0;
+const DIR_SHOWN = 8;
+let dirAll = false;   // "More directions" opened
+
+// Lets other parts of the page (the cut and add block) follow the chosen direction.
+function announceTheme() {
+  const t = theme();
+  document.dispatchEvent(new CustomEvent('cdb:theme', { detail: { slug: t ? t.slug : null, value: t ? t.value : 'All decks', count: t ? themeDecks() : Number(state.commander?.commander?.num_decks) || null } }));
+}
+
+function renderDirection() {
+  const data = state.commander;
+  const themes = data.themes || [];
+  const allCount = state.all ? state.all.data.commander.num_decks : data.commander.num_decks;
+  const sel = state.theme;
+  const c = data.commander;
+  $('#dirHead').innerHTML = `${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : ''}
+    <div><p class="eyebrow">Directions</p><h2 id="dirTitle">${esc(c.name || data.slug)}</h2>
+    <p class="muted">Pick how you want to build it. Everything below, from the land count to the curve, follows your pick.</p></div>`;
+  const chip = (slug, label, count) => `<button type="button" class="chip" data-theme="${esc(slug)}" aria-pressed="${(slug || null) === sel ? 'true' : 'false'}">${esc(label)}${count ? `<small>${Number(count).toLocaleString()}</small>` : ''}</button>`;
+  // The chosen direction always shows, even when it is past the first eight.
+  const shown = dirAll ? themes : themes.filter((t, i) => i < DIR_SHOWN || t.slug === sel);
+  $('#dirChips').innerHTML = chip('', 'All decks', allCount) + shown.map(t => chip(t.slug, t.value, t.count)).join('')
+    + (themes.length ? '' : '<p class="note">EDHREC lists no directions for this commander at these filters.</p>');
+  $('#dirMore').hidden = dirAll || themes.length <= shown.length;
+  $('#dirMore').textContent = `More directions (${themes.length - shown.length})`;
+
+  const b = bracketById(data.bracket);
+  const where = [b ? `Bracket ${b.number}` : '', data.budget ? ({ budget: 'budget', expensive: 'expensive' }[data.budget]) : ''].filter(Boolean).join(', ');
+  if (!sel) {
+    $('#dirInfo').innerHTML = `<p class="muted">Showing all ${allCount ? Number(allCount).toLocaleString() + ' ' : ''}decks${where ? ` (${esc(where)})` : ''}. Pick a direction to see what it changes and the cards that define it.</p>`;
+    return;
+  }
+  const n = themeDecks();
+  const all = state.all;
+  const defining = all && n >= TINY_SAMPLE ? definingCards(data.cards, all.data.cards, { exclude: commandersOf(data), allDecks: Number(all.data.commander.num_decks) || 0 }) : [];
+  // The banner shows a card from inside the direction (a Dwarf for Dwarves) when one of them is.
+  const leadWord = themeWord(themeLabel());
+  const withArt = defining.map(d => lookup(cardCache, d.name)).filter(card => card?.art);
+  // No art rather than a card from outside the direction (a Dragon for Dwarves).
+  const lead = leadWord ? withArt.find(card => mentions(card, leadWord)) : withArt[0];
+  const lines = [`<div class="dirtop">${lead ? `<figure><img src="${esc(lead.art)}" alt="" loading="lazy"><figcaption>${esc(lead.name)}${lead.artist ? ` · art by ${esc(lead.artist)}` : ''}</figcaption></figure>` : ''}
+    <div><h3>${esc(themeLabel())}</h3><p class="muted">${n ? `${Number(n).toLocaleString()} deck${n === 1 ? '' : 's'} built this way` : ''}${where ? ` · ${esc(where)}` : ''}${all ? ` · out of ${Number(all.data.commander.num_decks || 0).toLocaleString()}` : ''}</p></div></div>`];
+  if (n && n < SMALL_SAMPLE) lines.push(`<p class="warnline">Only ${n} deck${n === 1 ? '' : 's'} built this way, so these numbers are rough.</p>`);
+  if (all) {
+    const a = all.summary, t = state.avg;
+    const rows = metrics().filter(r => !r.group && !r.sub && !/^Bracket floor|^Cards \(/.test(r.label))
+      .map(r => ({ label: r.label, a: r.get(a), b: r.get(t), mv: r.label === 'Average mana value' }));
+    // The direction's own word first ("Cards about Equipment"), whenever either deck has any.
+    const word = themeWord(themeLabel());
+    const about = (list) => list.reduce((k, e) => k + (commandersOf(data).includes(e.name) ? 0 : mentions(lookup(cardCache, e.name), word) ? e.qty : 0), 0);
+    const own = word ? { label: `Cards about ${themeLabel()}`, a: about(all.entries), b: about(state.avgEntries || []) } : null;
+    const moved = [...(own && Math.abs(own.b - own.a) >= 2 ? [{ ...own, d: own.b - own.a }] : []), ...shifts(rows)];
+    const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '±') + fmt(Math.abs(Number(d.toFixed(2))));
+    lines.push('<h4>What it changes, against all decks</h4>');
+    lines.push(moved.length
+      ? `<ul class="tiles">${moved.map(r => `<li><b>${sign(r.d)}</b><span>${esc(r.label)}</span><small>${fmt(r.a)} → ${fmt(r.b)}</small></li>`).join('')}</ul>`
+      : '<p class="note">Nothing moves by 2 or more cards against all decks.</p>');
+    if (n && n < TINY_SAMPLE) {
+      lines.push(`<p class="note">Too few decks to say which cards define it.</p>`);
+    } else if (defining.length < 3) {
+      lines.push(`<p class="note">Few cards set ${esc(themeLabel())} apart: most ${esc(c.name || 'of these')} decks already lean this way. The hidden gems below show what else fits.</p>`);
+    }
+    if (n >= TINY_SAMPLE && defining.length) {
+      lines.push(`<h4>Cards that define it</h4><ul class="defgrid">${defining.map(d => {
+        const card = lookup(cardCache, d.name);
+        const img = card?.image ? `<img src="${esc(card.image)}"${card.image_normal ? ` srcset="${esc(card.image)} 146w, ${esc(card.image_normal)} 488w" sizes="(max-width: 480px) 45vw, 170px"` : ''} alt="" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>';
+        return `<li>${img}<span>${esc(d.name)}</span><small>${pct(d.here)} of these decks<br>${d.atLeast ? `at least ${Math.floor(d.everywhere * 100)}%` : pct(d.everywhere)} of all decks</small></li>`;
+      }).join('')}</ul>`);
+    }
+  } else {
+    lines.push('<p class="note">All decks could not be loaded, so the changes are not shown. Try again in a minute.</p>');
+  }
+  $('#dirInfo').innerHTML = lines.join('');
+}
+
+// Switch the page to a direction (slug) or back to all decks (null). Also used by other blocks, such as cut and add:
+// cdb:theme is only ever a notice that the page changed, never a request, so listening to it cannot loop.
+function setTheme(slug) {
+  slug = slug || null;
+  if (!state.commander || slug === state.theme || $('#go').disabled) return false;
+  nextTheme = slug;
+  // Search again for the commander on screen, at the filters on screen, even if the form now holds something else.
+  if (state.lastInput != null) $('#commander').value = state.lastInput;
+  $('#bracket').value = state.commander.bracket || '';
+  $('#budget').value = state.commander.budget || '';
+  $('#search').requestSubmit();
+  return true;
+}
+window.cdbSetTheme = setTheme;
+
+$('#dirChips').addEventListener('click', (e) => {
+  const btn = e.target.closest('button.chip');
+  if (!btn || btn.disabled) return;
+  setTheme(btn.dataset.theme);
+});
+
+$('#dirMore').addEventListener('click', () => {
+  dirAll = true;
+  renderDirection();
+  $('#dirChips button.chip:nth-of-type(' + (DIR_SHOWN + 2) + ')')?.focus();
+});
 
 // Facts strip under the hero, and the sticky bar on phones.
 function renderFacts() {
@@ -373,7 +855,7 @@ function renderFacts() {
   $('#facts').innerHTML = `<div class="wrap">${facts.map(([v, l]) => `<div><b>${esc(v)}</b><small>${esc(l)}</small></div>`).join('')}</div>`;
   $('#mbarTitle').textContent = shownName(data);
   // The second half stays together, so on a narrow phone the line breaks between the two facts.
-  $('#mbarSub').innerHTML = `<span class="dots">${dots([...(b ? [`Bracket ${b.number}`, esc(b.name)] : ['All brackets']), `average list: Bracket ${esc(avg.signals.floor.bracket)}+`])}</span>`;
+  $('#mbarSub').innerHTML = `<span class="dots">${dots([...(b ? [`Bracket ${b.number}`, esc(b.name)] : ['All brackets']), ...(themeLabel() ? [esc(themeLabel())] : []), `average list: Bracket ${esc(avg.signals.floor.bracket)}+`])}</span>`;
   $('#mbar').hidden = false;
 }
 
@@ -420,11 +902,12 @@ $('#crossGo').addEventListener('click', async () => {
   const status = $('#crossStatus');
   if (!data) return;
   $('#crossGo').disabled = true;
-  setStatus(status, 'Getting all five bracket averages from EDHREC…');
+  setStatus(status, state.theme ? `Getting all five bracket averages for ${themeLabel()} from EDHREC…` : 'Getting all five bracket averages from EDHREC…');
   try {
     const results = await Promise.allSettled(BRACKETS.map(b => {
       const params = new URLSearchParams({ slug: data.slug, bracket: b.id });
       if (data.budget) params.set('budget', data.budget);
+      if (state.theme) params.set('theme', state.theme);
       return api(`/api/edhrec?${params}`);
     }));
     const decks = results.map(r => (r.status === 'fulfilled' ? r.value : null));
@@ -495,6 +978,15 @@ $('#table').addEventListener('click', (e) => {
 
 
 // ---------- start ----------
+
+// The home screen's example: Dáin of the Ancient Halls built around Equipment.
+$('#tryExample')?.addEventListener('click', () => {
+  $('#commander').value = 'Dáin of the Ancient Halls';
+  $('#bracket').value = '';
+  $('#budget').value = '';
+  exampleTheme = 'equipment';
+  $('#search').requestSubmit();
+});
 
 const last = store.get('last');
 if (last) {

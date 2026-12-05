@@ -85,10 +85,95 @@ try {
       if (w <= 640) { const small = await p.$$eval('input:not([type=hidden]), select, textarea', els => els.filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.name || e.tagName)); if (small.length) fails.push(`${tag} fields under 16 px (iPhone zooms): ${small.join(', ')}`); }
       const homeTaps = await smallTaps(p, 'header.top a');
       if (homeTaps.length) fails.push(`${tag} home small tap areas: ${homeTaps.join(', ')}`);
+      // Directions: chips with deck counts, a tap reloads the page for that direction and tells the page (cdb:theme).
+      await p.evaluate(() => { window.__themes = []; document.addEventListener('cdb:theme', e => window.__themes.push(e.detail)); });
+      await p.fill('#commander', 'Krenko, Mob Boss');
+      await p.click('#go');
+      await p.waitForSelector('#results:not([hidden]) #dirChips .chip', { timeout: 5000 });
+      const chips = await p.$$eval('#dirChips .chip', els => els.map(e => [e.dataset.theme, e.getAttribute('aria-pressed'), e.textContent.trim()]));
+      if (chips.length !== 6 || chips[0][1] !== 'true' || !/^All decks/.test(chips[0][2]) || !/Goblins\s*4,100/.test(chips[1][2])) fails.push(`${tag} direction chips wrong: ${JSON.stringify(chips)}`);
+      const chipTaps = await smallTaps(p, '#dirChips .chip, #dirMore');
+      if (chipTaps.length) fails.push(`${tag} direction chips under 40 px tall: ${chipTaps.join(', ')}`);
+      await p.click('#dirChips .chip[data-theme="goblins"]');
+      await p.waitForFunction(() => document.querySelector('.chip[data-theme="goblins"]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.chip').disabled, null, { timeout: 5000 })
+        .catch(() => fails.push(`${tag} tapping a direction did not select it`));
+      const dir = await p.evaluate(() => ({ info: document.querySelector('#dirInfo').innerText, cmdr: document.querySelector('#cmdr').textContent, facts: document.querySelector('#facts').textContent, ev: window.__themes.at(-1) }));
+      if (!/What it changes/i.test(dir.info) || !/Cards that define it/i.test(dir.info) || !/Goblin Chieftain/.test(dir.info)) fails.push(`${tag} direction details missing: "${dir.info.replace(/\s+/g, ' ').slice(0, 120)}"`);
+      if (!/Direction: Goblins/.test(dir.cmdr) || !/4,100/.test(dir.facts)) fails.push(`${tag} the page does not follow the direction (commander card or facts)`);
+      if (dir.ev?.slug !== 'goblins' || dir.ev?.count !== 4100) fails.push(`${tag} cdb:theme event wrong: ${JSON.stringify(dir.ev)}`);
+      const dirSpill = await spill(p, w);
+      if (dirSpill.length) fails.push(`${tag} direction card spills: ${dirSpill.join(', ')}`);
+      await p.screenshot({ path: `${out}${tag}-direction.png`, fullPage: false });
+      // Hidden gems: lesser-played cards, a switch for interactive ones (only tagged cards stay), no spill, real tap areas.
+      const gemRows = await p.$$eval('#gemsList li:not(.empty)', els => els.map(e => [e.querySelector('h3')?.textContent.trim(), e.querySelectorAll('.gtag').length]));
+      if (gemRows.length < 3 || gemRows.some(([n]) => /Goblin Chieftain|Skullclamp|Mountain|Krenko/.test(n))) fails.push(`${tag} hidden gems wrong: ${JSON.stringify(gemRows)}`);
+      await p.check('#gemsInteractive');
+      const tagged = await p.$$eval('#gemsList li:not(.empty)', els => els.map(e => e.querySelectorAll('.gtag:not(.own)').length));
+      if (!tagged.length || tagged.some(t => !t) || tagged.length >= gemRows.length) fails.push(`${tag} interactive switch did not keep only tagged gems: ${JSON.stringify(tagged)} of ${gemRows.length}`);
+      await p.uncheck('#gemsInteractive');
+      const gemTaps = await smallTaps(p, '.toggle, #gemsMore:not([hidden])');
+      if (gemTaps.length) fails.push(`${tag} hidden gems small tap areas: ${gemTaps.join(', ')}`);
+      const gemSpill = await spill(p, w);
+      if (gemSpill.length) fails.push(`${tag} hidden gems spill: ${gemSpill.join(', ')}`);
+      await p.locator('#gems').screenshot({ path: `${out}${tag}-gems.png` });
+      // Cards you love: add one, see why it fits, lesser-played cards played with both (each once), cards that tie
+      // the two together; refuse the commander and a repeat; remove with the chip.
+      await p.fill('#loveInput', 'Skullclamp');
+      await p.click('#loveForm button[type=submit]');
+      await p.waitForFunction(() => document.querySelector('#lovePanels .ltiles') && document.querySelector('#love').dataset.combos === 'done', null, { timeout: 8000 })
+        .catch(() => fails.push(`${tag} adding a loved card showed no panel`));
+      const lv = await p.evaluate(() => ({
+        head: document.querySelector('#lovePanels h3')?.textContent, why: document.querySelector('#lovePanels .why')?.textContent || '',
+        tiles: [...document.querySelectorAll('#lovePanels .ltiles')].map(u => [...u.querySelectorAll('.tname')].map(e => e.textContent)),
+      }));
+      if (lv.head !== 'Skullclamp' || lv.why.length < 20) fails.push(`${tag} loved card panel wrong: ${JSON.stringify(lv)}`);
+      if (JSON.stringify(lv.tiles[0]) !== JSON.stringify(['Disrupt Decorum', 'Vandalblast', 'Brash Taunter'])) fails.push(`${tag} played-with-both cards wrong (want lesser-played, least played first, in colour): ${JSON.stringify(lv.tiles)}`);
+      if (!(lv.tiles[1] || []).includes('Goblin Gaveleer') || (lv.tiles[1] || []).includes('Goblin Chieftain')) fails.push(`${tag} tie cards wrong: ${JSON.stringify(lv.tiles[1])}`);
+      for (const [name, want] of [['Skullclamp', /in your list already/], ['Krenko, Mob Boss', /your commander already/], ['Zzzz Not A Card', /doesn't know/]]) {
+        await p.fill('#loveInput', name);
+        await p.click('#loveForm button[type=submit]');
+        await p.waitForFunction((src) => new RegExp(src).test(document.querySelector('#loveStatus').textContent), want.source, { timeout: 5000 })
+          .catch(async () => fails.push(`${tag} adding "${name}" should say ${want}: got "${await p.textContent('#loveStatus')}"`));
+      }
+      const loveTaps = await smallTaps(p, '#loveChips .chip, #loveForm button, #loveInput');
+      if (loveTaps.length) fails.push(`${tag} cards-you-love small tap areas: ${loveTaps.join(', ')}`);
+      const loveSpill = await spill(p, w);
+      if (loveSpill.length) fails.push(`${tag} cards-you-love spills: ${loveSpill.join(', ')}`);
+      await p.locator('#love').screenshot({ path: `${out}${tag}-love.png` });
+      // A 6th card is refused with a line; then every card comes off again.
+      for (const name of ['Sol Ring', 'Arcane Signet', 'Cultivate', 'Lightning Bolt']) {
+        await p.fill('#loveInput', name);
+        await p.click('#loveForm button[type=submit]');
+        await p.waitForFunction((n) => document.querySelector('#loveStatus').textContent === `Added ${n}.`, name, { timeout: 5000 }).catch(() => fails.push(`${tag} could not add ${name}`));
+      }
+      await p.fill('#loveInput', 'Beast Within');
+      await p.click('#loveForm button[type=submit]');
+      if (!/up to 5 cards/.test(await p.textContent('#loveStatus')) || (await p.$$eval('#loveChips .chip', els => els.length)) !== 5) fails.push(`${tag} a 6th loved card was not refused`);
+      for (const name of ['Sol Ring', 'Arcane Signet', 'Cultivate', 'Lightning Bolt']) await p.click(`#loveChips .chip[data-remove="${name}"]`);
+      await p.click('#loveChips .chip[data-remove="Skullclamp"]');
+      if (await p.$$eval('#lovePanels > *', els => els.length) !== 0) fails.push(`${tag} removing a loved card left its panel`);
+      if ((await p.evaluate(() => localStorage.getItem('cdb.loved.krenko-mob-boss'))) !== '[]') fails.push(`${tag} removing a loved card did not forget it`);
+      // A direction kept while the bracket changes, where EDHREC has none: the page falls back to all decks and says so.
+      await p.selectOption('#bracket', 'core');
+      await p.click('#go');
+      await p.waitForFunction(() => /no Goblins decks for this commander at these filters/.test(document.querySelector('#dirStatus').textContent) && document.querySelector('.chip[data-theme=""]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5000 })
+        .catch(() => fails.push(`${tag} a direction missing at the new bracket did not fall back to all decks with a note`));
+      await p.selectOption('#bracket', '');
+      await p.click('#go');
+      await p.waitForSelector('#dirChips .chip[data-theme="burn"]', { timeout: 5000 });
+      await p.click('#dirChips .chip[data-theme="burn"]');
+      await p.waitForFunction(() => /rough/.test(document.querySelector('#dirInfo').textContent), null, { timeout: 5000 }).catch(() => fails.push(`${tag} a direction with 8 decks gives no small-sample warning`));
+      await p.click('#dirChips .chip[data-theme=""]');
+      await p.waitForFunction(() => document.querySelector('.chip[data-theme=""]')?.getAttribute('aria-pressed') === 'true' && /Showing all/.test(document.querySelector('#dirInfo').textContent), null, { timeout: 5000 })
+        .catch(() => fails.push(`${tag} All decks did not go back`));
+      if ((await p.evaluate(() => window.__themes.at(-1)))?.slug !== null) fails.push(`${tag} cdb:theme does not say all decks`);
+
       await p.fill('#commander', 'https://edhrec.com/commanders/krenko-mob-boss/core');
       await p.click('#go');
       await p.waitForSelector('#results:not([hidden])', { timeout: 5000 });
       if (w >= 800 && !(await p.locator('nav.links').isVisible())) fails.push(`${tag} header section links missing after a search`);
+      const overlap = await p.evaluate(() => { const b = document.querySelector('header.top .brand').getBoundingClientRect(); const n = document.querySelector('nav.links'); if (!n.offsetParent) return 0; const r = n.getBoundingClientRect(); const pill = document.querySelector('.hdr-pill').getBoundingClientRect(); return Math.max(b.right - r.left, r.right - pill.left, 0); });
+      if (overlap > 0) fails.push(`${tag} header words overlap by ${Math.round(overlap)} px`);
       const navTaps = await smallTaps(p, 'header.top a, .mbar a');   // the phone bar's "Brackets" button too
       if (navTaps.length) fails.push(`${tag} header or phone bar small tap areas after a search: ${navTaps.join(', ')}`);
       await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp');

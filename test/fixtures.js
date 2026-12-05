@@ -86,6 +86,32 @@ export const KRENKO_DECK = [
   '1 Fable of the Mirror-Breaker // Reflection of Kiki-Jiki', '1 Command Tower', '30 Mountain',
 ];
 
+// EDHREC's directions for Krenko (shape of tag_counts / panels.taglinks), one junk row that must be dropped.
+export const KRENKO_THEMES = [
+  { value: 'Goblins', slug: 'goblins', count: 4100 }, { value: 'Tokens', slug: 'tokens', count: 2600 },
+  { value: 'Go Wide', slug: 'go-wide', count: 900 }, { value: 'Aristocrats', slug: 'aristocrats', count: 410 },
+  { value: 'Burn', slug: 'burn', count: 8 }, { value: '<b>bad</b>', slug: 'Bad Slug!', count: 5 },
+];
+
+// Card stats lists like EDHREC's commander page: [name, share of decks, synergy, lift].
+// `goblins` shifts a few shares so the direction has cards that set it apart.
+const KRENKO_ROWS = [
+  ['Skullclamp', 0.62, 0.41, 3.1], ['Goblin Chieftain', 0.55, 0.5, 6.2], ['Lightning Bolt', 0.4, 0.05, 1.2],
+  ['Blasphemous Act', 0.35, 0.1, 1.4], ['Chaos Warp', 0.3, 0.02, 1.1], ['Mountain', 0.99, 0, 1],
+  ['Brash Taunter', 0.12, 0.09, 2.4], ['Disrupt Decorum', 0.08, 0.07, 3.3], ['Vision Skeins', 0.05, 0.04, 2.9],
+  ['Palace Jailer', 0.11, 0.02, 1.3], ['Tempt with Discovery', 0.06, 0.05, 2.2], ['Wheel of Fortune', 0.14, 0.12, 2.0],
+  ['Mizzium Mortars', 0.13, 0.03, 1.1], ['Vandalblast', 0.09, 0.06, 1.8], ['Krenko, Mob Boss', 1, 0, 1],
+  ['Jeska\'s Will', 0.31, 0.12, 1.6], ['Dockside Extortionist', 0.2, 0.08, 1.4],
+];
+function KRENKO_LISTS(n, goblins = false) {
+  const views = KRENKO_ROWS.map(([name, s, synergy, lift]) => {
+    const share = goblins && name === 'Goblin Chieftain' ? 0.9 : goblins && name === 'Chaos Warp' ? 0.05 : s;
+    return { name, num_decks: Math.round(n * share), potential_decks: n, synergy, lift };
+  });
+  return [{ header: 'High Synergy Cards', cardviews: views.slice(0, 6) }, { header: 'Creatures', cardviews: views.slice(6) },
+    { header: 'New Cards', cardviews: [{ name: 'Skullclamp', num_decks: 1, potential_decks: 2, synergy: 0.5 }] }];
+}
+
 export const EDHREC = {
   'average-decks/krenko-mob-boss': {
     header: 'Average Deck for Krenko, Mob Boss', deck: KRENKO_DECK,
@@ -97,7 +123,25 @@ export const EDHREC = {
   },
   'commanders/krenko-mob-boss': {
     creature: 31, instant: 9, sorcery: 8, artifact: 10, enchantment: 3, battle: 0, planeswalker: 0, land: 38, basic: 26, nonbasic: 12,
-    container: { json_dict: { card: { name: 'Krenko, Mob Boss', sanitized: 'krenko-mob-boss', color_identity: ['R'], num_decks: 23456 } } },
+    tag_counts: KRENKO_THEMES,
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', sanitized: 'krenko-mob-boss', color_identity: ['R'], num_decks: 23456 }, cardlists: KRENKO_LISTS(23456) } },
+  },
+  // Directions (EDHREC themes). Goblins is big enough for its own gems; Burn is a small sample.
+  'average-decks/krenko-mob-boss/goblins': {
+    deck: KRENKO_DECK.filter(l => !l.includes('Mountain') && !l.includes('Chaos Warp')).concat(['1 Goblin Chieftain', '1 Skullclamp', '27 Mountain']),
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 4100 } } },
+  },
+  'commanders/krenko-mob-boss/goblins': {
+    land: 35, creature: 36, tag_counts: KRENKO_THEMES,
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 4100 }, cardlists: KRENKO_LISTS(4100, true) } },
+  },
+  'average-decks/krenko-mob-boss/burn': {
+    deck: KRENKO_DECK.filter(l => !l.includes('Mountain') && !l.includes('Skullclamp')).concat(['2 Lightning Bolt', '31 Mountain']),
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 8 } } },
+  },
+  'commanders/krenko-mob-boss/burn': {
+    land: 36, panels: { taglinks: KRENKO_THEMES },
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 8 }, cardlists: KRENKO_LISTS(8) } },
   },
   'commanders/krenko-mob-boss/core': { land: 38, creature: 30, container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 1200 } } } },
   // More brackets, so `npm run mock` can show the cross-bracket table. Exhibition is left out on purpose.
@@ -145,6 +189,36 @@ export const EDHREC = {
 // Commander Spellbook variants (trimmed real shapes from find-my-combos, 2026-11-16).
 const feat = (status, name) => ({ feature: { id: 1, name, status, uncountable: true }, quantity: 1 });
 const uses = (...names) => names.map(name => ({ card: { id: 1, name }, quantity: 1, zoneLocations: ['B'] }));
+// An EDHREC card page (for "cards you love"): the commander lists and "New ..." lists are not
+// cards played with it; the rest are, across all colours (Counterspell is blue).
+EDHREC['cards/skullclamp'] = {
+  container: { json_dict: {
+    card: { name: 'Skullclamp', num_decks: 250000, color_identity: [] },
+    cardlists: [
+      { header: 'Top Commanders', cardviews: [{ name: 'Krenko, Mob Boss', num_decks: 9000, potential_decks: 23456 }] },
+      { header: 'New Cards', cardviews: [{ name: 'Sol Ring', num_decks: 1, potential_decks: 2, lift: 9 }] },
+      { header: 'High Lift Cards', cardviews: [
+        { name: 'Brash Taunter', lift: 3.4, num_decks: 900, potential_decks: 20000 },
+        { name: 'Disrupt Decorum', lift: 2.5, num_decks: 700, potential_decks: 21000 },
+        { name: 'Counterspell', lift: 5.1, num_decks: 800, potential_decks: 30000 },
+      ] },
+      { header: 'Creatures', cardviews: [
+        { name: 'Goblin Chieftain', lift: 4.2, num_decks: 3000, potential_decks: 20000 },
+        { name: 'Palace Jailer', lift: 1.2, num_decks: 500, potential_decks: 20000 },
+        { name: 'Brash Taunter', lift: 3.4, num_decks: 900, potential_decks: 20000 },
+        { name: 'Vandalblast', lift: 1.9, num_decks: 600, potential_decks: 20000 },
+      ] },
+    ],
+  } },
+};
+
+// Scryfall search answer for cards that tie Goblins to Equipment.
+export const LOVE_TIES = [
+  { object: 'card', name: 'Goblin Gaveleer', type_line: 'Creature — Goblin Warrior', color_identity: ['R'], scryfall_uri: 'https://scryfall.com/card/dds/36/goblin-gaveleer',
+    oracle_text: 'Trample\nGoblin Gaveleer gets +2/+0 for each Equipment attached to it.', image_uris: { normal: null } },
+  { object: 'card', name: 'Goblin Chieftain', type_line: 'Creature — Goblin', color_identity: ['R'], image_uris: { normal: null } },
+];
+
 export const COMBOS = [
   { id: '3750-5039', uses: uses('The Reaver Cleaver', 'Aggravated Assault'), bracketTag: 'S', popularity: 48512,
     notablePrerequisites: 'The Reaver Cleaver attached to a creature with power five or greater that can attack this turn.',
