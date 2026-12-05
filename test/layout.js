@@ -101,6 +101,18 @@ try {
       const dirSpill = await spill(p, w);
       if (dirSpill.length) fails.push(`${tag} direction card spills: ${dirSpill.join(', ')}`);
       await p.screenshot({ path: `${out}${tag}-direction.png`, fullPage: false });
+      // Hidden gems: lesser-played cards, a switch for interactive ones (only tagged cards stay), no spill, real tap areas.
+      const gemRows = await p.$$eval('#gemsList li:not(.empty)', els => els.map(e => [e.querySelector('h3')?.textContent.trim(), e.querySelectorAll('.gtag').length]));
+      if (gemRows.length < 3 || gemRows.some(([n]) => /Goblin Chieftain|Skullclamp|Mountain|Krenko/.test(n))) fails.push(`${tag} hidden gems wrong: ${JSON.stringify(gemRows)}`);
+      await p.check('#gemsInteractive');
+      const tagged = await p.$$eval('#gemsList li:not(.empty)', els => els.map(e => e.querySelectorAll('.gtag:not(.own)').length));
+      if (!tagged.length || tagged.some(t => !t) || tagged.length >= gemRows.length) fails.push(`${tag} interactive switch did not keep only tagged gems: ${JSON.stringify(tagged)} of ${gemRows.length}`);
+      await p.uncheck('#gemsInteractive');
+      const gemTaps = await smallTaps(p, '.toggle, #gemsMore:not([hidden])');
+      if (gemTaps.length) fails.push(`${tag} hidden gems small tap areas: ${gemTaps.join(', ')}`);
+      const gemSpill = await spill(p, w);
+      if (gemSpill.length) fails.push(`${tag} hidden gems spill: ${gemSpill.join(', ')}`);
+      await p.locator('#gems').screenshot({ path: `${out}${tag}-gems.png` });
       // A direction kept while the bracket changes, where EDHREC has none: the page falls back to all decks and says so.
       await p.selectOption('#bracket', 'core');
       await p.click('#go');

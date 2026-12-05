@@ -370,3 +370,24 @@ footer a { color: var(--brand-2); }
   .example .cap { font-size: .88rem; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { .example .fan img { transition: none; } }
+
+/* Hidden gems: lesser-played cards that fit, with a switch for the ones that make games more interactive */
+.toggle { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; font-weight: 600; cursor: pointer; align-self: flex-start; }
+.toggle input { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); flex: none; }
+.gemlist { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
+.gemlist li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: .9rem; align-items: start; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: .8rem; }
+.gemlist li.empty { display: block; color: var(--muted); }
+.gemlist img, .gemlist .noimg { width: 100%; height: auto; aspect-ratio: 146 / 204; border-radius: 4.75% / 3.4%; background: var(--surface); display: block; }
+.gemlist h3 { font: 700 1.05rem/1.25 var(--f-body); margin-bottom: .15rem; }
+.gemlist h3 a { color: var(--ink); text-decoration-color: var(--line); text-underline-offset: 3px; }
+.gemlist .type { color: var(--muted); font-size: .85rem; margin-bottom: .35rem; }
+.gemlist p { font-size: .92rem; }
+.gemlist .fit { color: var(--brand); font-weight: 600; }
+.gtags { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+.gtag { font: 600 .75rem/1 var(--f-body); padding: .38rem .55rem; border-radius: 999px; background: var(--hero-tint); color: var(--brand); }
+.gtag.own { background: #f3e6c8; color: var(--mine); }
+#gemsMore { align-self: flex-start; }
+@media (min-width: 700px) {
+  .gemlist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gemlist li { grid-template-columns: 110px minmax(0, 1fr); }
+}

@@ -3,7 +3,7 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
-import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions } from './directions.js';
+import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions, gems, gemSource, interactiveTags, GEM_RULES, GEM_MIN_SAMPLE } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -144,6 +144,10 @@ $('#search').addEventListener('submit', async (e) => {
     // Pictures for the cards that define the direction (some are not in either average deck).
     if (allData) await loadCards(definingCards(data.cards, allData.cards, { exclude: commandersOf(data, input), allDecks: Number(allData.commander.num_decks) || 0 }).map(c => c.name)).catch(() => []);
     if (state.commander?.slug !== data.slug) dirAll = false;
+    // Every hidden-gem candidate is looked up, so the "interactive" switch filters the whole list.
+    setStatus(status, 'Looking up the hidden gems on Scryfall…');
+    await loadCards(gemCandidates(data, allData, input).map(c => c.name)).catch(() => []);
+    gemsShown = GEMS_STEP;
 
     state.commander = data;
     state.lastInput = input;
@@ -404,7 +408,64 @@ function render() {
   renderFacts();
   renderCurve();
   renderDirection();
+  renderGems();
 }
+
+// ---------- hidden gems ----------
+
+const GEMS_STEP = 12;
+// A share with one decimal under 20%, so 14.9% never reads as the 15% limit.
+const share1 = (x) => (x < 0.2 ? `${(Math.floor(x * 1000) / 10).toFixed(1).replace(/\.0$/, '')}%` : pct(x));
+let gemsShown = GEMS_STEP;
+
+// The gem candidates for an answer: the direction's own card stats when it has enough decks, else all decks'.
+function gemCandidates(data, allData, input = '') {
+  const themeDecksNow = Number(data.commander?.num_decks) || 0;
+  const src = gemSource({ theme: data.theme, themeDecks: themeDecksNow, themeCards: data.cards, allCards: allData ? allData.cards : data.cards });
+  return gems(src.cards, { exclude: commandersOf(data, input) }).map(g => ({ ...g, fromAll: src.fromAll }));
+}
+
+function renderGems() {
+  const data = state.commander;
+  const list = gemCandidates(data, state.all?.data);
+  const colours = (data.commander.color_identity || []).join('/') || 'colourless';
+  const n = themeDecks();
+  const allN = state.all ? state.all.data.commander.num_decks : data.commander.num_decks;
+  const label = themeLabel();
+  const b = bracketById(data.bracket);
+  const fromAll = list[0]?.fromAll;
+  const where = label && !fromAll ? `${label} decks` : `${b ? `Bracket ${b.number} ` : ''}decks`;
+  $('#gemsLede').textContent = `Cards played in under ${pct(GEM_RULES.maxShare)} of ${data.commander.name || 'this commander'} ${where}, that still show up far more with it than in other ${colours} decks. Best fit first, never most played.`;
+  $('#gemsNote').textContent = label && fromAll
+    ? `${label} has only ${n} deck${n === 1 ? '' : 's'}${b ? ` at Bracket ${b.number}` : ''}, too few to find gems in, so these come from all ${Number(allN || 0).toLocaleString()} ${b ? `Bracket ${b.number} ` : ''}decks.`
+    : '';
+  const mine = new Set((state.mineEntries || []).map(e => frontFace(e.name).toLowerCase()));
+  const onlyInteractive = $('#gemsInteractive').checked;
+  const rows = list.map(g => ({ ...g, card: lookup(cardCache, g.name) })).map(g => ({ ...g, tags: interactiveTags(g.card) }))
+    .filter(g => !onlyInteractive || g.tags.length);
+  const shown = rows.slice(0, gemsShown);
+  const where2 = label && !fromAll ? `${label} decks` : 'these decks';
+  $('#gemsList').innerHTML = shown.length ? shown.map(g => {
+    const c = g.card;
+    const img = c?.image ? `<img src="${esc(c.image)}"${c.image_normal ? ` srcset="${esc(c.image)} 146w, ${esc(c.image_normal)} 488w" sizes="(max-width: 480px) 30vw, 146px"` : ''} alt="" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>';
+    const type = c?.type_line ? `<p class="type">${esc(c.type_line)}</p>` : '';
+    const tags = g.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join('') + (mine.has(frontFace(g.name).toLowerCase()) ? '<span class="gtag own">In your deck</span>' : '');
+    return `<li>${img}<div><h3>${c?.scryfall_uri ? `<a href="${esc(c.scryfall_uri)}" target="_blank" rel="noopener">${esc(g.name)}</a>` : esc(g.name)}</h3>${type}
+      <p>In ${g.decks.toLocaleString()} of ${g.of.toLocaleString()} ${esc(where2)} (${share1(g.share)})</p>
+      <p class="fit">+${Math.round(g.synergy * 100)} points more often than other ${esc(colours)} decks</p>${tags ? `<p class="gtags">${tags}</p>` : ''}</div></li>`;
+  }).join('') : `<li class="empty">${onlyInteractive ? 'None of these gems answer threats or bring the table in. Turn the switch off to see them all.' : 'No lesser-played cards stand out here yet.'}</li>`;
+  const left = rows.length - shown.length;
+  $('#gemsMore').hidden = left <= 0;
+  $('#gemsMore').textContent = `Show ${Math.min(GEMS_STEP, left)} more`;
+}
+
+$('#gemsInteractive').addEventListener('change', () => { gemsShown = GEMS_STEP; renderGems(); });
+$('#gemsMore').addEventListener('click', () => {
+  const first = gemsShown;
+  gemsShown += GEMS_STEP;
+  renderGems();
+  $(`#gemsList li:nth-child(${first + 1}) a, #gemsList li:nth-child(${first + 1})`)?.focus?.();
+});
 
 // ---------- directions (EDHREC themes) ----------
 

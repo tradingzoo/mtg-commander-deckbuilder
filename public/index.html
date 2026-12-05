@@ -23,6 +23,7 @@
       </a>
       <nav class="links" id="sectionLinks" aria-label="Sections" hidden>
         <a href="#direction">Directions</a>
+        <a href="#gems">Gems</a>
         <a href="#breakdown">Breakdown</a>
         <a href="#across">Brackets</a>
         <a href="#yours">Your deck</a>
@@ -96,6 +97,20 @@
           <p class="eyebrow">Bracket check</p>
           <div id="bracketNote"></div>
         </div>
+      </div>
+    </section>
+
+    <section id="gems" aria-labelledby="gemsTitle">
+      <div class="wrap stack">
+        <div class="head">
+          <p class="eyebrow">Hidden gems</p>
+          <h2 id="gemsTitle">Lesser-played cards that fit</h2>
+          <p id="gemsLede" class="muted"></p>
+        </div>
+        <label class="toggle"><input type="checkbox" id="gemsInteractive"> <span>Only cards that make games more interactive</span></label>
+        <p id="gemsNote" class="note"></p>
+        <ul id="gemsList" class="gemlist"></ul>
+        <button type="button" id="gemsMore" class="btn dark small" hidden>Show more</button>
       </div>
     </section>
 
