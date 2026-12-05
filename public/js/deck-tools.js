@@ -73,6 +73,7 @@ const S = {
   rowError: null,             // { id, text }: why a deck could not be opened
   fresh: null,                // id of the row that was just added (eases in)
   armed: false,               // "Replace" was tapped once
+  showAll: false,             // the full saved list was asked for on the home screen
   nameTyped: false,           // the name box holds the person's own words, not a suggestion
   // Money shows in the finder's region currency (baht, or A$ for Brisbane) until another one is picked.
   currency: currentRegion() === 'au' ? 'aud' : 'thb', fx: null,
@@ -229,15 +230,17 @@ function goneRow(d) {
   return li;
 }
 
-// The commander's art from Scryfall (its art crop of the front face), or the deck's colours while it loads or
-// when it cannot be had. It only decorates: the commander's name is written beside it.
-function art(d) {
-  const box = h('div', { class: 'dk-art', 'aria-hidden': 'true' });
+// The commander's art from Scryfall (its art crop of the front face). While it loads, or when it cannot be had,
+// the box shows the deck's colours and the commander's first letter, never an empty grey box. It only decorates:
+// the commander's name is written beside it. The first few load at once; the rest when they come near the screen.
+function art(d, soon = false) {
+  const box = h('div', { class: 'dk-art', 'aria-hidden': 'true' },
+    h('span', { class: 'dk-art-mark' }, (frontFace(d.commander || d.slug || '?').match(/\p{L}/u) || ['?'])[0].toUpperCase()));
   const list = d.colors.length ? d.colors : ['C'];
   box.style.setProperty('--dk-edge', `linear-gradient(90deg, ${list.map((c, i) => `var(--pip-${c}) ${(i / list.length) * 100}% ${((i + 1) / list.length) * 100}%`).join(', ')})`);
   const name = frontFace(d.commander || '');
   if (name && d.commander !== d.slug) {
-    const img = h('img', { alt: '', loading: 'lazy', decoding: 'async', width: '146', height: '107',
+    const img = h('img', { alt: '', loading: soon ? 'eager' : 'lazy', decoding: 'async', width: '146', height: '107',
       src: `https://api.scryfall.com/cards/named?${new URLSearchParams({ exact: name, format: 'image', version: 'art_crop' })}` });
     img.addEventListener('error', () => img.remove());
     box.append(img);
@@ -257,11 +260,11 @@ function groups(items) {
   return [...out.values()];
 }
 
-function groupBlock(list) {
+function groupBlock(list, at) {
   const d = list[0].deck;
   const n = list.filter(i => !i.gone).length;
   return h('li', { class: 'dk-group' },
-    h('div', { class: 'dk-ghead' }, art(d),
+    h('div', { class: 'dk-ghead' }, art(d, at < 4),
       h('div', {},
         h('h3', { class: 'dk-cmdr' }, d.commander || d.slug),
         h('p', { class: 'dk-gmeta' }, pips(d.colors), h('span', {}, n === 1 ? '1 deck' : `${n} decks`)))),
@@ -319,7 +322,7 @@ function renderSaved(focus = null) {
 function renderQuick() {
   const el = $('#deckQuick');
   if (!el) return;
-  if (!S.decks.length) { el.hidden = true; el.replaceChildren(); return; }
+  if (!S.decks.length) { el.hidden = true; el.replaceChildren(); placeSaved(); return; }
   const top = S.decks.slice(0, 4);
   el.replaceChildren(
     h('p', { class: 'dk-quick-label' }, 'Your saved decks'),
@@ -327,9 +330,22 @@ function renderQuick() {
       type: 'button', class: `dk-chip${d.id === S.openId ? ' dk-chip-open' : ''}`, 'data-act': 'quick', 'data-id': d.id,
       'aria-label': `Open ${d.name}${d.priced ? `, ${cash(d.priced.usd)}` : ''}`, disabled: !!S.busy,
     }, h('span', { class: 'dk-chip-name' }, d.name), d.priced ? cashEl('span', d.priced.usd, { class: 'dk-chip-cost' }) : null))),
-    h('a', { class: 'dk-quick-all', href: '#saved' }, S.decks.length > 1 ? `All ${S.decks.length} saved decks` : 'Saved decks'));
+    h('button', { type: 'button', class: 'dk-quick-all', 'data-act': 'all', 'aria-controls': 'saved', 'aria-expanded': 'false' },
+      S.decks.length > 1 ? `See all ${S.decks.length} saved decks` : 'Rename or delete it'));
   el.hidden = false;
+  placeSaved();
 }
+
+// On the home screen the quick buttons stand in for the saved list, so the decks are not shown twice:
+// the list stays folded away until "See all" is tapped. With a search on screen it sits at the end of the page.
+function placeSaved() {
+  const sec = $('#saved');
+  if (!sec) return;
+  const fold = S.decks.length > 0 && $('#results').hidden && !S.showAll && !S.undo && !S.askOpen;
+  sec.hidden = fold;
+  $('#deckQuick [data-act="all"]')?.setAttribute('aria-expanded', String(!fold));
+}
+new MutationObserver(placeSaved).observe($('#results'), { attributes: true, attributeFilter: ['hidden'] });
 
 // The currency switch beside the saved list, once a deck has a price.
 function renderSavedHead() {
@@ -440,7 +456,7 @@ function save() {
   }
   if (!commit(decks, saySave)) return;
   Object.assign(S, { openId: r.deck.id, armed: false, nameTyped: false, fresh: r.deck.id, askOpen: null, rowError: null, renaming: null, undo: null });
-  swap(() => { renderSaved(); renderOpenLine(); refreshSave(); });
+  swap(() => { renderSaved(); renderOpenLine(); refreshSave(); if (!S.current || $('#deckPrice').hidden) return; renderPrice(); });
   say('');
   saySave(act.kind === 'update' ? `Saved the changes to "${name}".`
     : act.kind === 'replace' ? `Replaced "${name}" with this list.`
@@ -565,13 +581,20 @@ function undo() {
 }
 
 $('#deckQuick')?.addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="all"]')) {
+    S.showAll = true;
+    placeSaved();
+    $('#saved').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+    $('#dkSavedTitle').focus({ preventScroll: true });
+    return;
+  }
   const btn = e.target.closest('[data-act="quick"]');
   if (!btn || btn.disabled) return;
   const id = btn.dataset.id;
   const box = $('#mydeck').value;
   // An unsaved list in the paste box: the question is asked at the deck's own row, so the page goes there.
   if (box.trim() && !S.decks.some(x => x.text === box)) {
-    Object.assign(S, { askOpen: id, undo: null, rowError: null, renaming: null });
+    Object.assign(S, { askOpen: id, undo: null, rowError: null, renaming: null, showAll: true });
     renderSaved();
     const yes = findRow($('#dkList'), id)?.querySelector('[data-act="open-yes"]');
     yes?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
@@ -707,12 +730,13 @@ function currencySwitch() {
   }));
 }
 
-function totalBlock(label, cls, p, busy) {
+// One total. The one that matters most (your deck once it is compared, else the average deck) is the big number.
+function totalBlock(label, cls, p, busy, which, big, extra = null) {
   const count = p ? plural(p.cards, 'card') + (p.missing.length ? `, ${p.missing.length} with no price` : '') : busy ? 'Getting prices…' : '';
-  return h('div', { class: 'dk-total' },
+  return h('div', { class: `dk-total ${big ? 'dk-big' : 'dk-small'}`, 'data-which': which },
     h('small', {}, h('i', { class: `dk-sw ${cls}` }), label),
     p ? cashEl('b', p.total, { 'data-usd': p.total.toFixed(2) }) : h('b', {}, busy ? '…' : '–'),
-    h('span', {}, count));
+    h('span', {}, count), extra);
 }
 
 function sayLine() {
@@ -784,7 +808,7 @@ function moreBlock() {
   }
   const exact = [`average deck ${cash(P.avg.total, { cents: true })}`, P.mine ? `your deck ${cash(P.mine.total, { cents: true })}` : ''].filter(Boolean).join(', ');
   const when = P.at && !Number.isNaN(Date.parse(P.at)) ? ` Prices looked up ${new Date(P.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : '';
-  body.append(h('p', { class: 'note' }, `To the cent: ${exact}.${when}`));
+  body.append(h('p', { class: 'note' }, `To the cent: ${exact}.${when} Each card is priced at its cheapest playable printing (foil when that is the cheapest; never a gold-bordered or Collector's Edition copy), so this is what the cheapest copies would cost to buy, not what your own printings are worth.`));
   const d = h('details', { class: 'dk-more', open: P.more }, h('summary', {}, 'Where the money goes'), body);
   d.addEventListener('toggle', () => { P.more = d.open; });
   return d;
@@ -795,9 +819,15 @@ function renderPrice() {
   if (!S.current) { el.hidden = true; return; }
   const busy = P.state === 'working';
   const kids = [h('div', { class: 'dk-price-head' }, h('p', { class: 'eyebrow' }, 'Deck price'), currencySwitch())];
-  const totals = h('div', { class: 'dk-totals', 'aria-busy': String(busy) }, totalBlock('Average deck', '', P.avg, busy));
-  if (S.mine) totals.append(totalBlock('Your deck', 'dk-m', P.mine, busy));
-  else {
+  const totals = h('div', { class: 'dk-totals', 'aria-busy': String(busy) });
+  if (S.mine) {
+    // not saved yet: a way down to the save box, which sits under the paste box, out of sight after Compare
+    const unsaved = P.mine && !S.decks.some(d => d.text === S.mine.text);
+    totals.append(
+      totalBlock('Your deck', 'dk-m', P.mine, busy, 'mine', true, unsaved ? h('button', { type: 'button', class: 'dk-tosave', 'data-act': 'to-save' }, 'Save this deck') : null),
+      totalBlock('Average deck', '', P.avg, busy, 'avg', false));
+  } else {
+    totals.append(totalBlock('Average deck', '', P.avg, busy, 'avg', true));
     totals.append(h('div', { class: 'dk-total dk-hint' },
       h('small', {}, h('i', { class: 'dk-sw dk-m' }), 'Your deck'),
       h('p', {}, 'Paste your list under ', h('a', { href: '#yours' }, 'Your deck'), ' and tap Compare to price it too.')));
@@ -814,14 +844,18 @@ function renderPrice() {
     kids.push(moreBlock());
   }
   kids.push(h('p', { class: 'note dk-foot' },
-    'Each card is priced at its cheapest playable printing on Scryfall today (foil when that is the cheapest; never a gold-bordered or Collector\'s Edition copy). ฿ and A$ use today\'s rate from ',
-    h('a', { href: 'https://www.exchangerate-api.com', target: '_blank', rel: 'noopener' }, 'ExchangeRate-API'),
-    '. It is what the cheapest copies would cost to buy, not what your own printings are worth.'));
+    'Cheapest copy of each card on Scryfall today; ฿ and A$ at today\'s rate from ',
+    h('a', { href: 'https://www.exchangerate-api.com', target: '_blank', rel: 'noopener' }, 'ExchangeRate-API'), '.'));
   el.replaceChildren(...kids.filter(Boolean));
   el.hidden = false;
 }
 
 $('#deckPrice').addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="to-save"]')) {
+    $('#deckSave').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
+    nameBox.focus({ preventScroll: true });
+    return;
+  }
   const cur = e.target.closest('[data-cur]');
   if (cur && !cur.disabled) {
     S.currency = cur.dataset.cur;
@@ -927,6 +961,7 @@ window.addEventListener('storage', (e) => {
   S.decks = r.decks; S.problem = r.problem; S.undo = null;
   if (S.openId && !byId(S.openId)) S.openId = null;
   renderSaved(); renderOpenLine(); refreshSave();
+  if (S.current) renderPrice();
 });
 
 renderSaved();

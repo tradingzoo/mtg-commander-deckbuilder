@@ -78,7 +78,9 @@ const clearOfHeader = async (p) => {
   await settle(p);
   return p.evaluate(() => document.querySelector('#facts').getBoundingClientRect().top - document.querySelector('header.top').getBoundingClientRect().bottom);
 };
-const total = (p, i) => p.locator('#deckPrice .dk-total b[data-usd]').nth(i).getAttribute('data-usd');
+// 0 = the average deck, 1 = your deck (your deck is drawn first once it is compared, as the big number)
+const total = (p, i) => p.locator(`#deckPrice .dk-total[data-which="${i ? 'mine' : 'avg'}"] b[data-usd]`).getAttribute('data-usd');
+const MINE_B = '#deckPrice .dk-total[data-which="mine"] b';
 
 async function search(p, commander, bracket = '') {
   await p.fill('#commander', commander);
@@ -117,6 +119,7 @@ try {
       const s = await spill(p, w);
       if (s.length) fails.push(`${tag} ${where}: spills off the side: ${s.join(', ')}`);
       if (await wide(p, w)) fails.push(`${tag} ${where}: the page scrolls sideways`);
+      console.log(`  ${tag} ${where}: looked at (problems so far: ${fails.length})`);   // the step-by-step record
     };
     try {
       await p.goto(BASE + '/', { waitUntil: 'networkidle' });
@@ -133,25 +136,32 @@ try {
       await compare(p, MINE);
       if (Math.round(Number(await total(p, 1)) * 100) !== MINE_CENTS) fails.push(`${tag} your deck total ${await total(p, 1)}, expected ${MINE_CENTS / 100}`);
       await p.click('#deckPrice button[data-cur="usd"]');
-      const usdText = await p.locator('#deckPrice .dk-total b').nth(1).innerText();
+      const usdText = await p.locator(MINE_B).innerText();
       for (const [cur, rate, sign] of [['thb', 32.5, '฿'], ['aud', 1.5, 'A$']]) {
         await p.click(`#deckPrice button[data-cur="${cur}"]`);
-        const shown = await p.locator('#deckPrice .dk-total b').nth(1).innerText();
+        const shown = await p.locator(MINE_B).innerText();
         const want = sign + Math.round(MINE_CENTS * rate / 100).toLocaleString('en-US');
         if (shown !== want) fails.push(`${tag} your deck in ${cur}: "${shown}", expected "${want}"`);
         if (await p.locator(`#deckPrice button[data-cur="${cur}"]`).getAttribute('aria-pressed') !== 'true') fails.push(`${tag} the ${cur} button is not shown as pressed`);
       }
       await p.click('#deckPrice button[data-cur="usd"]');
-      if (await p.locator('#deckPrice .dk-total b').nth(1).innerText() !== usdText) fails.push(`${tag} switching back to US$ does not give the same total`);
+      if (await p.locator(MINE_B).innerText() !== usdText) fails.push(`${tag} switching back to US$ does not give the same total`);
       await p.click('#deckPrice details.dk-more > summary');
       if (!/No price found in your deck for: Black Lotus/.test(await p.locator('#deckPrice').innerText())) fails.push(`${tag} the fold-out does not name Black Lotus as having no price`);
       if (/Chaos Warp/.test(await p.locator('#deckPrice details.dk-all[data-all="mine"]').innerText().catch(() => ''))) fails.push(`${tag} a sideboard card is priced as part of the deck`);
       await check('price card open');
       if (w === 375 || w === 1366) await p.locator('#deckPrice').screenshot({ path: `${out}decks-price-${tag}.png` });
 
+      // "Save this deck" in the price card leads to the name box; once saved it goes away.
+      await p.click('#deckPrice [data-act="to-save"]');
+      await settle(p);
+      if (await p.evaluate(() => document.activeElement?.id) !== 'dkName') fails.push(`${tag} "Save this deck" in the price card did not lead to the name box`);
+      if (await p.evaluate(() => { const r = document.querySelector('#deckSave').getBoundingClientRect(); const bar = document.querySelector('#mbar'); const bottom = bar && !bar.hidden && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top : innerHeight; return r.top < 0 || r.bottom > bottom; })) fails.push(`${tag} after "Save this deck" the save box is not fully on screen`);
+
       // Save, reload, and the deck is still there.
       if (await p.inputValue('#dkName') !== 'Krenko, Mob Boss') fails.push(`${tag} the suggested name is "${await p.inputValue('#dkName')}"`);
       await save(p);
+      if (await p.locator('#deckPrice [data-act="to-save"]').count()) fails.push(`${tag} "Save this deck" is still in the price card after saving`);
       await p.reload({ waitUntil: 'networkidle' });
       if ((await names(p)).join('|') !== 'Krenko, Mob Boss') fails.push(`${tag} after a reload the saved decks are: ${(await names(p)).join(', ')}`);
 
@@ -176,8 +186,17 @@ try {
       if (quick.length !== 4 || quick[0] !== HTML_NAME) fails.push(`${tag} the quick-open buttons are: ${quick.join(' | ')}`);
       if (w === 375 || w === 1366 || w === 320) await p.locator('#saved').screenshot({ path: `${out}decks-list-${tag}.png` });
 
-      // Open a deck: the search and the list come back, and the results land clear of the header.
+      // Home screen: the quick buttons stand in for the list, so the decks are not shown twice; "See all" shows it.
       await p.reload({ waitUntil: 'networkidle' });
+      if (!(await p.locator('#saved').isHidden())) fails.push(`${tag} on the home screen the full saved list shows under the quick buttons`);
+      await p.click('#deckQuick [data-act="all"]');
+      await settle(p);
+      if (await p.locator('#saved').isHidden()) fails.push(`${tag} "See all" did not show the saved list`);
+      if (await p.getAttribute('#deckQuick [data-act="all"]', 'aria-expanded') !== 'true') fails.push(`${tag} "See all" does not say the list is shown`);
+      if (await p.evaluate(() => document.activeElement?.id) !== 'dkSavedTitle') fails.push(`${tag} "See all" did not move to the saved list`);
+      await check('home, saved list shown');
+
+      // Open a deck: the search and the list come back, and the results land clear of the header.
       await p.locator(`#dkList button[aria-label="Open ${LONG_NAME}"]`).click();
       await p.waitForFunction(() => !document.querySelector('#deckOpen').hidden && document.activeElement?.id === 'deckOpen', null, { timeout: 20000 });
       if (!/Tymna the Weaver/.test(await p.inputValue('#mydeck'))) fails.push(`${tag} opening the partner deck did not bring its list back`);

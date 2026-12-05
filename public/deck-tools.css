@@ -4,7 +4,7 @@
 
 /* The ONE change to an existing part: after a search (and after a saved deck is opened) the page stops at the top of
    the results. The sticky header is 53.6 px tall, so without this margin it lies over the numbers of the facts strip. */
-#results { scroll-margin-top: calc(var(--dk-head, 3.6rem) + .25rem + env(safe-area-inset-top, 0px)); }
+#results, #saved { scroll-margin-top: calc(var(--dk-head, 3.6rem) + .25rem + env(safe-area-inset-top, 0px)); }
 
 /* ---------- small shared pieces ---------- */
 .dk-quiet {
@@ -29,11 +29,14 @@
 .dk-ghead > div { min-width: 0; }
 .dk-art {
   position: relative; flex: none; width: 92px; aspect-ratio: 626 / 457; border-radius: 10px; overflow: hidden;
-  background: color-mix(in srgb, var(--brand-2) 22%, var(--surface));
+  display: grid; place-items: center;
+  /* before the art arrives (or if it never does): the deck's colours, softened, and the commander's first letter */
+  background: linear-gradient(rgb(255 255 255 / .35), rgb(255 255 255 / .35)), var(--dk-edge);
   /* the deck's colours, as a strip along the bottom of the art */
   &::after { content: ""; position: absolute; inset: auto 0 0 0; height: 5px; background: var(--dk-edge); }
-  & img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  & img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 }
+.dk-art-mark { font: 400 2.4rem/1 var(--f-display); color: color-mix(in srgb, var(--ink) 55%, transparent); }
 .dk-cmdr { font: 400 1.3rem/1.15 var(--f-display); letter-spacing: -0.01em; overflow-wrap: anywhere; text-wrap: balance; }
 .dk-gmeta { display: flex; align-items: center; gap: .5rem; margin-top: .35rem; color: var(--muted); font-size: .88rem; }
 .dk-gmeta .pips { flex: none; }
@@ -111,7 +114,9 @@ details.dk-menu[open] > summary { background: var(--surface); }
 @media (max-width: 520px) { .dk-chip:nth-child(n+4) { display: none; } }
 .dk-chip-cost { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--brand); }
 .dk-chip-cost .dk-cs { color: inherit; opacity: .8; }
-.dk-quick-all { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .3rem; color: var(--brand-2); font: 600 .9rem/1 var(--f-body); text-underline-offset: 3px; }
+.dk-quick-all { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .3rem; border: 0; background: none; cursor: pointer; color: var(--brand-2); font: 600 .9rem/1 var(--f-body); text-decoration: underline; text-underline-offset: 3px;
+  &:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; border-radius: 4px; } }
+#dkSavedTitle:focus { outline: none; }
 
 /* The second tap before a pasted list that is not saved is replaced. */
 .dk-ask { display: flex; align-items: center; gap: .4rem .6rem; flex-wrap: wrap; width: 100%; }
@@ -186,6 +191,13 @@ details.dk-menu[open] > summary { background: var(--surface); }
 .dk-total small { font: 500 .7rem/1.2 var(--f-label); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: .45rem; }
 .dk-total b { font: 700 clamp(1.9rem, 8vw, 2.4rem)/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; white-space: nowrap; transition: opacity .25s ease; }
 .dk-total span { color: var(--muted); font-size: .88rem; }
+/* the second total is a quiet reference beside the big one */
+.dk-total.dk-small { flex-grow: 0; }
+.dk-big ~ .dk-small { padding-left: 1.1rem; border-left: 1px solid var(--line); align-self: end; }
+.dk-total.dk-small b { font-size: clamp(1.25rem, 5vw, 1.5rem); }
+.dk-tosave { align-self: flex-start; margin-top: .3rem; min-height: 44px; padding: 0 1.1rem; border-radius: 999px; border: 1.5px solid var(--brand); background: var(--card); color: var(--brand); font: 600 .9rem/1 var(--f-body); cursor: pointer;
+  &:hover { background: var(--surface); }
+  &:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; } }
 .dk-total a { color: var(--brand); font-weight: 600; text-underline-offset: 3px; }
 .dk-total.dk-hint p { color: var(--muted); font-size: .95rem; max-width: 26ch; }
 .dk-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--brand-2); flex: none; }
@@ -199,7 +211,15 @@ details.dk-menu[open] > summary { background: var(--surface); }
 .dk-fail .btn { min-height: 44px; }
 
 details.dk-more { border-top: 1px solid var(--line); }
-details.dk-more > summary { cursor: pointer; font-weight: 600; padding: .75rem 0 .6rem; min-height: 44px; }
+details.dk-more > summary {
+  cursor: pointer; font-weight: 600; color: var(--brand); padding: .75rem 0 .6rem; min-height: 44px; list-style: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  &::-webkit-details-marker { display: none; }
+  /* a chevron at the right that turns when the fold-out opens */
+  &::after { content: ""; flex: none; width: .55rem; height: .55rem; margin-right: .3rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); transition: transform .2s ease; }
+  &:hover { color: var(--brand-2); }
+}
+details.dk-more[open] > summary::after { transform: rotate(-135deg) translate(-2px, 0); }
 details.dk-more[open] > summary { padding-bottom: .4rem; }
 .dk-more-body { display: grid; gap: 1.1rem; padding-bottom: .3rem; }
 .dk-sub { font: 500 .7rem/1.2 var(--f-label); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
@@ -257,6 +277,7 @@ table.cross tr.dk-crossrow td { font-variant-numeric: tabular-nums; }
   ::view-transition-group(*) { animation-duration: .32s; }
 }
 @media (prefers-reduced-motion: reduce) {
+  details.dk-more > summary::after { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   .dk-total b { transition: none; }
 }
