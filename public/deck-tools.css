@@ -123,9 +123,11 @@ details.dk-menu[open] > summary { background: var(--surface); }
   & .dk-art-mark { font-size: 1.4rem; } }
 .dk-quick-hint { color: var(--muted); font-size: .92rem; }
 .dk-chip:not(:has(.dk-chip-cost)) .dk-chip-name { grid-row: 1 / span 2; align-self: center; }
-/* the bottom bar's "Save deck" (phones), beside the bar's own Brackets button */
-.dk-barsave { margin-left: auto; flex: none; min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1.5px solid var(--brand); background: var(--card); color: var(--brand); font: 600 .85rem/1 var(--f-body); cursor: pointer; position: relative;
-  &::after { content: ""; position: absolute; inset: -2px 0; min-height: 44px; }
+/* the bottom bar's "Save this deck" (phones): its own full-width row on top of the bar, so the bar's own row
+   (the commander, its bracket line and Brackets) keeps all of its width */
+.mbar:has(#dkBarSave) { flex-wrap: wrap; row-gap: .5rem;
+  & > div { flex: 1 1 0; } }
+.dk-barsave { order: -1; flex: 1 0 100%; min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1.5px solid var(--brand); background: var(--card); color: var(--brand); font: 600 .92rem/1 var(--f-body); cursor: pointer;
   &:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; } }
 /* on a phone three buttons are enough; the link under them leads to the rest */
 @media (max-width: 520px) { .dk-chip:nth-child(n+4) { display: none; } }
@@ -318,6 +320,7 @@ table.cross tr.dk-crossrow .dk-short { display: none; }
    keyboard moves into (the save box, its name field) stops above it instead of behind it. */
 @media (max-width: 699px) {
   html:has(#mbar:not([hidden])) { scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+  html:has(#mbar:not([hidden]) #dkBarSave) { scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* the status line's "Deleted…" news: the deleted row already says it with its Undo button, so it is only read out */

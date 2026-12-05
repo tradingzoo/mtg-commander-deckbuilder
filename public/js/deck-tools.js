@@ -872,7 +872,7 @@ function barSave(show) {
   let btn = bar.querySelector('#dkBarSave');
   if (!show) { btn?.remove(); return; }
   if (!btn) {
-    btn = h('button', { type: 'button', id: 'dkBarSave', class: 'dk-barsave' }, 'Save deck');
+    btn = h('button', { type: 'button', id: 'dkBarSave', class: 'dk-barsave' }, 'Save this deck');
     btn.addEventListener('click', goSave);
     bar.insertBefore(btn, bar.querySelector('a, button'));
   }
