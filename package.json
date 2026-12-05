@@ -8,7 +8,10 @@
     "dev": "node server.js",
     "mock": "node server.js --mock",
     "test": "node --test test/*.test.js",
-    "test:layout": "node test/layout.js && node test/layout-decks.js"
+    "test:layout": "node test/layout.js",
+    "test:decks": "node test/layout-decks.js",
+    "test:pages": "node test/pages.cjs",
+    "walk": "node test/walk.cjs"
   },
   "engines": {
     "node": ">=18"
