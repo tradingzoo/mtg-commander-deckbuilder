@@ -311,6 +311,7 @@ footer a { color: var(--brand-2); }
     .swap-strip:has(li:nth-child(5)) li { flex: 1 1 0; min-width: 84px; max-width: 140px; }
   }
   .swap-count { font-weight: 600; text-wrap: pretty; }
+  @media (min-width: 700px) { .swap-more { display: none; } }
   @media (max-width: 699px) {
     & { padding-top: 1.4rem; }
     .swap-side-label { margin-bottom: .4rem; }
@@ -319,6 +320,9 @@ footer a { color: var(--brand-2); }
     .swap-count { font-size: .95rem; }
     /* Phone: the side label and the rows below give the reason, so the chips go to keep Copy on the first screen. */
     .swap-chip { display: none; }
+    /* Up to 4 a side on the first screen; the rest are named in the lists below. */
+    .swap-side li:nth-child(n+5) { display: none; }
+    .swap-more { display: inline-flex; align-items: center; min-height: 40px; margin-top: .1rem; font-size: .82rem; font-weight: 600; color: var(--ink); }
     .swap-top { gap: .6rem; }
     > .wrap > .head .eyebrow { margin-bottom: .4rem; }
   }
@@ -336,18 +340,15 @@ footer a { color: var(--brand-2); }
     .swap-nums { grid-column: 1 / -1; }
     .swap-grid:not(:has(.swap-list + .swap-list)) .swap-list { grid-column: 1 / -1; }
   }
-  @media (min-width: 1100px) {
-    .swap-grid { grid-template-columns: minmax(0, .85fr) minmax(0, 1fr) minmax(0, 1fr); }
-    .swap-nums { grid-column: auto; position: sticky; top: 4.5rem; }
-    .swap-grid:not(:has(.swap-list + .swap-list)) .swap-list { grid-column: span 2; }
-  }
 
   /* The numbers as bars: centre line = the average; outline = your list now; solid = after the swaps. */
   /* The gold eyebrow is too faint for small text on the light card (axe colour contrast); the darker gold passes. */
   .eyebrow { color: var(--mine); }
   .swap-nums .eyebrow { margin-bottom: .9rem; }
   .swap-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
-  @media (min-width: 700px) and (max-width: 1099px) { .swap-bars { grid-template-columns: 1fr 1fr; column-gap: 2.5rem; } }
+  /* Wide screens: the numbers sit across the top, Cut and Add side by side under them (no empty column). */
+  @media (min-width: 700px) { .swap-bars { grid-template-columns: 1fr 1fr; column-gap: 2.5rem; } }
+  @media (min-width: 1100px) { .swap-bars { grid-template-columns: 1fr 1fr 1fr; } }
   .swap-bar-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .6rem; }
   .swap-bar-head b { flex: 1 1 auto; font-weight: 600; font-size: .95rem; }
   .swap-bar-num { font: 400 1.65rem/1 var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -383,7 +384,7 @@ footer a { color: var(--brand-2); }
   .swap-list.cut .swap-gap { box-shadow: inset 3px 0 0 var(--bad); }
   .swap-list.add .swap-gap { box-shadow: inset 3px 0 0 var(--good); }
   .swap-rows { list-style: none; margin: 0; padding: 0; }
-  .swap-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: .45rem .8rem; align-items: start; padding: .9rem 0; border-top: 1px solid var(--line); view-transition-class: swap-row; scroll-margin-top: 4.5rem; }
+  .swap-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: .45rem .8rem; align-items: start; padding: .9rem 0; border-top: 1px solid var(--line); view-transition-class: swap-row; scroll-margin-top: 4.5rem; }
   .swap-row:first-child { border-top: 0; }
   .swap-row:target { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
   .swap-pic { grid-row: 1 / span 2; }
@@ -402,12 +403,13 @@ footer a { color: var(--brand-2); }
   .swap-text summary::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   .swap-text .swap-back { margin-top: .4rem; }
   .swap-text .swap-oracle { margin-top: .45rem; white-space: pre-line; font-size: .85rem; background: var(--bg); border-radius: 10px; padding: .6rem .8rem; }
-  .swap-row { grid-template-columns: 76px minmax(0, 1fr) auto; }
-  @media (min-width: 1100px) { .swap-row { grid-template-columns: 96px minmax(0, 1fr) auto; } }
+  /* The pictures are big in the strip above, so the rows keep a small one to save length. */
+  .swap-row { grid-template-columns: 60px minmax(0, 1fr) auto; }
+  @media (min-width: 1100px) { .swap-row { grid-template-columns: 64px minmax(0, 1fr) auto; } }
   @media (min-width: 700px) { .swap-list { align-self: stretch; } }
   @media (max-width: 380px) {
     .swap-list { padding-inline: .85rem; }
-    .swap-row { grid-template-columns: 60px minmax(0, 1fr) auto; column-gap: .6rem; }
+    .swap-row { grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: .6rem; }
   }
 
   /* Motion, only where it is allowed: the pictures come in one after another; the bars grow from now to after

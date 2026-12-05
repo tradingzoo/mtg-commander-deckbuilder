@@ -97,6 +97,7 @@ function strip(r) {
     return `<div class="swap-side ${kind}">
       <p class="swap-side-label">${kind === 'out' ? `${qty} out` : `${qty} in`}</p>
       <ul>${items.map(s => `<li><a href="#${rowId(s)}" class="swap-card">${pic(s.card, 'swap-big', '(min-width: 700px) 150px, 80px')}<span>${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name)}</span><em class="swap-chip">${kind === 'out' ? '−' : '+'}${s.qty} ${esc(LABELS[s.gap] || s.type)}</em></a></li>`).join('')}</ul>
+      ${items.length > 4 ? `<a class="swap-more" href="#swaps-${kind === 'out' ? 'cut' : 'add'}">+${items.length - 4} more ${kind === 'out' ? 'to cut' : 'to add'}, below</a>` : ''}
     </div>`;
   };
   const both = r.cuts.length && r.adds.length;
@@ -107,11 +108,12 @@ function strip(r) {
   </div>`;
 }
 
-// The numbers as bars: one line per row that is 2 or more off or that the swaps move. The centre line is the
+// The numbers as bars: one line per row the swaps move, or that is still 2 or more short. The centre line is the
 // average; the outline is your list now, the solid bar your list after the swaps.
 function barsCard(gaps, recount, mv) {
   const rows = new Map();
-  for (const g of [...gaps.short, ...gaps.over]) rows.set(g.key, { label: LABELS[g.key], before: g.mine, after: g.mine, avg: g.avg });
+  // Rows still short are kept even when no swap reached them; a row only over (and untouched) is in the "Still over" line.
+  for (const g of gaps.short) rows.set(g.key, { label: LABELS[g.key], before: g.mine, after: g.mine, avg: g.avg });
   for (const x of recount) rows.set(x.key, { label: x.label, before: x.before, after: x.after, avg: x.avg });
   if (!rows.size && !mv.heavy) return '';
   const list = [...rows.values()].sort((a, b) => Math.abs(b.before - b.avg) - Math.abs(a.before - a.avg));
@@ -182,7 +184,7 @@ function list(kind, items, r) {
     </div>`).join('');
   return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
     <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
-    <p class="swap-lead">${kind === 'cut' ? 'From what you run more of. Keep takes a card off.'
+    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? 'Your list is over size, so some have to go.' : 'Each one makes room for an add.'} Keep takes a card off.`
     : `${ctx.deck.side.length ? 'Your sideboard first. ' : ''}Skip brings the next card.`}</p>
     ${groups}
   </section>`;

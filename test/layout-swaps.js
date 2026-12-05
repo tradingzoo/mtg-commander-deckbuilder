@@ -48,11 +48,11 @@ const check = (p, w) => p.evaluate((w) => {
     return a > 0 && r > 200 && r - g > 25 && r - b > 25 && g > 150;   // light pinkish red
   });
   if (pale.length) bad.push('pale red fills: ' + [...new Set(pale.slice(0, 3).map(label))].join(', '));
-  // Columns by width: one on a phone, two from 700 px, three from 1100 px (when there are lists to show).
+  // Columns by width: one on a phone, two (Cut and Add) from 700 px, with the numbers across the top.
   const grid = box.querySelector('.swap-grid');
   if (grid && grid.querySelector('.swap-list')) {
     const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-    const want = innerWidth < 700 ? 1 : innerWidth < 1100 ? 2 : 3;
+    const want = innerWidth < 700 ? 1 : 2;
     if (cols !== want) bad.push(`grid has ${cols} columns at ${innerWidth} px, want ${want}`);
   }
   // Cards in the strip never overlap each other (eight a side once squeezed into half the width).

@@ -151,12 +151,11 @@ export function suggestSwaps(input) {
   const numbers = (k, level = false) => `${MARK}${k}|${level ? 1 : 0}${MARK}`;
   const rowLine = (k) => `${LABELS[k]}: ${numbers(k)}.`;
   const settle = (s) => {
-    const sign = s.kind === 'add' ? 1 : -1;
     const words = (text) => text.replace(new RegExp(`${MARK}([^|]+)\\|([01])${MARK}`, 'g'), (_, k, level) => {
-      const end = count(k), without = end - sign * s.qty;
-      const others = added[k] + cut[k] - s.qty > 0;   // another swap moves this row too
-      const lead = others ? `${without} with the other swaps here` : `you run ${rows[k].mine}`;
-      return `${lead}, the average runs ${rows[k].avg}${level === '1' && end === rows[k].avg ? ', so this leaves you level' : ''}`;
+      // The same numbers as the bars: the list's own count, and the count once every swap here is made.
+      const end = count(k), mine = rows[k].mine;
+      const lead = end === mine ? `you run ${mine}` : `${mine} now, ${end} after the swaps`;
+      return `${lead}, the average runs ${rows[k].avg}${level === '1' && end === rows[k].avg && end !== mine ? ', level with it' : ''}`;
     });
     s.why = s.why.map(words);
     s.gapText = words(s.gapText);
@@ -248,17 +247,24 @@ export function suggestSwaps(input) {
     for (const c of mainCards) {
       if (cmdr.has(c.key) || keep.has(c.key) || c.type === 'Other' || c.flags.gameChanger || staple(c) || protects(c)) continue;
       if (c.cutQty >= (c.basic ? c.qty : 1)) continue;
-      // Never deepen a shortfall: not a card with a role the list is short of or level on.
-      if (c.roles.some(r => now(r) <= 0)) continue;
+      // Never a card with a role the list needs: one it ran at or under the average of, or is short or level on now.
+      if (c.roles.some(r => rows[r].mine <= rows[r].avg || now(r) <= 0)) continue;
+      // Never from a card type the list ran under the average on: the adds may be filling it, and a cut would undo them.
+      if (rows[c.type].diff < 0) continue;
       const spare = now(c.type);
+      // A role the list ran 2 or more extra of, and still runs extra of: the plainest reason to cut.
+      const extraRole = c.roles.find(r => rows[r].diff >= GAP && now(r) >= 1) || null;
       let tier = 0;
       if (c.type === 'Land') {
         // Lands leave only for a land surplus; a basic only while the list runs more of it than the average list.
         if (rows.Land.diff >= GAP && spare >= 1 && (!c.basic || c.qty - c.cutQty > (avgLands.get(c.key)?.qty || 0))) tier = 3;
-      } else if (spare >= 1) tier = rows[c.type].diff >= GAP ? 3 : 2;
+      } else if (extraRole) tier = 4;
+      else if (spare >= 1) tier = rows[c.type].diff >= GAP ? 3 : 2;
       else if (spare === 0) tier = 1;
       if (!tier) continue;
-      out.push({ c, tier, rank: [tier, c.share == null ? 1 : 0, -(c.synergy || 0), c.roles.length ? 0 : 1] });
+      // Inside a tier: a card that fills none of the six roles first, then the one least tied to this commander.
+      // A card EDHREC does not list for the commander counts as neutral (0), not as the first to go.
+      out.push({ c, tier, extraRole, rank: [tier, c.roles.length ? 0 : 1, -(c.synergy || 0)] });
     }
     return out.sort(byRank);
   };
@@ -302,23 +308,21 @@ export function suggestSwaps(input) {
     };
   };
   const describeCut = (o) => {
-    const { c, tier } = o;
+    const { c, tier, extraRole } = o;
     const why = [];
-    if (tier === 2) why.push(rowLine(c.type));
-    if (tier === 1) why.push(`Makes room for the adds. Your extra cards all fill roles you need, so this comes from ${LABELS[c.type].toLowerCase()} instead. ${rowLine(c.type)}`);
+    if (extraRole) why.push(`It is ${ONE[extraRole]}. ${rowLine(extraRole)}`);
+    if (tier === 3 && c.type !== 'Land') why.push(rowLine(c.type));
+    if (tier <= 2) why.push(`${size.over > 0 ? `Your list has ${size.total} cards, so some have to go.` : 'To make room for an add.'} ${rowLine(c.type)}`);
     if (c.basic) why.push(`You run ${c.qty} ${c.name}; the average list runs ${avgLands.get(c.key)?.qty || 0}.`);
     else {
       if (!c.roles.length && c.type !== 'Land') why.push('It fills none of the six roles in the table.');
-      // A role the list runs more of than the average is the stronger reason, so it goes first.
-      for (const r of c.roles) {
-        if (rows[r].mine > rows[r].avg) why.unshift(`It is ${ONE[r]}: ${numbers(r, true)}.`);
-        else why.push(`It is ${ONE[r]} too: ${numbers(r, true)}.`);
-      }
+      for (const r of c.roles) if (r !== extraRole) why.push(`It is ${ONE[r]} too: ${numbers(r, true)}.`);
       why.push(backing(c, stats.size));
     }
+    const gap = extraRole || c.type;
     return {
       kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
-      gap: c.type, gapText: tier === 3 ? gapLine(rows[c.type]) : rowLine(c.type), group: tier === 3 ? c.type : 'room', tier, basic: c.basic,
+      gap, gapText: tier >= 3 ? gapLine(rows[gap]) : rowLine(c.type), group: tier >= 3 ? gap : 'room', tier, basic: c.basic,
       share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why: why.filter(Boolean),
     };
   };
@@ -431,7 +435,7 @@ export function leftoverLines(r) {
   else if (still) out.push(`Still short: ${still}. Your sideboard and EDHREC's page hold no card for ${r.unmet.length === 1 ? 'it' : 'them'} that fits your colours and bracket.`);
   if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing else can go without touching a role you are short of or level on, so pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself.`);
   const over = (r.overLeft || []).map(o => `${o.label} (${o.count}, average ${o.avg})`).join(', ');
-  if (over && r.stop !== 'cap' && (r.adds.length || r.cuts.length)) out.push(`Still over: ${over}. Running more than the average is not a fault by itself, so nothing is cut only for that.`);
+  if (over && r.stop !== 'cap' && (r.adds.length || r.cuts.length)) out.push(`Still over: ${over}. Running more than the average is not a fault by itself: a card only goes to make room for an add.`);
   if (r.slotsLeft > 0 && r.stop !== 'cap') out.push(`${plural(r.slotsLeft, 'slot')} still open: no card in your sideboard or on EDHREC's page fills a row you are under on.`);
   return out;
 }

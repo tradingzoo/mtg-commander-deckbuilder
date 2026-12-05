@@ -80,12 +80,12 @@ test('adds: sideboard first, then a card that closes two rows before one that cl
   assert.deepEqual(r.adds[0].fills, ['Removal', 'Instant']);
   assert.equal(r.adds[0].gapText, 'Removal: you run 1, the average runs 4.');
   assert.deepEqual(r.adds[0].why, [
-    'Also an instant: 1 with the other swaps here, the average runs 2.',
+    'Also an instant: 0 now, 2 after the swaps, the average runs 2.',
     'In your sideboard.',
     '50% of 1,000 decks with this commander run it, against 47% of all decks in these colours.',
   ]);
-  // Each reason counts the row with every other swap made, never halfway through: both instants read the same.
-  assert.equal(r.adds[1].why[0], 'Also an instant: 1 with the other swaps here, the average runs 2.');
+  // Each reason uses the bars' own numbers (now, after every swap), never a halfway count: both instants read the same.
+  assert.equal(r.adds[1].why[0], 'Also an instant: 0 now, 2 after the swaps, the average runs 2.');
   assert.equal(r.unmet.length, 0);
   assert.equal(r.stop, null);
 });
@@ -97,11 +97,11 @@ test('adds stop once the short rows are closed: nothing is added past the averag
   assert.deepEqual(after, { Removal: [1, 4, 4], Instant: [0, 2, 2], Artifact: [5, 3, 3] });
 });
 
-test('cuts: from the row 2 over first, a card not on EDHREC\'s page before one that is; never a card with a role that is level', () => {
+test('cuts: from the row 2 over first, a card with no role first, then the lowest synergy; never a card with a role that is level', () => {
   const r = swaps(W1);
   assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Loxodon Warhammer', 'Shared Animosity']);
   assert.equal(r.cuts[0].gapText, 'Artifacts: you run 5, the average runs 3.');
-  assert.deepEqual(r.cuts[0].why, ['It fills none of the six roles in the table.', 'Not among the 9 cards EDHREC lists for this commander.']);
+  assert.deepEqual(r.cuts[0].why, ['Artifacts: 5 now, 3 after the swaps, the average runs 3.', 'It fills none of the six roles in the table.', 'Not among the 9 cards EDHREC lists for this commander.']);
   for (const n of ['Sol Ring', 'Thought Vessel', 'Skullclamp', 'Goblin Matron', 'Siege-Gang Commander']) assert.ok(!names(r.cuts).includes(n), n);
 });
 
@@ -110,7 +110,7 @@ test('cuts: the lowest synergy goes first, never the lowest share of decks', () 
   const r = swaps(W1);
   const c = r.cuts.find(x => x.name === 'Shared Animosity');
   assert.equal(c.group, 'room');
-  assert.equal(c.why[0], 'Enchantments: 3 with the other swaps here, the average runs 2.');
+  assert.equal(c.why[0], 'To make room for an add. Enchantments: you run 2, the average runs 2.');
   assert.ok(!names(r.cuts).includes('Impact Tremors'));
 });
 
@@ -122,26 +122,28 @@ test('never offered: a card in the list, the commander, a card outside the colou
   assert.ok(names(open.adds).includes('Generous Gift'));
 });
 
-test('a reason\'s numbers match the recount: the row without this card, with every other swap made', () => {
-  // Cut A and add B in the same row type would once read "3 with the changes here" on one and a halfway count on the other.
-  for (const r of [swaps(W1), swaps(W3), swaps(W7), swaps(W11), swaps(W12)]) {
-    const end = Object.fromEntries(r.recount.map(x => [x.label, x.after]));
+test('a reason\'s numbers are the bars\' numbers: the list\'s own count, then the count after every swap', () => {
+  let seen = 0;
+  for (const r of [swaps(W1), swaps(W3), swaps(W7), swaps(W11), swaps(W12), swaps(W13)]) {
+    const bars = Object.fromEntries(r.recount.map(x => [x.label.toLowerCase().slice(0, 5), [x.before, x.after]]));
     for (const s of [...r.adds, ...r.cuts]) {
       for (const line of [s.gapText, ...s.why]) {
-        const m = line.match(/^(?:Also an? |It is an? )?([A-Za-z ]+?)(?: too)?: (\d+) with the other swaps here/);
+        const m = line.match(/(?:^|\. |Also an? |It is an? )([A-Za-z ]+?)(?: too)?: (\d+) now, (\d+) after the swaps/);
         if (!m) continue;
-        const sign = s.kind === 'add' ? 1 : -1;
-        const label = Object.keys(end).find(l => l.toLowerCase().startsWith(m[1].toLowerCase().slice(0, 5)));
-        if (label) assert.equal(Number(m[2]) + sign * s.qty, end[label], `${s.name}: ${line}`);
+        const bar = bars[m[1].toLowerCase().replace(/^(an? )/, '').slice(0, 5)];
+        if (!bar) continue;
+        seen++;
+        assert.deepEqual([Number(m[2]), Number(m[3])], bar, `${s.name}: ${line}`);
       }
     }
   }
+  assert.ok(seen >= 5, `only ${seen} lines checked`);
 });
 
 test('every suggestion carries the row it answers, with both numbers', () => {
   for (const r of [swaps(W1), swaps(W3), swaps(W7), swaps(W11), swaps(W12)]) {
     for (const s of [...r.adds, ...r.cuts]) {
-      assert.match(s.gapText, /^[A-Z][a-z ]+: (you run \d+|\d+ with the other swaps here), the average runs \d+\.$/, s.name);
+      assert.match(s.gapText, /^[A-Z][a-z ]+: (you run \d+|\d+ now, \d+ after the swaps), the average runs \d+\.$/, s.name);
       assert.ok(Array.isArray(s.why));
     }
   }
@@ -298,7 +300,7 @@ test('open slots left after the gaps are closed go to a card type the list is un
   const slot = r.adds.find(s => s.slot);
   assert.equal(slot.name, 'Shared Animosity');
   assert.equal(slot.group, 'slot');
-  assert.equal(slot.why[0], 'Your list has 9 cards, so this needs no cut. Enchantments: you run 0, the average runs 1.');
+  assert.equal(slot.why[0], 'Your list has 9 cards, so this needs no cut. Enchantments: 0 now, 1 after the swaps, the average runs 1.');
   assert.equal(grouped(r.adds, r).at(-1).title, 'Room in your list');
 });
 
@@ -390,16 +392,25 @@ test('wipes: a creature wipe beats Ori even when Ori, a creature, also fills a c
   assert.equal(r.adds[0].name, 'Settle the Wreckage', names(r.adds).join(', '));
 });
 
-test('cuts: a role the list runs more of goes first in the reasons, and a "make room" cut names its row', () => {
-  // 2 over size; creatures run 3 against 1, and Goblin Matron is also a tutor the average list does not run.
-  const r = swaps({ target: 5, avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Siege-Gang Commander', '1 Goblin Matron', '1 Goblin Warchief'] });
-  const matron = r.cuts.find(c => c.name === 'Goblin Matron');
-  assert.ok(matron, names(r.cuts).join(', '));
-  assert.equal(matron.why[0], 'It is a tutor: you run 1, the average runs 0, so this leaves you level.');
-  // A list where every extra card has a needed role: the cut says which row it comes from.
+test('cuts: a role the list runs 2 or more extra of goes first and says so; a plain cut says it makes room', () => {
+  // Tutors 2 against 0: Goblin Matron and Steelshaper's Gift are both cut for it, under a Tutors heading.
+  const r = swaps({ target: 5, identity: ['R', 'W'], avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Siege-Gang Commander', '1 Goblin Matron', "1 Steelshaper's Gift"] });
+  assert.deepEqual(names(r.cuts).sort(), ['Goblin Matron', "Steelshaper's Gift"]);
+  for (const c of r.cuts) {
+    assert.equal(c.group, 'Tutors');
+    assert.equal(c.why[0], 'It is a tutor. Tutors: 2 now, 0 after the swaps, the average runs 0.');
+  }
+  // A list where every extra card has a needed role: the cut says plainly that it makes room.
   const room = swaps({ target: 6, avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Goblin Chieftain', '1 Enlightened Tutor', '1 Gamble'], identity: ['R', 'W'] });
-  assert.match(room.cuts[0].why[0], /^Makes room for the adds\. Your extra cards all fill roles you need, so this comes from creatures instead\. Creatures: you run 1, the average runs 1\.$/);
-  for (const c of [...r.cuts, ...room.cuts]) for (const w of c.why) assert.doesNotMatch(w, /Nothing else can go/);
+  assert.match(room.cuts[0].why[0], /^Your list has 7 cards, so some have to go\. Creatures: 1 now, 0 after the swaps, the average runs 1\.$/);
+});
+
+test('cuts: never from a card type the list runs under the average on (the adds may be filling it)', () => {
+  // Artifacts 2 against 4 and removal 0 against 2: Bonesplitter must not go to make room for the adds.
+  const r = swaps({ target: 8, avg: ['4 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Skullclamp', '1 Bonesplitter', '1 Lightning Bolt', '1 Chaos Warp'],
+    main: ['4 Mountain', '1 Sol Ring', '1 Bonesplitter', '1 Goblin Chieftain', '1 Goblin Warchief'], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
+  assert.ok(r.adds.length);
+  assert.ok(!names(r.cuts).includes('Bonesplitter'), names(r.cuts).join(', '));
 });
 
 // ---------- worlds 11 and 12: lands ----------
@@ -479,5 +490,5 @@ test('rows still 2 or more over after the swaps are named, with why nothing is c
   const r = swaps({ ...W7, main: ['6 Mountain', '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors', '1 Bonesplitter', '1 Loxodon Warhammer'], keep: ['Bonesplitter', 'Loxodon Warhammer'] });
   assert.ok(r.adds.length && r.cuts.length);
   assert.deepEqual(r.overLeft.map(o => [o.key, o.count, o.avg]), [['Artifact', 3, 1]]);
-  assert.ok(leftoverLines(r).includes('Still over: Artifacts (3, average 1). Running more than the average is not a fault by itself, so nothing is cut only for that.'));
+  assert.ok(leftoverLines(r).includes('Still over: Artifacts (3, average 1). Running more than the average is not a fault by itself: a card only goes to make room for an add.'));
 });
