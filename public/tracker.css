@@ -99,9 +99,12 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
 .badges { max-width: 100%; }
 .b.hot { background: #fff; color: var(--bad); }
 .b.ghost { background: rgba(255,255,255,.12); font-weight: 600; opacity: .9; }
-.outmark { position: absolute; left: 6px; right: 6px; top: 72%; transform: translateY(-50%); width: fit-content; max-width: calc(100% - 12px); margin-inline: auto;
+/* The out mark takes the damage badge's place at the bottom of the tile, on every tile, so it can never sit on the life total
+   however much room the name and commander take. It already gives the reason; the damage sheet still opens with a tap there. */
+.outmark { position: absolute; left: 6px; right: 6px; bottom: 8px; width: fit-content; max-width: calc(100% - 12px); margin-inline: auto;
   font: 800 1rem/1.15 var(--f-label); letter-spacing: .06em; text-transform: uppercase; text-align: center; text-wrap: balance;
   background: var(--night); color: #fff; padding: .45rem .7rem; border-radius: 8px; z-index: 3; pointer-events: none; }
+.panel.out .b { visibility: hidden; }
 .outmark .short { display: none; }
 /* Tiles too narrow for "Out · Commander damage" on one line: "Out", then the short reason under it. */
 @container (max-width: 300px) {
@@ -110,14 +113,13 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
   .outmark .long { display: none; }
   .outmark .short { display: inline; }
 }
-/* Short tiles (a phone held sideways): no room under the life total, so the mark takes the badge's place
-   at the bottom. It already gives the reason; the damage sheet still opens with a tap there. */
-@container (max-height: 279px) {
-  .outmark { font-size: .78rem; padding: .3rem .5rem; top: auto; bottom: 6px; transform: none; }
-  .panel.out .b { visibility: hidden; }
+/* Short tiles (a phone held sideways, or five or six players): a smaller mark. */
+@container (height < 340px) {
+  .outmark { font-size: .78rem; padding: .3rem .5rem; bottom: 6px; }
 }
-/* Short and narrow (six players, phone sideways): one line, "Out · Cmdr damage". */
-@container (max-width: 300px) and (max-height: 279px) {
+/* Short and narrow (six players, phone sideways): one line, "Out · Cmdr damage". Not on the narrowest tiles (six players on a
+   small phone held upright), where one line would wrap into three: there it stays "Out" over "Cmdr damage". */
+@container (150px <= width <= 300px) and (height < 340px) {
   .outmark .sep { display: inline; }
   .outmark .why { display: inline; font-size: 1em; margin: 0; }
 }
@@ -125,7 +127,7 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
 .who .nm:only-child { max-width: 100%; }
 /* Long names and commanders wrap instead of ending in "…": the name over up to two lines, the commander under it over up to four.
    The "Turn" tag stays beside the name. Only very short tiles (a phone held sideways) keep one line each. */
-@container (min-height: 200px) {
+@container (height >= 200px) {
   .who { flex-wrap: wrap; align-items: flex-start; row-gap: .15rem; }
   .who .nm, .who .cmd { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; }
   .who .nm { flex: 0 1 auto; max-width: 100%; -webkit-line-clamp: 2; line-height: 1.15; }
@@ -135,7 +137,7 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
 /* Short tiles (a phone held sideways): the commander gets its own full-width line under the name. A long name or commander
    first gets a smaller font (fitNames in tracker.js) and only then wraps onto a second line; the life total sizes itself
    to the room left under them. */
-@container (max-height: 199px) {
+@container (height < 200px) {
   .who { flex-wrap: wrap; row-gap: 0; padding-top: .45rem; }
   .who .nm, .who .cmd { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .who .nm { max-width: 100%; flex: 0 1 auto; line-height: 1.15; }
@@ -147,7 +149,7 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
 }
 /* Narrow upright tiles (five or six players on a phone): the name and commander scale with the tile so a long word
    such as "Bartholomew" fits whole; the name may take three lines. */
-@container (max-width: 170px) and (min-height: 200px) {
+@container (max-width: 170px) and (height >= 200px) {
   .who .nm { font-size: min(1.05rem, 11.5cqw); -webkit-line-clamp: 3; }
   .who .cmd { font-size: min(.8rem, 9.5cqw); }
 }

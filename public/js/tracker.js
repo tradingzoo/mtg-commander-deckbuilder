@@ -187,7 +187,7 @@ function buildBoard() {
 const FIT_FLOOR = { nm: 11, cmd: 9 };
 function fitNames() {
   document.querySelectorAll('#board .panel').forEach(panel => {
-    const short = panel.clientHeight < 200;
+    const short = panel.getBoundingClientRect().height < 200; // the same line as the CSS (height < 200px)
     const who = panel.querySelector('.who'), ws = getComputedStyle(who);
     const room = Math.floor(who.clientWidth - parseFloat(ws.paddingLeft) - parseFloat(ws.paddingRight)) - 2; // 2 px spare for rounding
     // Short tiles: the whole text should fit on one line. Taller tiles: the longest word should fit on its line,

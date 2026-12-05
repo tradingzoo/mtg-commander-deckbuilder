@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const PORT = 3456;
-const SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360], [568, 320]];
+const SIZES = [[320, 568], [360, 640], [360, 740], [375, 667], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360], [568, 320]];
 
 const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
@@ -47,7 +47,7 @@ const cut = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)]
 const outMarks = (p) => p.evaluate(() => [...document.querySelectorAll('.panel.out')].map(pn => {
   const a = pn.getBoundingClientRect(), b = pn.querySelector('.outmark').getBoundingClientRect();
   const range = document.createRange(); range.selectNodeContents(pn.querySelector('.num'));
-  const n = range.getBoundingClientRect(), pad = n.height * 0.18;   // the digits fill the middle of their line box
+  const n = range.getBoundingClientRect(), pad = n.height * 0.1;   // the digits fill nearly all of their line box
   const overNum = b.left < n.right && b.right > n.left && b.top < n.bottom - pad && b.bottom > n.top + pad;
   const overBadge = [...pn.querySelectorAll('.b')].some(el => { const r = el.getBoundingClientRect(); return getComputedStyle(el).visibility !== 'hidden' && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top; });
   return { text: pn.querySelector('.outmark').textContent, inside: b.width > 0 && b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top && b.bottom <= a.bottom, overNum, overBadge };
@@ -65,7 +65,10 @@ const browser = await chromium.launch();
 try {
   for (const [w, h] of SIZES) {
     const tag = `${w}x${h}`;
-    const p = await browser.newPage({ viewport: { width: w, height: h } });
+    // Reduced motion turns off the page's smooth scrolling, which made every click wait about 2 s for the page to settle.
+    // The checks measure the page at rest, so they see the same layout; the bot then finishes well inside the
+    // automatic check's 4-minute limit (about 1 min 40 s here, against 4 min 20 s before).
+    const p = await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
     p.on('pageerror', e => fails.push(`${tag}: script error: ${e.message}`));
     try {
       await p.goto(`http://localhost:${PORT}/`);
@@ -206,7 +209,7 @@ try {
       const shp = await spill(p, w);
       if (shp.length) fails.push(`${tag} tracker sheet spills: ${shp.join(', ')}`);
       // 21 commander damage knocks the player out: the out mark must sit inside the player's tile.
-      for (let i = 0; i < 21; i++) await p.locator('#sheetBody [data-step][data-d="1"]').first().click();
+      await p.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('#sheetBody [data-step][data-d="1"]').click(); });
       await p.click('#sheetClose');
       const om = await outMarks(p);
       if (!om.length) fails.push(`${tag} tracker: nobody went out after 21 commander damage`);
@@ -238,7 +241,7 @@ try {
       // The same knock-out with six players: the smallest tiles (and the shortest, on a phone held sideways).
       await p.locator('.panel .badges').first().click();
       await p.waitForSelector('#sheet:not([hidden]) .step');
-      for (let i = 0; i < 21; i++) await p.locator('#sheetBody [data-step][data-d="1"]').first().click();
+      await p.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('#sheetBody [data-step][data-d="1"]').click(); });
       await p.click('#sheetClose');
       const om6 = await outMarks(p);
       if (!om6.length) fails.push(`${tag} tracker (6 players): nobody went out after 21 commander damage`);
@@ -253,7 +256,9 @@ try {
       const LONG = [['Bartholomew Longname', 'Nicol Bolas, the Ravager // Nicol Bolas, the Arisen'], ['Alexandra Montgomery', "Kraum, Ludevic's Opus", 'Tymna the Weaver'],
         ['Wolfeschlegelsteinhaus', "Atraxa, Praetors' Voice"], ['Montgomery-Featherstone', 'Rograkh, Son of Rohgahh', 'Ishai, Ojutai Dragonspeaker'],
         ['Christopher', 'Minsc & Boo, Timeless Heroes'], ['Maximilian', 'Edgar Markov']];
-      for (const n of [2, 3, 4, 5, 6]) {
+      // Phones only (upright and sideways): the tablet and laptop tiles have far more room, and the bot must finish
+      // inside the automatic check's time limit.
+      for (const n of (w <= 844 && h <= 932 ? [2, 3, 4, 5, 6] : [])) {
         await p.goto(`http://localhost:${PORT}/tracker.html`); await p.evaluate(() => localStorage.clear()); await p.reload();
         await p.click(`#countSeg [data-v="${n}"]`);
         for (let i = 0; i < n; i++) {
@@ -262,10 +267,11 @@ try {
           if (c2) { await seat.locator('.addp').click(); await seat.locator('.cm2').fill(c2); }
         }
         await p.click('#start'); await p.waitForSelector('.panel'); await p.waitForTimeout(100);
-        await p.locator('.panel[data-pi="1"] .badges').click(); await p.waitForSelector('#sheet:not([hidden]) .step');
+        // Knock out the player whose name and partner pair take the most room (player 4 when there is one).
+        await p.locator(`.panel[data-pi="${n >= 4 ? 3 : 1}"] .badges`).click(); await p.waitForSelector('#sheet:not([hidden]) .step');
         const sheetCut = await cut(p, '#sheet h2, #sheet .step-l span');
         if (sheetCut.length) fails.push(`${tag} tracker (${n} players) damage sheet cuts: ${sheetCut.join(', ')}`);
-        for (let i = 0; i < 21; i++) await p.locator('#sheetBody [data-step][data-d="1"]').first().click();
+        await p.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('#sheetBody [data-step][data-d="1"]').click(); });
         await p.click('#sheetClose');
         const longCut = await p.$$eval('.who .nm, .who .cmd', els => els.filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
         if (longCut.length) fails.push(`${tag} tracker (${n} players) long names cut: ${longCut.join(', ')}`);
