@@ -132,12 +132,18 @@ body.in-game { position: fixed; inset: 0; overflow: hidden; background: var(--bg
   .who .cmd { order: 2; flex: 0 0 auto; width: 100%; -webkit-line-clamp: 4; line-height: 1.25; }
   .panel.active .who::after { order: 1; }
 }
-/* Short tiles (a phone held sideways): one line each, but the commander gets its own full-width line under the name. */
+/* Short tiles (a phone held sideways): the commander gets its own full-width line under the name. A long name or commander
+   first gets a smaller font (fitNames in tracker.js) and only then wraps onto a second line; the life total sizes itself
+   to the room left under them. */
 @container (max-height: 199px) {
   .who { flex-wrap: wrap; row-gap: 0; padding-top: .45rem; }
-  .who .nm { max-width: 100%; flex: 0 1 auto; }
-  .who .cmd { order: 2; width: 100%; font-size: min(.8rem, 4.4cqw); }
+  .who .nm, .who .cmd { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .who .nm { max-width: 100%; flex: 0 1 auto; line-height: 1.15; }
+  .who .cmd { order: 2; width: 100%; font-size: .8rem; line-height: 1.2; }
   .panel.active .who::after { order: 1; }
+  .life { container-type: size; }
+  .num { font-size: min(92cqh, 34cqw); }
+  .tap span { font-size: min(60cqh, 13cqw); }
 }
 /* Narrow upright tiles (five or six players on a phone): the name and commander scale with the tile so a long word
    such as "Bartholomew" fits whole; the name may take three lines. */
