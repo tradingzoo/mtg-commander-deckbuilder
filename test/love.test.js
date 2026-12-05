@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import {
   caresAbout, isWords, tieWords, tieQuery, offColour, colourWords, shortName, whyLine, reasonLine, doesWhat,
-  playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine,
+  playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
@@ -87,7 +87,7 @@ test('love: names, colours, shares and lifts in plain words', () => {
   assert.deepEqual(offColour(C['Craterclaw Colossus'], ['R', 'W']), []);
   assert.equal(colourWords(['U', 'B']), 'blue and black');
   assert.equal(colourWords(['W', 'U', 'B']), 'white, blue and black');
-  assert.equal(shareLine({ decks: 4, of: 43 }, 'Dáin Equipment', 'Dáin'), 'In 9% of Dáin Equipment decks');
+  assert.equal(shareLine({ decks: 4, of: 43 }, 'Dáin Equipment', 'Dáin'), 'In 9.3% of Dáin Equipment decks');
   assert.equal(shareLine(null, '', 'Dáin'), "Not among EDHREC's listed cards for Dáin: a surprise pick");
   assert.equal(liftLine(16.04, 'Cloud'), 'Played with Cloud 16× as often as usual');
   assert.equal(liftLine(3.14, 'Cloud'), 'Played with Cloud 3.1× as often as usual');
@@ -108,6 +108,19 @@ test('love: pickReason says why a supporting card is there', () => {
   const swords = { name: 'Swords to Plowshares', type_line: 'Instant', oracle_text: 'Exile target creature. Its controller gains life equal to its power.' };
   assert.equal(pickReason(clever, C['Cloud, Midgar Mercenary'], DAIN), 'Protects your creatures');
   assert.equal(pickReason(swords, C['Cloud, Midgar Mercenary'], DAIN), 'Removes a threat');
+});
+
+test('love: tieLabel keeps "is" apart from "cares about" and drops cards that do not tie', () => {
+  const words = ['dwarf', 'artifact'];
+  assert.equal(tieLabel(C['Storm-Kiln Artist'], words), 'A Dwarf that cares about artifacts');
+  assert.equal(tieLabel(C['Magda, Brazen Outlaw'], words), 'A Dwarf that cares about artifacts');
+  const armed = { name: 'Armed and Armored', type_line: 'Instant', oracle_text: 'Vehicles you control become artifact creatures until end of turn. Choose a Dwarf you control. Attach any number of Equipment you control to it.' };
+  assert.equal(tieLabel(armed, ['dwarf', 'equipment']), 'Cares about Dwarves and Equipment');
+  const brawler = { name: 'Goblin Brawler', type_line: 'Creature — Goblin Warrior', oracle_text: 'First strike\nThis creature can\'t be equipped.' };
+  assert.equal(tieLabel(brawler, ['goblin', 'equipment']), '');
+  // A Dwarf whose text never mentions artifacts does not tie Dwarves to artifacts.
+  assert.equal(tieLabel({ name: 'Dwarf Soldier', type_line: 'Creature — Dwarf Soldier', oracle_text: 'Vigilance' }, words), '');
+  assert.equal(tieLabel(null, words), '');
 });
 
 // ---------- joins ----------
@@ -154,11 +167,14 @@ test('love: pairLinks and combosFor', () => {
   const played = new Map([['cloud, midgar mercenary', [{ name: 'Mjölnir, Storm Hammer', lift: 7 }]]]);
   const r = pairLinks(cards, { combos, played });
   const by = Object.fromEntries(r.map(p => [`${p.a}|${p.b}`, p.why]));
-  assert.deepEqual(by['Craterclaw Colossus|Mjölnir, Storm Hammer'], ['Craterclaw Colossus cares about artifacts; Mjölnir is an artifact']);
-  assert.deepEqual(by['Mjölnir, Storm Hammer|Cloud, Midgar Mercenary'], ['Cloud cares about Equipment; Mjölnir is Equipment', 'Often played together on EDHREC (7×)']);
+  assert.deepEqual(by['Craterclaw Colossus|Mjölnir, Storm Hammer'], ['Craterclaw Colossus wants artifacts, and Mjölnir is an artifact']);
+  assert.deepEqual(by['Mjölnir, Storm Hammer|Cloud, Midgar Mercenary'], ['Cloud wants Equipment, and Mjölnir is one', 'Often played together on EDHREC (7×)']);
   assert.deepEqual(by['Craterclaw Colossus|Orthion, Hero of Lavabrink'], ['Combo: Near-infinitely powerful creatures you control until end of turn']);
-  // Pairs with nothing in common are left out.
+  // Pairs with nothing in common are left out; a card players run with both still links them.
   assert.equal(by['Cloud, Midgar Mercenary|Orthion, Hero of Lavabrink'], undefined);
+  const played2 = new Map([['craterclaw colossus', [{ name: 'Genji Glove', lift: 3 }, { name: 'Counterspell', lift: 9 }]], ['cloud, midgar mercenary', [{ name: 'Genji Glove', lift: 16 }, { name: 'Counterspell', lift: 9 }]]]);
+  const r2 = pairLinks([C['Craterclaw Colossus'], C['Cloud, Midgar Mercenary']], { played: played2, inColour: (n) => n !== 'Counterspell' });
+  assert.deepEqual(r2[0].why, ['Players often run both with Genji Glove']);
   const almost = { included: [{ cards: ['A', 'B'], missing: [], results: ['x'] }], almost: [{ cards: ['A', 'C'], missing: ['C'], results: ['y'] }, { cards: ['D', 'E'], missing: ['E'], results: ['z'] }] };
   assert.deepEqual(combosFor('a', almost).map(c => [c.cards.join('+'), c.complete]), [['A+B', true], ['A+C', false]]);
   assert.deepEqual(combosFor('Q', almost), []);
@@ -195,6 +211,7 @@ test('love API: ties search, none found, and a failed search keep the EDHREC par
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.ties.map(t => [t.name, t.words.join('+')]), [['Goblin Gaveleer', 'goblin+equipment'], ['Goblin Chieftain', 'goblin+equipment']]);
   assert.equal(r.body.ties[0].uri, 'https://scryfall.com/card/dds/36/goblin-gaveleer');
+  assert.match(r.body.ties[0].oracle_text, /for each Equipment attached/);
   r = await call('/api/love?card=Skullclamp&ties=goblin,artifact&colours=R');
   assert.deepEqual(r.body.ties, []);
   assert.equal(r.body.ties_error, undefined);

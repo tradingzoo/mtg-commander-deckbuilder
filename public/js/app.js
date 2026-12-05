@@ -3,7 +3,7 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
-import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, shareOut, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE, shareLine } from './love.js';
+import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, shareOut, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE, shareLine, tieLabel } from './love.js';
 import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions, gems, gemSource, interactiveTags, GEM_RULES, GEM_MIN_SAMPLE } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
@@ -566,19 +566,24 @@ function renderLove() {
     return `<button type="button" class="chip lovechip${off.length ? ' off' : ''}" data-remove="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}${off.length ? '<small>can’t play</small>' : ''}<span aria-hidden="true">×</span></button>`;
   }).join('');
   // Before any card is added: three hidden gems to try, one tap each.
-  const ideas = loved.length ? [] : gemCandidates(data, state.all?.data).slice(0, 3).map(g => g.name);
-  $('#loveIdeas').innerHTML = ideas.length ? `<span>Ideas from the hidden gems:</span>${ideas.map(n => `<button type="button" class="chip" data-idea="${esc(n)}">${esc(n)}</button>`).join('')}` : '';
+  const ideas = loved.length ? [] : gemCandidates(data, state.all?.data).map(g => g.name).filter(n => !/\bLand\b/.test(lookup(cardCache, n)?.type_line || 'Land')).slice(0, 3);
+  $('#loveIdeas').innerHTML = ideas.length ? `<p class="lsub">No favourites yet? Tap a hidden gem to try one:</p><ul class="ltiles ideas scroll">${ideas.map(n => {
+    const c = lookup(cardCache, n);
+    return `<li><button type="button" data-idea="${esc(n)}">${tileImg(c?.image_normal || c?.image)}<span class="tname">${esc(n)}</span><span class="twhy">+ Add</span></button></li>`;
+  }).join('')}</ul>` : '';
   const avgCards = (state.avgEntries || []).map(e => ({ card: lookup(cardCache, e.name), qty: e.qty }));
   const { dir, all } = commanderStats();
   const label = themeLabel();
-  const order = [...loved].reverse();   // newest first
+  // Newest first, and cards the commander can play before the ones it can't.
+  const order = [...loved].reverse().sort((a, b) => (offOf(a).length > 0) - (offOf(b).length > 0));
   const playable = order.filter(n => !offOf(n).length);
   const combos = loveCombos.data && !loveCombos.data.error ? loveCombos.data : null;
 
   // How the loved cards link to each other.
   const lovedCards = playable.map(n => lookup(cardCache, n)).filter(Boolean);
   const played = new Map(lovedCards.map(c => [c.name.toLowerCase(), loveData.get(c.name.toLowerCase())?.played || []]));
-  const pairs = lovedCards.length > 1 ? pairLinks(lovedCards, { combos, played }) : [];
+  const known = new Set([...dir, ...all].map(c => c.name.toLowerCase()));   // the commander's lists hold only cards in its colours
+  const pairs = lovedCards.length > 1 ? pairLinks(lovedCards, { combos, played, inColour: (n) => known.has(String(n).toLowerCase()) }) : [];
   const thumb = (n) => { const c = lookup(cardCache, n); return c?.image ? `<img src="${esc(c.image)}" alt="" width="44" height="61" loading="lazy">` : ''; };
   $('#lovePairs').innerHTML = pairs.length ? `<h3>How your cards link</h3><ul>${pairs.map(p => `<li><span class="pthumbs" aria-hidden="true">${thumb(p.a)}${thumb(p.b)}</span><div><b>${esc(shortName(p.a))} + ${esc(shortName(p.b))}</b>${p.why.map(w => `<span>${esc(w)}</span>`).join('')}</div></li>`).join('')}</ul>` : '';
 
@@ -621,7 +626,7 @@ function renderLove() {
           const where = `${(p.fromAll ? all : dir).find(c => c.name === p.name)?.where || short} decks`;
           const x = p.lift >= 10 ? Math.round(p.lift) : Math.round(p.lift * 10) / 10;
           const why = pickReason(pc, card, cmd);
-          return tileWrap(pc?.scryfall_uri, `${tileImg(pc?.image_normal || pc?.image)}<span class="tname">${esc(p.name)}</span>${why ? `<span class="twhy">${esc(why)}</span>` : ''}<span class="tlift">${x}× with ${esc(lshort)} · in ${share1(p.share)}${p.fromAll ? ` of all ${esc(where)}` : ''}</span>`);
+          return tileWrap(pc?.scryfall_uri, `${tileImg(pc?.image_normal || pc?.image)}<span class="tname">${esc(p.name)}</span>${why ? `<span class="twhy">${esc(why)}</span>` : ''}<span class="tlift"><b>${x}×</b> with ${esc(lshort)} · in ${share1(p.share)}${p.fromAll ? ` of all ${esc(where)}` : ''}</span>`);
         }).join('')}</ul>`);
       } else {
         parts.push(`<p class="muted">${d.note ? esc(d.note) : `No lesser-played card stands out as played with both ${esc(lshort)} and ${esc(short)}.`}</p>`);
@@ -632,16 +637,17 @@ function renderLove() {
         const inAvg = new Set((state.avgEntries || []).map(e => frontFace(e.name).toLowerCase()));
         const statOf = (n) => dir.find(c => c.name === n) || all.find(c => c.name === n);
         // Lesser-played only: not in the average deck, and in under 15% of the commander's decks.
-        const ties = (d.ties || []).filter(t => !skip.has(t.name.toLowerCase()) && !shownPicks.has(t.name.toLowerCase())
+        const ties = (d.ties || []).map(t => ({ ...t, label: tieLabel(t, d.tieWords) })).filter(t => t.label && !skip.has(t.name.toLowerCase()) && !shownPicks.has(t.name.toLowerCase())
           && !inAvg.has(frontFace(t.name).toLowerCase()) && !(statOf(t.name) && statOf(t.name).decks / statOf(t.name).of >= PICK_MAX_SHARE)).slice(0, MAX_PICKS);
         ties.forEach(t => shownPicks.add(t.name.toLowerCase()));
         const [cw, lw] = d.tieWords;
         if (ties.length) {
           parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><ul class="ltiles scroll">${ties.map(t => {
             const st = statOf(t.name);
-            return tileWrap(t.uri, `${tileImg(t.image)}<span class="tname">${esc(t.name)}</span><span class="twhy">Mentions ${esc(TIE_WORDS[cw].label)} and ${esc(TIE_WORDS[lw].label)}</span><span class="tlift">${st ? `In ${share1(st.decks / st.of)} of ${esc(st.where)} decks` : `Rarely played with ${esc(short)}`}</span>`);
+            return tileWrap(t.uri, `${tileImg(t.image)}<span class="tname">${esc(t.name)}</span><span class="twhy">${esc(t.label)}</span><span class="tlift">${st ? `In ${share1(st.decks / st.of)} of ${esc(st.where)} decks` : `Rarely played with ${esc(short)}`}</span>`);
           }).join('')}</ul>`);
         } else if (d.ties_error) parts.push(`<p class="status error">${esc(d.ties_error)}</p>`);
+        else parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><p class="muted">None that ${esc(short)} decks rarely play: the ones that exist are already common in them.</p>`);
       }
       // Combos with this card.
       const cs = combos ? combosFor(card.name, combos) : [];

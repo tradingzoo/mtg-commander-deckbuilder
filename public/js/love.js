@@ -13,6 +13,8 @@ const TYPES = {
   vampire: 'Vampires', angel: 'Angels', wizard: 'Wizards', knight: 'Knights', soldier: 'Soldiers',
 };
 const typeRe = (t) => new RegExp(`\\b(?:${t}|${TYPES[t].toLowerCase()})\\b`, 'i');
+function cap(x) { return x ? x[0].toUpperCase() + x.slice(1) : x; }
+
 // "a Dwarf", "Equipment", "an artifact": what a card is, in a sentence.
 export function aWord(w) {
   if (TYPES[w]) return `a ${w[0].toUpperCase()}${w.slice(1)}`;
@@ -95,6 +97,30 @@ export function caresAbout(card) {
   return ORDER.filter(w => TIE_WORDS[w].care.test(t)).slice(0, 3);
 }
 
+// True when the card's own rules text cares about the word (no limit of three, unlike caresAbout).
+export function caresWord(card, w) {
+  if (!card || !TIE_WORDS[w]) return false;
+  let t = text(card);
+  if (/\bEquipment\b/.test(card.type_line || '')) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
+  return TIE_WORDS[w].care.test(t);
+}
+const isWord = (card, w) => Boolean(TIE_WORDS[w]?.is && TIE_WORDS[w].is.test(card?.type_line || ''));
+
+// What a card from the tie search really has to do with the two words, in words, or '' when it does not
+// tie them (Scryfall's search also finds cards that merely are a Dwarf, or "can't be equipped").
+export function tieLabel(card, [cw, lw] = []) {
+  if (!card || !cw || !lw) return '';
+  const t = text(card);
+  if ((cw === 'equipment' || lw === 'equipment') && /can't be equipped/i.test(t)) return '';
+  const isC = isWord(card, cw), isL = isWord(card, lw), caresC = caresWord(card, cw), caresL = caresWord(card, lw);
+  const lab = (w) => TIE_WORDS[w].label;
+  if (isC && caresL) return `${cap(aWord(cw))} that cares about ${lab(lw)}`;
+  if (isL && caresC) return `${cap(aWord(lw))} that cares about ${lab(cw)}`;
+  if (caresC && caresL) return `Cares about ${lab(cw)} and ${lab(lw)}`;
+  if (isC && isL) return `${cap(aWord(cw))} and ${aWord(lw)}`;
+  return '';
+}
+
 // What a card is: Equipment, an artifact, a Dwarf ...
 export function isWords(card) {
   if (!card) return [];
@@ -136,7 +162,7 @@ export function shortName(name, { commander = false } = {}) {
   return (commander ? first.split(/ (?:of|the) /)[0] : first).trim();
 }
 
-const pctText = (x) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 100)}%`);
+const pctText = (x) => (x > 0 && x < 0.01 ? 'under 1%' : x < 0.2 ? `${(Math.floor(x * 1000) / 10).toFixed(1).replace(/\.0$/, '')}%` : `${Math.round(x * 100)}%`);
 
 // What a card does, in a few words, read from its rules text ("counts your artifacts").
 // Each entry: [pattern, words it is about (for the deck count), phrase]. At most two phrases.
@@ -151,6 +177,7 @@ const DOES = [
   [/whenever equipped creature attacks/i, () => ['attack'], () => 'triggers each time the equipped creature attacks'],
   [/whenever (?:CARDNAME|this creature|a creature you control|another creature you control) attacks/i, () => ['attack'], () => 'triggers when it attacks'],
   [/phases? out|(?:gains?|have) (?:hexproof|indestructible|protection)/i, () => [], () => 'protects your creatures'],
+  [/if you would create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes extra Treasure'],
   [/create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes Treasure'],
   [/creature tokens?/i, () => ['token'], () => 'makes creature tokens'],
 ];
@@ -186,7 +213,6 @@ export function reasonLine(loved, commander, { commanderShort, dirLabel, avgCard
   return `${lshort} ${what}.`;
 }
 
-const cap = (x) => x[0].toUpperCase() + x.slice(1);
 
 // A short reason for a supporting card: "Equipment for Cloud", "A Dwarf for Dáin", "Makes Treasure".
 export function pickReason(pick, loved, commander) {
@@ -307,7 +333,7 @@ export function combosFor(name, combos, limit = 3) {
 }
 
 // One line per pair of loved cards that share something. played: Map lowercase name -> played list.
-export function pairLinks(cards, { combos = null, played = new Map() } = {}) {
+export function pairLinks(cards, { combos = null, played = new Map(), inColour = null } = {}) {
   const out = [];
   const short = (c) => shortName(c.name);
   for (let i = 0; i < cards.length; i++) {
@@ -318,7 +344,7 @@ export function pairLinks(cards, { combos = null, played = new Map() } = {}) {
       if (both.length) why.push(`Both care about ${TIE_WORDS[both[0]].label}`);
       for (const [x, y] of [[a, b], [b, a]]) {
         const w = caresAbout(x).find(w => !both.includes(w) && isWords(y).includes(w));
-        if (w) why.push(`${short(x)} cares about ${TIE_WORDS[w].label}; ${short(y)} is ${aWord(w)}`);
+        if (w) why.push(`${short(x)} wants ${TIE_WORDS[w].label}, and ${short(y)} is ${TYPES[w] || w === 'artifact' || w === 'vehicle' ? aWord(w) : 'one'}`);
       }
       const ka = a.name.toLowerCase(), kb = b.name.toLowerCase();
       const combo = [...(combos?.included || []), ...(combos?.almost || [])]
@@ -326,6 +352,13 @@ export function pairLinks(cards, { combos = null, played = new Map() } = {}) {
       if (combo) why.push(`${combo.missing?.length ? 'One card from a combo' : 'Combo'}: ${combo.results?.[0] || 'see Commander Spellbook'}`);
       const lift = Math.max(...[[ka, kb], [kb, ka]].map(([x, y]) => (played.get(x) || []).find(p => String(p.name).toLowerCase() === y)?.lift || 0));
       if (lift >= STRONG.minLift) why.push(`Often played together on EDHREC (${Math.round(lift * 10) / 10}×)`);
+      // Otherwise: a card players often run with both of them.
+      if (!why.length) {
+        const pb = new Map((played.get(kb) || []).filter(p => p.lift >= STRONG.minLift).map(p => [String(p.name).toLowerCase(), p]));
+        const common = (played.get(ka) || []).filter(p => p.lift >= STRONG.minLift && pb.has(String(p.name).toLowerCase()) && ![ka, kb].includes(String(p.name).toLowerCase()) && (!inColour || inColour(p.name)))
+          .sort((x, y) => Math.min(y.lift, pb.get(String(y.name).toLowerCase()).lift) - Math.min(x.lift, pb.get(String(x.name).toLowerCase()).lift))[0];
+        if (common) why.push(`Players often run both with ${common.name}`);
+      }
       if (why.length) out.push({ a: a.name, b: b.name, why });
     }
   }

@@ -36,6 +36,7 @@ export function slimTie(c, words) {
   return {
     name: String(c?.name || '').slice(0, 150),
     type_line: String(c?.type_line || face?.type_line || '').slice(0, 120),
+    oracle_text: String(c?.oracle_text ?? (Array.isArray(c?.card_faces) ? c.card_faces.map(f => f.oracle_text || '').join('\n') : '')).slice(0, 1200),
     image: face?.image_uris?.normal || null,
     uri: typeof c?.scryfall_uri === 'string' && c.scryfall_uri.startsWith('https://scryfall.com/') ? c.scryfall_uri : null,
     words,
