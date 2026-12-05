@@ -731,12 +731,12 @@ function currencySwitch() {
 }
 
 // One total. The one that matters most (your deck once it is compared, else the average deck) is the big number.
-function totalBlock(label, cls, p, busy, which, big, extra = null) {
+function totalBlock(label, cls, p, busy, which, big) {
   const count = p ? plural(p.cards, 'card') + (p.missing.length ? `, ${p.missing.length} with no price` : '') : busy ? 'Getting prices…' : '';
   return h('div', { class: `dk-total ${big ? 'dk-big' : 'dk-small'}`, 'data-which': which },
     h('small', {}, h('i', { class: `dk-sw ${cls}` }), label),
     p ? cashEl('b', p.total, { 'data-usd': p.total.toFixed(2) }) : h('b', {}, busy ? '…' : '–'),
-    h('span', {}, count), extra);
+    h('span', {}, count));
 }
 
 function sayLine() {
@@ -821,11 +821,7 @@ function renderPrice() {
   const kids = [h('div', { class: 'dk-price-head' }, h('p', { class: 'eyebrow' }, 'Deck price'), currencySwitch())];
   const totals = h('div', { class: 'dk-totals', 'aria-busy': String(busy) });
   if (S.mine) {
-    // not saved yet: a way down to the save box, which sits under the paste box, out of sight after Compare
-    const unsaved = P.mine && !S.decks.some(d => d.text === S.mine.text);
-    totals.append(
-      totalBlock('Your deck', 'dk-m', P.mine, busy, 'mine', true, unsaved ? h('button', { type: 'button', class: 'dk-tosave', 'data-act': 'to-save' }, 'Save this deck') : null),
-      totalBlock('Average deck', '', P.avg, busy, 'avg', false));
+    totals.append(totalBlock('Your deck', 'dk-m', P.mine, busy, 'mine', true), totalBlock('Average deck', '', P.avg, busy, 'avg', false));
   } else {
     totals.append(totalBlock('Average deck', '', P.avg, busy, 'avg', true));
     totals.append(h('div', { class: 'dk-total dk-hint' },
@@ -833,6 +829,8 @@ function renderPrice() {
       h('p', {}, 'Paste your list under ', h('a', { href: '#yours' }, 'Your deck'), ' and tap Compare to price it too.')));
   }
   kids.push(totals);
+  // not saved yet: a way down to the save box, which sits under the paste box, out of sight after Compare
+  if (S.mine && P.mine && !S.decks.some(d => d.text === S.mine.text)) kids.push(h('button', { type: 'button', class: 'dk-tosave', 'data-act': 'to-save' }, 'Save this deck'));
   if (P.state === 'error') {
     kids.push(h('div', { class: 'dk-fail', role: 'alert' },
       h('p', {}, `Prices could not be loaded. ${P.error}`),

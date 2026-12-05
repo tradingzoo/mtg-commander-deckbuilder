@@ -193,11 +193,12 @@ details.dk-menu[open] > summary { background: var(--surface); }
 .dk-total span { color: var(--muted); font-size: .88rem; }
 /* the second total is a quiet reference beside the big one */
 .dk-totals:has(.dk-big ~ .dk-small) { column-gap: 1.3rem; }
+.dk-totals:has(.dk-big ~ .dk-small) .dk-big { flex-grow: 0; }   /* the average sits next to your total, not far off at the right */
 .dk-total.dk-big { flex-basis: 8rem; }
 .dk-total.dk-small { flex-grow: 0; }
 .dk-big ~ .dk-small { padding-left: 1.1rem; border-left: 1px solid var(--line); align-self: end; }
 .dk-total.dk-small b { font-size: clamp(1.25rem, 5vw, 1.5rem); }
-.dk-tosave { align-self: flex-start; margin-top: .3rem; min-height: 44px; white-space: nowrap; padding: 0 1.1rem; border-radius: 999px; border: 1.5px solid var(--brand); background: var(--card); color: var(--brand); font: 600 .9rem/1 var(--f-body); cursor: pointer;
+.dk-tosave { justify-self: start; min-height: 44px; white-space: nowrap; padding: 0 1.1rem; border-radius: 999px; border: 1.5px solid var(--brand); background: var(--card); color: var(--brand); font: 600 .9rem/1 var(--f-body); cursor: pointer;
   &:hover { background: var(--surface); }
   &:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; } }
 .dk-total a { color: var(--brand); font-weight: 600; text-underline-offset: 3px; }
