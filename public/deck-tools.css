@@ -319,3 +319,6 @@ table.cross tr.dk-crossrow .dk-short { display: none; }
 @media (max-width: 699px) {
   html:has(#mbar:not([hidden])) { scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* the status line's "Deleted…" news: the deleted row already says it with its Undo button, so it is only read out */
+#dkStatus.dk-heard { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }

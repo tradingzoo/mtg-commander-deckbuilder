@@ -105,10 +105,12 @@ function cashEl(tag, usd, attrs = {}, opts) {
   return m ? h(tag, attrs, m[1], h('span', { class: 'dk-cs' }, m[2]), m[3]) : h(tag, attrs, text);
 }
 
-function say(text, isError = false) {
+// quiet: read out by screen readers but not shown, for news the list already shows on screen (the "Deleted" row)
+function say(text, isError = false, quiet = false) {
   const el = $('#dkStatus');
   el.textContent = text;
   el.classList.toggle('error', isError);
+  el.classList.toggle('dk-heard', quiet);
 }
 
 const STORAGE_WORDS = {
@@ -573,7 +575,7 @@ function remove(id) {
   Object.assign(S, { undo: r.removed, fresh: id, askOpen: null, renaming: null, rowError: null });
   if (S.openId === id) { S.openId = null; S.nameTyped = false; }
   swap(() => { renderSaved({ id, act: 'undo' }); renderOpenLine(); refreshSave(); });
-  say(`Deleted "${r.removed.name}". Undo puts it back.`);
+  say(`Deleted "${r.removed.name}". Undo puts it back.`, false, true);
 }
 
 function undo() {

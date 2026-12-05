@@ -261,6 +261,9 @@ try {
       await row('Goblin storm').locator('[data-act="delete"]').click();
       await p.waitForSelector('#dkList .dk-gone [data-act="undo"]:focus', { timeout: 3000 }).catch(() => {});
       if (await p.evaluate(() => document.activeElement?.dataset.act) !== 'undo') fails.push(`${tag} after Delete the focus is not on Undo`);
+      // one "Deleted" line on screen (the row's), while the status line still reads it out
+      const st = await p.evaluate(() => { const e = document.querySelector('#dkStatus'); const r = e.getBoundingClientRect(); return { text: e.textContent, big: r.width > 2 && r.height > 2 }; });
+      if (!/^Deleted /.test(st.text) || st.big) fails.push(`${tag} after Delete the status line should read "Deleted…" out but not show it (text "${st.text}", shown ${st.big})`);
       await p.keyboard.press('Enter');
       await p.waitForSelector('#dkList .dk-gone', { state: 'detached', timeout: 3000 }).catch(() => {});
       await p.waitForTimeout(300);
