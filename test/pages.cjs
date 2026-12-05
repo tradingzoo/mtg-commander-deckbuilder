@@ -23,8 +23,17 @@ const todo = all;
     console.log('PAGES FAILED:\n  no pages found in public/');
     return 1;
   }
+  // Our own test-data server: the port must be free first (never measure some other server by mistake),
+  // then wait until it answers, for up to 15 seconds.
+  const answers = () => fetch(`http://localhost:${PORT}/`).then(r => r.ok, () => false);
+  if (await answers()) throw new Error(`port ${PORT} is already in use by another server, so the pages could not be checked`);
   const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
-  await new Promise(r => setTimeout(r, 800));
+  let exited = false;
+  server.on('exit', () => { exited = true; });
+  for (let i = 0; !(await answers()); i++) {
+    if (exited || i >= 60) { server.kill(); throw new Error(`the test-data server did not start on port ${PORT}`); }
+    await new Promise(r => setTimeout(r, 250));
+  }
   const fails = [];
   let browser;
   try {
