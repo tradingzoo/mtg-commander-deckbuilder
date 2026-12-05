@@ -110,6 +110,8 @@ $('#search').addEventListener('submit', async (e) => {
     state.cross = null;
     $('#cross').innerHTML = '';
     setStatus($('#crossStatus'), '');
+    // An emptied paste box means that deck is gone: a new search does not keep comparing it.
+    if (!$('#mydeck').value.trim()) { state.mine = null; state.mineEntries = null; setStatus($('#compareStatus'), ''); }
     if (state.mineEntries) state.mine = analyze(state.mineEntries, state.mineOwnCommander ? [] : commandersOf(data, input));
     store.set('last', { input, bracket, budget });
 

@@ -41,15 +41,15 @@ const KINDS = [
   [/sample pack/, 'sample-pack'],
   [/omega pack/, 'omega-pack'],
   [/commander kit/, 'commander-kit'],
-  [/collector booster (display|box)/, 'collector-box'],
+  [/collector booster (pack )?(display|box)/, 'collector-box'],
   [/collector booster/, 'collector-pack'],
-  [/play booster (display|box)/, 'play-box'],
+  [/play booster (pack )?(display|box)/, 'play-box'],
   [/play booster/, 'play-pack'],
-  [/set booster (display|box)/, 'set-box'],
+  [/set booster (pack )?(display|box)/, 'set-box'],
   [/set booster/, 'set-pack'],
   [/jumpstart.*booster (display|box)/, 'jumpstart-box'],
   [/jumpstart.*(booster|pack)/, 'jumpstart-pack'],
-  [/draft booster (display|box)/, 'draft-box'],
+  [/draft booster (pack )?(display|box)/, 'draft-box'],
   [/draft booster/, 'draft-pack'],
   [/draft night/, 'draft-night'],
   [/gift bundle|bundle gift edition/, 'gift-bundle'],
@@ -58,7 +58,8 @@ const KINDS = [
   [/starter kit/, 'starter-kit'],
   [/beginner box/, 'beginner-box'],
   [/scene box/, 'scene-box'],
-  [/commander (deck|precon)|precon/, 'commander-deck'],
+  // "Star Trek Commander (Klingon Fury)" and "Star Trek Commander - Klingon Fury" are decks too.
+  [/commander (decks?|precons?)\b|precon|\bcommander (?=\()|\bcommander - /, 'commander-deck'],
   [/theme deck/, 'theme-deck'],
   [/theme booster (display|box)/, 'theme-booster-box'],
   [/theme booster/, 'theme-booster-pack'],
@@ -70,9 +71,12 @@ const NAMED = new Set(['commander-deck', 'commander-kit', 'theme-deck']);
 
 const SET_WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
 export function sealedKind(title) {
-  const t = norm(title).replace(/[–—]/g, '-').replace(/\s*-\s*$/, '')
+  // "(New)" is a store's condition note, not part of the name.
+  const t = norm(title).replace(/[–—]/g, '-').replace(/\(new\)/g, ' ').replace(/\s+/g, ' ').trim().replace(/\s*-\s*$/, '')
     // "Star Trek Play Booster - BOX" is a box; "Commmander" is a typo seen in the wild.
-    .replace(/\bbooster\s*[-|:]\s*(box|display)\b/g, 'booster $1').replace(/\bcommm+ander\b/g, 'commander');
+    .replace(/\bbooster\s*[-|:]\s*(box|display)\b/g, 'booster $1').replace(/\bcommm+ander\b/g, 'commander')
+    // "Jump Start" in two words is still Jumpstart, not the set's main booster.
+    .replace(/\bjump start\b/g, 'jumpstart');
   const hit = KINDS.find(([re]) => re.test(t));
   const kind = hit ? hit[1] : null;
   // "Set of 4" and "Set of Four" are both in store titles.
@@ -83,14 +87,14 @@ export function sealedKind(title) {
     setOf,
     isCase: /\bcase\b/.test(t),
     isDisplay: !!kind && NAMED.has(kind) && /\bdisplay\b/.test(t),
-    collectors: /collector'?s edition/.test(t),
+    collectors: /collector'?s edition|collectors? commander/.test(t),
     lang: /japanese|\bjp\b|\bjpn\b|\(jp\)/.test(t) ? 'ja' : /\b(chinese|korean|french|german|italian|spanish|portuguese|russian|thai)\b/.test(t) ? 'other' : 'en',
     deck: '',
   };
   if (kind && NAMED.has(kind) && !setOf) {
     const m = t.match(hit[0]);
     const after = t.slice(m.index + m[0].length);
-    info.deck = words(after.replace(/\(collector'?s edition\)/, '').replace(/^\s*(deck|precon)?\s*/, '').replace(/^[\s:\-–|]+/, ''));
+    info.deck = words(after.replace(/\(?collector'?s edition\)?/, '').replace(/^[\s:\-–|]+/, ''));
   }
   return info;
 }
@@ -98,6 +102,25 @@ export function sealedKind(title) {
 // ---------- Which set is it from? ----------
 // tcgcsv groups are TCGplayer's sets. Commander products sit in "Commander: X", so both map to "x".
 const SKIP_GROUP = /^(art series|promo pack|game day|prerelease cards|the list|world championship)|promos?$|tokens$|source material|eternal-legal|oversize|substitute|stellar sights|special guests/i;
+
+// Set names that are also plain product words: "Fallout Commander Deck" is from Fallout, not from the 2011 set "Commander".
+const GENERIC_SET = new Set(['commander', 'collectors edition', 'international edition']);
+// Side products named after a set ("Archenemy: Duskmourn") do not make that set's short name ambiguous.
+const SIDE_LINE = /^(archenemy|planechase) /;
+
+// Short names stores use: "Duskmourn" (Duskmourn: House of Horror), "Thunder Junction" (Outlaws of Thunder Junction),
+// "Spider-Man" (Marvel's Spider-Man), "Battle for Baldur's Gate" (Commander Legends: ...), "Magic 2013" (Magic 2013 (M13)).
+// A short name counts only when it is 8 letters or longer (two words, unless it is the part before a colon), is not
+// a set name itself, and every set whose name holds it is the same set or one of its add-ons ("...: Breaking News").
+function shortNames(name) {
+  const base = String(name).replace(/^commander:\s*/i, '').replace(/^universes beyond:\s*/i, '');
+  const parts = base.split(':').map(x => x.trim()).filter(Boolean);
+  const out = new Set(parts.length > 1 ? [words(parts[0])] : []);          // one word is enough here: "duskmourn"
+  const more = parts.length > 1 ? [parts[parts.length - 1]] : [];
+  for (const m of [base.match(/\b(?:of|at) (?!the\b)([^:]+)$/i), base.match(/^(?:marvel['’]s|the) ([^:]+)$/i), base.match(/^(magic 20\d\d)\b/i)]) if (m) more.push(m[1]);
+  for (const a of more.map(words)) if (a.includes(' ')) out.add(a);         // the rest need two words: "thunder junction"
+  return [...out].filter(a => a.length >= 8);
+}
 
 export function setIndex(groups) {
   const byKey = new Map();
@@ -109,27 +132,77 @@ export function setIndex(groups) {
     byKey.get(key).push(g);
   }
   // Longest names first, so "lorwyn eclipsed" wins over "lorwyn".
-  return [...byKey.entries()].sort((a, b) => b[0].length - a[0].length).map(([key, gs]) => ({ key, groups: gs }));
+  const index = [...byKey.entries()].sort((a, b) => b[0].length - a[0].length).map(([key, gs]) => ({ key, groups: gs, generic: GENERIC_SET.has(key) }));
+  const short = new Map();
+  for (const s of index) {
+    if (s.generic || SIDE_LINE.test(s.key)) continue;
+    for (const a of s.groups.flatMap(g => shortNames(g.name))) {
+      if (byKey.has(a) || GENERIC_SET.has(a)) continue;
+      const holders = index.filter(x => !SIDE_LINE.test(x.key) && ` ${x.key} `.includes(` ${a} `)).sort((x, y) => x.key.length - y.key.length);
+      if (holders[0] === s && holders.every(x => x === s || x.key.startsWith(s.key + ' '))) short.set(a, s);
+    }
+  }
+  index.short = [...short.entries()].sort((a, b) => b[0].length - a[0].length).map(([name, set]) => ({ name, set }));
+  return index;
 }
 
 export function findSet(title, index) {
-  const t = ` ${words(title)} `;
-  return index.find(s => t.includes(` ${s.key} `)) || null;
+  // "Spiderman" is how one store spells it; "Core Set 2013" is TCGplayer's "Magic 2013 (M13)".
+  const t = ` ${words(title).replace(/\bspiderman\b/g, 'spider man').replace(/\bcore set (201[0-5])\b/g, 'magic $1').replace(/\bjump start\b/g, 'jumpstart')} `;
+  return index.find(s => !s.generic && t.includes(` ${s.key} `))
+    || (index.short || []).find(a => t.includes(` ${a.name} `))?.set
+    || index.find(s => s.generic && t.includes(` ${s.key} `)) || null;
 }
 
 // ---------- Pick the TCGplayer product that is the same thing ----------
 // candidates: [{ productId, name, url, market }] from the set's groups.
 const QUALIFIERS = [/special edition/, /premium/, /compleat/, /anniversary/, /\bfoil\b/, /\bretail\b/, /\bhobby\b/, /mini/];
 const NOT_DECK_SET = /theme|prerelease|booster|\btins?\b|bundle|challenger|planeswalker deck|intro pack/;
-const FALLBACK = { 'booster-box': ['booster-box', 'play-box', 'draft-box'], 'booster-pack': ['booster-pack', 'play-pack', 'draft-pack'] };
+// A set with one kind of booster: the store may say "Draft Booster Box" where TCGplayer says "Booster Box", or the other way round.
+const FALLBACK = { 'booster-box': ['booster-box', 'play-box', 'draft-box'], 'booster-pack': ['booster-pack', 'play-pack', 'draft-pack'],
+  'draft-box': ['draft-box', 'booster-box'], 'draft-pack': ['draft-pack', 'booster-pack'] };
 
 // Several products of one kind in a set are variants: a prerelease pack per college or clan ("[Prismari]", "Abzan").
 // Take the one with the fewest words the store's title does not have, then the shortest name. "Mishra" matches "Mishra's".
+// Then the one that leaves the fewest of the title's own words out: "Beam Me Up Bundle" is not the plain "Bundle".
 function sameVariant(hits, title) {
   const tw = words(title).split(' ');
-  const has = (w) => tw.some(t => t === w || (Math.min(t.length, w.length) >= 4 && (t.startsWith(w) || w.startsWith(t))));
-  const extra = (name) => words(name).split(' ').filter(w => !has(w)).length;
-  return hits.map(h => ({ h, x: extra(h.c.name) })).sort((a, b) => (a.x - b.x) || (a.h.c.name.length - b.h.c.name.length))[0].h;
+  const like = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+  const score = (name) => { const nw = words(name).split(' '); return { x: nw.filter(w => !tw.some(t => like(t, w))).length, miss: tw.filter(t => !nw.some(w => like(t, w))).length }; };
+  return hits.map(h => ({ h, ...score(h.c.name) })).sort((a, b) => (a.x - b.x) || (a.miss - b.miss) || (a.h.c.name.length - b.h.c.name.length))[0].h;
+}
+
+// One named deck out of several. The store's deck name is in the product's name ("Commander Deck - Revival Trance"
+// finds "... FINAL FANTASY VI Revival Trance"), or the product's deck name is somewhere in the store's title
+// ("Avengers Assemble (RWU) - Marvel Super Heroes Commander Deck"), or the set has only that one deck.
+function namedDeck(hits, want, title) {
+  if (want.deck.length >= 3) {
+    const fwd = hits.filter(({ c }) => ` ${words(c.name)}`.includes(` ${want.deck}`));
+    if (fwd.length) return sameVariant(fwd, title);
+  }
+  const tw = words(title).split(' ');
+  const own = (k, c) => { const before = new Set(words(c.name.split(/commander|theme deck/i)[0]).split(' ')); return k.deck.split(' ').filter(w => w.length >= 3 && !before.has(w) && !/^[ivx]+$/.test(w)); };
+  const rev = hits.map(h => ({ h, w: own(h.k, h.c) })).filter(({ w }) => w.length && w.every(x => tw.includes(x)));
+  const best = (list) => list.sort((a, b) => (b.w.length - a.w.length) || (a.h.c.name.length - b.h.c.name.length))[0].h;
+  if (rev.length) return best(rev);
+  // Both names put the deck first ("Fallout - Mutant Menace Commander Deck"): the words that tell a deck from the
+  // set's other decks must all be in the title.
+  const names = hits.map(h => words(h.c.name).split(' '));
+  const tell = hits.map((h, i) => ({ h, w: names[i].filter(w => w.length >= 3 && !/^[ivx]+$/.test(w) && !names.every(n => n.includes(w))) }))
+    .filter(({ w }) => w.length && w.every(x => tw.includes(x)));
+  if (tell.length) return best(tell);
+  return !want.deck && hits.length === 1 ? hits[0] : null;
+}
+
+// Do a store's title and a product's name say the same thing? Every telling word of one is in the other.
+// "Pack", "Box" and "Display" count: a title that says only "Collector Booster" is not surely the pack.
+const FILLER = new Set(['magic', 'the', 'gathering', 'mtg', 'x', 'new', 'universes', 'beyond', 'deck', 'decks', 'edition', 'card', 'of', 'and', 'a', 'in', 'at', 'for', '60']);
+export function sameWords(title, name) {
+  const tell = (s) => words(String(s).replace(/\((?:new|pre-?order[^)]*)\)/gi, ' ').replace(/\([WUBRG]{1,5}\)/g, ' ')).split(' ')
+    .filter(w => w && !FILLER.has(w) && !/^[ivx]+$/.test(w));
+  const like = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+  const a = tell(title), b = tell(name);
+  return a.length > 0 && a.every(w => b.some(v => like(w, v))) && b.every(w => a.some(v => like(w, v)));
 }
 
 export function matchProduct(title, candidates) {
@@ -143,8 +216,9 @@ export function matchProduct(title, candidates) {
   for (const kind of FALLBACK[want.kind] || [want.kind]) {
     let hits = parsed.filter(({ k }) => k.kind === kind);
     if (NAMED.has(kind)) {
-      if (!want.deck || want.deck.length < 3) return null;
-      hits = hits.filter(({ c, k }) => k.collectors === want.collectors && ` ${words(c.name)}`.includes(` ${want.deck}`));
+      const deck = namedDeck(hits.filter(({ k }) => k.collectors === want.collectors), want, title);
+      if (!deck) return null;
+      return deck.c;
     }
     if (kind === 'deck-set') {
       // TCGplayer also sells theme decks, prerelease packs and theme boosters as a "Set of N": only a set of commander decks will do.
@@ -153,6 +227,10 @@ export function matchProduct(title, candidates) {
       if (hits.length) return hits[0].c;
       continue;
     }
+    // A "Commander Deck Bundle" is the set's commander decks sold together, not the set's bundle of boosters.
+    if (kind === 'bundle' && /comm+ander (decks? )?bundle/.test(tw)) return null;
+    // A "Scene Box Set" is all of the set's scene boxes together: no single box is its price.
+    if (kind === 'scene-box' && /scene box(es)? set\b/.test(tw)) return null;
     if (hits.length) return sameVariant(hits, title).c;
   }
   // No "Set of N" on TCGplayer: for most sets it sells one of each deck as the "Commander Deck Display".
@@ -213,12 +291,14 @@ export function referenceFor(product) {
 // anyType: the store files sealed Magic under a generic type ("Trading Card Games", "Booster Box"), so we only drop
 // singles, accessories and other games instead of requiring a Magic type.
 const ACCESSORY = /sleeve|deck ?box|playmat|binder|dice|token set|storage|card case|puzzle|apparel|t-shirt|figure/i;
+// A seat at a store's draft or league is sold like a product: "Chaos Draft @ Vault Games Brisbane City", "Sealed League Entry".
+const EVENT = /\s@\s|\bleague\b|\b(?:entry|tickets?)\b/i;
 export function parseShopifyCollection(json, base, { anyType = false } = {}) {
   const out = [];
   for (const p of json?.products || []) {
     const type = p.product_type || '';
     const tags = Array.isArray(p.tags) ? p.tags.join(' ') : String(p.tags || '');
-    if (/single/i.test(type) || NOT_MTG.test(`${type} ${p.title}`)) continue;
+    if (/single/i.test(type) || NOT_MTG.test(`${type} ${p.title}`) || EVENT.test(p.title)) continue;
     if (anyType ? (/accessor/i.test(type) || ACCESSORY.test(p.title) || /inventory type: singles|mtg singles/i.test(tags))
       : (type && !/mtg|magic|sealed/i.test(type))) continue;
     const v = (p.variants || []).filter(x => x.available).sort((a, b) => money(a.price) - money(b.price))[0];
@@ -404,16 +484,21 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
     const k = sealedKind(o.title);
     const match = o.set ? matchProduct(o.title, setProducts.get(o.set.key)) : null;
     let ref = referenceFor(match);
-    // A store price under a third or over 2.5x the reference means we matched the wrong product (a deck bundle
-    // against a single bundle, a box against a pack), so show no comparison rather than a silly one.
+    // A store price under a third or over 2.5x the reference usually means we matched the wrong product (a box
+    // against a pack), so make no comparison rather than a silly one. Not when the two names say the same thing
+    // ("Commander Deck - Revival Trance" at 2.6x is a dear deck, not a wrong match): those are compared as they are.
     const roughLocal = ref && rate ? ref.usd * rate : null;
-    if (roughLocal && (o.price > roughLocal * 2.5 || o.price < roughLocal / 3)) ref = null;
-    const refLocal = ref && rate ? (au ? Math.round(ref.usd * rate * 100) / 100 : Math.round(ref.usd * rate)) : null;
+    // A doubtful product is still named on the page ("far"), so "No US price found" is only said when none was.
+    let far = null;
+    if (roughLocal && (o.price > roughLocal * 2.5 || o.price < roughLocal / 3) && !sameWords(o.title, match.name)) { far = ref; ref = null; }
+    const toLocal = (usd) => (au ? Math.round(usd * rate * 100) / 100 : Math.round(usd * rate));
+    const refLocal = ref && rate ? toLocal(ref.usd) : null;
     return {
       title: o.title, kind: k.kind, kindLabel: KIND_LABEL[k.kind] || 'Other sealed', set: o.set ? o.set.groups[0].name.replace(/^Commander:\s*/i, '') : null,
       store: o.store.name, storeId: o.store.id, area: o.store.area || defaultArea, price: o.price, qty: o.qty, url: o.url,
       ref: ref ? { usd: ref.usd, local: refLocal, ...(au ? {} : { thb: refLocal }), source: ref.source, name: ref.name, url: ref.url } : null,
       discountPct: refLocal ? Math.round(((refLocal - o.price) / refLocal) * 1000) / 10 : null,
+      ...(far ? { far: { usd: far.usd, local: toLocal(far.usd), source: far.source, name: far.name, url: far.url } } : {}),
     };
   });
 
