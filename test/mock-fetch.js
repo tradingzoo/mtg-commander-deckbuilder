@@ -1,5 +1,6 @@
 // Replaces global fetch with canned EDHREC/Scryfall answers (for tests and `npm run mock`).
 import { CARDS, EDHREC, COMBOS } from './fixtures.js';
+import { ARCHIDEKT_JESKA, ARCHIDEKT_TNT } from './deck-fixtures.js';
 import { cardKey } from '../public/js/combos.js';
 import { MOCK_PRICES, MOCK_PRINTS } from './price-fixtures.js';
 import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED, GOODGAMES_SEALED, WARGAMERS_SEALED } from './sealed-fixtures.js';
@@ -175,6 +176,24 @@ export function installMockFetch() {
         const q = (u.searchParams.get('q') || '').toLowerCase();
         return json(200, { object: 'catalog', data: CARDS.map(c => c.name).filter(n => n.toLowerCase().includes(q)) });
       }
+    }
+    // Deck links: Archidekt's own API, and Spellbook's deck reader for Moxfield links.
+    if (u.hostname === 'archidekt.com') {
+      const id = (u.pathname.match(/^\/api\/decks\/(\d+)\/$/) || [])[1];
+      if (id === '1727139') return json(200, ARCHIDEKT_TNT);
+      if (id === '10424133') return json(200, ARCHIDEKT_JESKA);
+      if (id === '429') return json(429, { detail: 'slow down' });
+      return json(404, { error: 'Deck not found.' });
+    }
+    if (u.hostname === 'backend.commanderspellbook.com' && u.pathname === '/card-list-from-url') {
+      const link = u.searchParams.get('url') || '';
+      if (!/^https:\/\/moxfield\.com\/decks\//.test(link)) return json(400, { detail: 'Unsupported website' });
+      if (link.endsWith('/mockKrenko1')) {
+        return json(200, { commanders: [{ card: 'Krenko, Mob Boss', quantity: 1 }],
+          main: CARDS.filter(c => !/Krenko|Thrasios|Tymna|Mountain/.test(c.name)).map(c => ({ card: c.name, quantity: 1 })).concat([{ card: 'Mountain', quantity: 30 }]) });
+      }
+      if (link.endsWith('/mockBusy01')) return json(429, { detail: 'Too many requests' });
+      return json(400, { detail: 'Decklist not available' });
     }
     if (u.hostname === 'backend.commanderspellbook.com') {
       const { commanders = [], main = [] } = JSON.parse(init.body || '{}');
