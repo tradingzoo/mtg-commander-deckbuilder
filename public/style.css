@@ -140,7 +140,9 @@ table.cross .mine-col { color: var(--mine); font-weight: 600; }
 .deckhead img { width: 110px; border-radius: 6px; flex: none; }
 @media (max-width: 420px) { .deckhead img { width: 84px; } }
 @media (max-width: 360px) { .deckhead img { width: 64px; } }
-.deckhead p { margin: 2px 0; color: var(--muted); font-size: .9rem; }
+.deckhead p, .deckmeta p { margin: 2px 0; color: var(--muted); font-size: .9rem; }
+.deckhead { align-items: center; }
+#deckCard { scroll-margin-top: 4.5rem; }
 .deckcard h3 { margin: 0 0 4px; font-size: 1.25rem; line-height: 1.25; overflow-wrap: anywhere; }
 .deckcard .eyebrow { margin-bottom: .45rem; }
 .deckcard .deckacts { display: flex; flex-wrap: wrap; gap: 0 1.2rem; margin-top: 4px; }

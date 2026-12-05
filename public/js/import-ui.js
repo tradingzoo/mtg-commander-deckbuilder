@@ -86,9 +86,11 @@ function showCard(deck, link) {
         <p class="eyebrow">Imported from ${esc(label)}</p>
         <h3>${esc(deckTitle(deck))}</h3>
         <p>${esc(bits.join(' · '))}</p>
-        ${how ? `<p>${esc(how)}</p>` : ''}
-        <p class="deckacts"><a href="${esc(deck.url)}" target="_blank" rel="noopener">Open on ${esc(label)}</a><button type="button" class="linkbtn" id="deckAgain">Import again</button></p>
       </div>
+    </div>
+    <div class="deckmeta">
+      ${how ? `<p>${esc(how)}</p>` : ''}
+      <p class="deckacts"><a href="${esc(deck.url)}" target="_blank" rel="noopener">Open on ${esc(label)}</a><button type="button" class="linkbtn" id="deckAgain">Import again</button><a href="#breakdown">See the full table</a></p>
     </div>
     <div id="deckDiffs"></div>
     <div id="deckPics"></div>`;
@@ -229,7 +231,11 @@ async function importFlow(text, { then = 'compare', statusEl }) {
     // then fetch the pictures: one card lookup at a time, so Scryfall is not asked for the same deck twice at once.
     await new Promise(r => setTimeout(r, 0));
     await whenEnabled(btn);
-    if (then === 'compare' && !$('#compareStatus').classList.contains('error')) showDiffs();
+    if (then === 'compare' && !$('#compareStatus').classList.contains('error')) {
+      showDiffs();
+      // Lead with the summary: the deck card and its biggest differences. The full table is one tap away.
+      $('#deckCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     showPictures(deck);
   } finally {
     busy = false;
