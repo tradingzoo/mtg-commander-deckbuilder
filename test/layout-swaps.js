@@ -1,6 +1,6 @@
 // LAYOUT BOT for the "What to cut, what to add" block: runs the app on mock data at the same 9 sizes as
 // test/layout.js and checks each state the block can be in (adds with a first batch, adds with a row still over,
-// nothing to do), plus a plain error when the card lookup fails.
+// nothing to do), Keep/Skip, and a plain message when EDHREC's commander page cannot be reached.
 // Fails on: anything spilling off the side, sideways scroll, a card with neither a picture nor a type tile,
 // a pale red fill, the wrong number of columns for the width, a chip or name cut off, a small Keep/Skip/Copy tap
 // area, the Copy button missing from a phone's first screen, or a script error.
@@ -120,14 +120,26 @@ try {
       if (!before || !first) fails.push(`${tag}: Keep/Skip did nothing`);
       for (const b of await check(p, w)) fails.push(`${tag} after Skip: ${b}`);
       if (w === 375 || w === 1366) await p.locator('#swaps').screenshot({ path: `${out}swaps-after-skip-${tag}.png` });
-      // Scryfall down: the block says so plainly and nothing spills.
-      await p.route('**/api/cards*', r => r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Could not reach Scryfall. Try again in a minute.' }) }));
-      await p.fill('#mydeck', STATES.over.paste + '\n1 Goblin Matron');
-      await p.click('#compare');
-      await p.waitForTimeout(1500);
-      for (const b of await check(p, w)) fails.push(`${tag} lookup failed: ${b}`);
-      if (w === 375 || w === 1366) await p.locator('#swaps').screenshot({ path: `${out}swaps-lookup-failed-${tag}.png` });
-      await p.unroute('**/api/cards*');
+      // EDHREC's commander page down (a fresh page, so nothing is cached): the block says so plainly, Compare still works.
+      const q = await browser.newPage({ viewport: { width: w, height: h } });
+      q.on('pageerror', e => fails.push(`${tag}: script error (EDHREC down): ${e.message}`));
+      await q.route('**/api/played*', r => r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Could not reach EDHREC. Try again in a minute.' }) }));
+      await q.goto(`http://localhost:${PORT}/`);
+      await q.fill('#commander', 'krenko mob boss');
+      await q.click('#go');
+      await q.waitForSelector('#results:not([hidden])', { timeout: 5000 });
+      await q.fill('#mydeck', STATES.batch.paste);
+      await q.click('#compare');
+      const said = await q.waitForSelector('#swaps .status.error', { timeout: 8000 }).then(el => el.textContent()).catch(() => '');
+      if (!/EDHREC/.test(said)) fails.push(`${tag} EDHREC down: no plain message in the block ("${said}")`);
+      if (!/Compared/.test(await q.textContent('#compareStatus'))) fails.push(`${tag} EDHREC down: Compare did not finish`);
+      for (const b of await check(q, w)) fails.push(`${tag} EDHREC down: ${b}`);
+      if (w === 375 || w === 1366) {
+        await q.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; document.querySelector('#swaps').scrollIntoView({ block: 'start' }); });
+        await q.waitForTimeout(300);
+        await q.screenshot({ path: `${out}swaps-edhrec-down-${tag}.png` });
+      }
+      await q.close();
     } catch (e) {
       fails.push(`${tag}: ${e.message.split('\n')[0]}`);
     }
