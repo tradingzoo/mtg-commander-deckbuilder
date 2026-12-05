@@ -445,15 +445,23 @@ function renderDirection() {
   $('#dirInfo').innerHTML = lines.join('');
 }
 
-$('#dirChips').addEventListener('click', (e) => {
-  const btn = e.target.closest('button.chip');
-  if (!btn || btn.disabled) return;
-  const slug = btn.dataset.theme || null;
-  if (slug === state.theme) return;
+// Switch the page to a direction (slug) or back to all decks (null). Also used by other blocks, such as cut and add:
+// cdb:theme is only ever a notice that the page changed, never a request, so listening to it cannot loop.
+function setTheme(slug) {
+  slug = slug || null;
+  if (!state.commander || slug === state.theme || $('#go').disabled) return false;
   nextTheme = slug;
   // Search again for the commander on screen, even if the box now holds something else.
   if (state.lastInput != null) $('#commander').value = state.lastInput;
   $('#search').requestSubmit();
+  return true;
+}
+window.cdbSetTheme = setTheme;
+
+$('#dirChips').addEventListener('click', (e) => {
+  const btn = e.target.closest('button.chip');
+  if (!btn || btn.disabled) return;
+  setTheme(btn.dataset.theme);
 });
 
 $('#dirMore').addEventListener('click', () => {
