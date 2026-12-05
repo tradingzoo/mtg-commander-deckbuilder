@@ -97,8 +97,16 @@ export function usesPlan(card, slug) {
   // A subtype on the type line (Equipment, Dwarf, Treasure) is the plan; the card type Artifact is not, because the
   // table's Artifacts row already counts it. So "Artifacts" is a plan only for cards whose rules text uses artifacts.
   if (!TYPE_PLANS.has(slug) && rx.test(card.type_line || '')) return true;
-  const text = (card.oracle_text || (card.card_faces || []).map(f => f.oracle_text || '').join('\n')).replace(/\([^)]*\)/g, '');
-  return text.split(/(?<=[.:])\s+|\n/).some(line => rx.test(line) && !FIGHTS.test(line));
+  return !!planSentence(card, slug);
+}
+// The first ability of a card's rules text (reminder text left out) with a sentence that uses the plan's subject
+// without destroying or exiling it, or ''.
+export function planSentence(card, slug) {
+  const rx = PLAN_WORDS[slug];
+  if (!rx || !card) return '';
+  const text = (card.oracle_text || (card.card_faces || []).map(f => f.oracle_text || '').join('\n')).replace(/\s*\([^)]*\)/g, '');
+  const uses = (ability) => ability.split(/(?<=[.:])\s+/).some(line => rx.test(line) && !FIGHTS.test(line));
+  return (text.split('\n').find(uses) || '').trim();
 }
 
 const band = (c) => Math.floor(Math.max(0, c.synergy || 0) * 10 + 1e-9);
@@ -106,6 +114,15 @@ const band = (c) => Math.floor(Math.max(0, c.synergy || 0) * 10 + 1e-9);
 // card fewer decks play, so the adds lean to what the table won't expect rather than the most-played card.
 const INTERACT = ['Removal', 'Board wipes', 'Counterspells'];
 const interactive = (c) => (c.roles.some(r => INTERACT.includes(r)) ? 1 : 0);
+// What a role does for the player, said when an add or an idea has no other line on why it suits the list.
+const ROLE_DOES = {
+  Removal: 'It is removal: it answers a threat on another player\'s board.',
+  'Board wipes': 'It is a board wipe: it resets a board that has got away from you.',
+  Counterspells: 'It is a counterspell: it stops another player\'s spell.',
+  Ramp: 'It is ramp: it makes extra mana, so your big turns come sooner.',
+  'Card draw': 'It is card draw: it keeps cards coming into your hand.',
+  Tutors: 'It is a tutor: it finds the card you need from your library.',
+};
 export const LESS_PLAYED = 0.25;   // under this share of the commander's decks, an add is marked "less played"
 // Fewer decks first; a card EDHREC does not list (a basic land, or no numbers) comes after every listed one.
 const fewer = (c) => (c.share == null ? -1 : -c.share);
@@ -190,7 +207,12 @@ export function suggestSwaps(input) {
     }
   }
   const onPlan = (c) => !!plan && !!c.card && usesPlan(c.card, plan.slug);
-  const planLine = () => `It fits your ${plan.value} plan, like ${plan.cards} card${plan.cards === 1 ? '' : 's'} in your list${plan.picked ? ' (the direction you picked)' : ''}.`;
+  // The plan line quotes the card's own sentence that uses the plan, so each card says what it does for it.
+  const planLine = (c) => {
+    const said = c?.card ? planSentence(c.card, plan.slug) : '';
+    const quote = said ? ` Its text: "${said.length > 140 ? said.slice(0, 137).replace(/\s+\S*$/, '') + '…' : said}"` : '';
+    return `It fits your ${plan.value} plan, like ${plan.cards} card${plan.cards === 1 ? '' : 's'} in your list${plan.picked ? ' (the direction you picked)' : ''}.${quote}`;
+  };
   // A wipe that lets you name a creature type spares the commander's own type: "Name Dwarf: it spares your 14 Dwarves."
   const cmdrCards = commanders.flatMap(n => String(n || '').split(' // ')).map(n => lookup(cards, n)).filter(Boolean);
   const subtypes = [...new Set(cmdrCards.flatMap(c => ((c.type_line || '').split('—')[1] || '').trim().split(/\s+/).filter(Boolean)))];
@@ -383,7 +405,9 @@ export function suggestSwaps(input) {
     // Why it suits this deck first (from the list itself), then where it comes from, then any drawback.
     const spare = spares(c);
     if (spare) why.push(spare);
-    if (onPlan(c)) why.push(planLine());
+    if (onPlan(c)) why.push(planLine(c));
+    // No line yet on what it does for the list: say what its role does (the wipe, removal or ramp it is added for).
+    if (!spare && !onPlan(c)) { const does = [primary, ...c.roles].find(r => ROLE_DOES[r]); if (does) why.push(ROLE_DOES[does]); }
     if (c.side) why.push('In your sideboard.');
     if (!c.basic && lessPlayed(c)) why.push('Less played: few decks run it, so opponents expect it less.');
     if (c.roles.includes('Board wipes') && !hitsCreatures(c)) why.push(/artifacts? and enchantments?/i.test(textOf(c)) ? 'It clears artifacts and enchantments, not creatures.' : 'It does not clear creatures.');
@@ -511,7 +535,6 @@ export function suggestSwaps(input) {
   // bracket, tied to this commander (EDHREC synergy 0.15 or more), played by few of its decks, and either using the
   // plan or answering other players' boards. They are ideas, not swaps: nothing is cut for them.
   const IDEA_SYNERGY = 0.15;
-  const ROLE_DOES = { Removal: 'It is removal: it answers a threat on another player\'s board.', 'Board wipes': 'It is a board wipe: it resets a board that has got away from you.', Counterspells: 'It is a counterspell: it stops another player\'s spell.' };
   const ideas = (!adds.length && !cuts.length && size.over <= 0 && !gaps.short.length)
     ? [...cands.values()]
       .filter(c => c.left > 0 && !c.basic && c.type !== 'Land' && allowed(c) && (c.synergy || 0) >= IDEA_SYNERGY && lessPlayed(c) && (interactive(c) || onPlan(c)))
@@ -521,7 +544,7 @@ export function suggestSwaps(input) {
         const why = [];
         const spare = spares(c);
         if (spare) why.push(spare);
-        if (onPlan(c)) why.push(planLine());
+        if (onPlan(c)) why.push(planLine(c));
         const does = c.roles.find(r => ROLE_DOES[r]);
         if (does) why.push(ROLE_DOES[does]);
         if (c.side) why.push('In your sideboard.');

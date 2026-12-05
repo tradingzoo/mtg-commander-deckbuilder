@@ -317,18 +317,26 @@ footer a { color: var(--brand-2); }
     .swap-strip:has(li:nth-child(5)) .swap-side { flex: none; }
     .swap-strip:has(li:nth-child(5)) li { flex: 1 1 0; min-width: 84px; max-width: 140px; }
   }
+  /* Wide screens: four a side fit on one row each, and five or more a side stay on one row above the other,
+     so Copy stays on the first screen. */
+  @media (min-width: 1100px) {
+    .swap-strip:not(.one) li { flex: 0 1 128px; max-width: 128px; }
+    .swap-strip:has(li:nth-child(5)) li { flex: 1 1 0; min-width: 84px; max-width: 100px; }
+  }
   .swap-count { font-weight: 600; text-wrap: pretty; }
-  @media (min-width: 700px) { .swap-more { display: none; } }
+  @media (min-width: 700px) { .swap-more, .swap-more-li { display: none; } }
   @media (max-width: 699px) {
-    & { padding-top: 1.4rem; }
-    .swap-side-label { margin-bottom: .4rem; }
-    .swap-strip { gap: .55rem; }
+    & { padding-top: 1rem; }
+    .swap-side-label { margin-bottom: .3rem; }
+    .swap-strip { gap: .4rem; }
     .swap-card > span { font-size: .72rem; letter-spacing: -.01em; }
     .swap-count { font-size: .95rem; }
     /* Phone: the side label and the rows below give the reason, so the chips go to keep Copy on the first screen. */
     .swap-chip { display: none; }
-    /* Up to 4 a side on the first screen; the rest are named in the lists below. */
-    .swap-side li:nth-child(n+5) { display: none; }
+    /* Up to 4 a side on the first screen; a side with 5 or more shows 3 and a "+N more" tile in the fourth place,
+       so Copy stays on the first screen. The rest are named in the lists below. */
+    .swap-side ul:has(li:nth-child(6)) > li:nth-child(n+4):not(.swap-more-li) { display: none; }
+    .swap-more-li { display: flex; align-items: center; }
     .swap-more { display: inline-flex; align-items: center; min-height: 40px; margin-top: .1rem; font-size: .82rem; font-weight: 600; color: var(--ink); }
     .swap-top { gap: .6rem; }
     > .wrap > .head .eyebrow { margin-bottom: .4rem; }

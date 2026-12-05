@@ -8,7 +8,7 @@ import { SWAP_CARDS, WIPE_RULE_CARDS } from './swaps-fixtures.js';
 import { rolesOf, summarize, lookup, frontFace } from '../public/js/classify.js';
 import { bracketSignals, bracketByNumber } from '../public/js/brackets.js';
 import { slim } from '../api/cards.js';
-import { usesPlan,
+import { usesPlan, planSentence,
   GAP, MAX_ROWS, SMALL_SAMPLE, findGaps, gapLine, suggestSwaps, frameOf, countLine, leftoverLines, quietLine, grouped, swapsText, swapKey,
 } from '../public/js/swaps.js';
 
@@ -81,6 +81,7 @@ test('adds: sideboard first, then a card that closes two rows before one that cl
   assert.equal(r.adds[0].gapText, 'Removal: you run 1, the average runs 4.');
   assert.deepEqual(r.adds[0].why, [
     'Also an instant: 0 now, 2 after the swaps, the average runs 2.',
+    "It is removal: it answers a threat on another player's board.",   // what it does, before where it comes from
     'In your sideboard.',
     '50% of 1,000 decks with this commander run it, against 47% of all decks in these colours.',
   ]);
@@ -557,6 +558,10 @@ test('plan words: a card that uses the subject counts; one that destroys or exil
     oracle_text: 'Haste\nWhen this creature enters, creatures you control gain trample and get +X/+0 until end of turn, where X is the number of artifacts you control.' };
   assert.equal(usesPlan(craterclaw, 'artifacts'), true);
   assert.equal(usesPlan(craterclaw, 'equipment'), false);
+  // The plan line quotes the whole first ability that uses the plan, reminder text left out.
+  assert.equal(planSentence(craterclaw, 'artifacts'), craterclaw.oracle_text.split('\n')[1]);
+  assert.equal(planSentence(card('Bonesplitter'), 'equipment'), 'Equipped creature gets +2/+0.');
+  assert.equal(planSentence(card('Vandalblast'), 'artifacts'), '');
 });
 
 test('plan: a card that uses the direction is never cut, and the stop line says that is why', () => {
@@ -585,6 +590,25 @@ test('adds: one from the sideboard comes first; a wipe that names a type says wh
   assert.equal(r.adds[0].name, 'Kindred Judgment');
   assert.equal(r.adds[0].why[0], 'Name Goblin: it spares your 3 Goblins.');
   assert.ok(r.adds[0].why.indexOf('It costs 7 mana, so it comes late in a game.') > 0);   // a drawback never leads
+});
+
+test('the stop line names each real cause: a card type 2 or more short, and a favourite', () => {
+  // Card draw 0 against 2. Enchantments 1 against 3, so Impact Tremors stays (its type started 2 short); the
+  // artifacts are kept and the Mountains are lands. Final Fortune (an instant the average does not run) makes room
+  // for one card-draw artifact; the second has nothing left to swap with.
+  const W = { target: 11,
+    avg: ['4 Mountain', '1 Sol Ring', '1 Mind Stone', '1 Skullclamp', '1 Thought Vessel', '1 Loxodon Warhammer', '1 Impact Tremors', '1 Shared Animosity', '1 Blood Moon'],
+    main: ['5 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Loxodon Warhammer', '1 Bonesplitter', '1 Impact Tremors', '1 Final Fortune'],
+    pool: [played('Skullclamp', 0.6, 0.3), played('Mind Stone', 0.4, 0.1)],
+    keep: ['Sol Ring', 'Thought Vessel', 'Loxodon Warhammer', 'Bonesplitter'] };
+  const r = swaps(W);
+  assert.deepEqual(names(r.cuts), ['Final Fortune']);
+  assert.match(leftoverLines(r)[0], /^Still short: Card draw \(1 more\), Enchantments \(2 more\)\. Nothing else can make room: each card left would leave its card type under the average, is a land or is one you keep/);
+  // The same list with the artifacts set as favourites instead of kept: the line says so.
+  const f = swaps({ ...W, keep: [], always: W.keep });
+  assert.deepEqual(names(f.cuts), ['Final Fortune']);
+  assert.match(leftoverLines(f)[0], /is one of your favourites\.$/);
+  assert.ok(!/one you keep/.test(leftoverLines(f)[0]));
 });
 
 test('the stop line names the real reasons: a type 1 under can give a card when the add fills that type', () => {

@@ -137,8 +137,8 @@ function strip(r) {
     if (!items.length) return '';
     return `<div class="swap-side ${kind}">
       <p class="swap-side-label">${kind === 'out' ? `${qty} out` : `${qty} in`}</p>
-      <ul>${items.map(s => `<li><a href="#${rowId(s)}" class="swap-card">${pic(s.card, 'swap-big', '(min-width: 700px) 150px, 80px')}<span>${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name)}</span><em class="swap-chip">${kind === 'out' ? '−' : '+'}${s.qty} ${esc(LABELS[s.gap] || s.type)}</em></a></li>`).join('')}</ul>
-      ${items.length > 4 ? `<a class="swap-more" href="#swaps-${kind === 'out' ? 'cut' : 'add'}">+${items.length - 4} more ${kind === 'out' ? 'to cut' : 'to add'}, below</a>` : ''}
+      <ul>${items.map(s => `<li><a href="#${rowId(s)}" class="swap-card">${pic(s.card, 'swap-big', '(min-width: 700px) 150px, 80px')}<span>${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name)}</span><em class="swap-chip">${kind === 'out' ? '−' : '+'}${s.qty} ${esc(LABELS[s.gap] || s.type)}</em></a></li>`).join('')}${
+        items.length > 4 ? `<li class="swap-more-li"><a class="swap-more" href="#swaps-${kind === 'out' ? 'cut' : 'add'}">+${items.length - 3} more ${kind === 'out' ? 'to cut' : 'to add'}, below</a></li>` : ''}</ul>
     </div>`;
   };
   const both = r.cuts.length && r.adds.length;
@@ -225,7 +225,7 @@ function list(kind, items, r) {
     </div>`).join('');
   return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
     <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
-    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? 'Your list is over size, so some have to go.' : 'Each one makes room for an add.'} Keep takes a card off.${favLine()}`
+    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? 'Your list is over size, so some have to go.' : 'Each one makes room for an add.'} Keep takes a card off.${r.plan ? ` Cards that fit your ${esc(r.plan.value)} plan stay${r.plan.picked ? '' : ' (the direction your list uses most)'}.` : ''}${favLine()}`
     : `${ctx.deck.side.length ? 'Your sideboard first. ' : ''}Skip brings the next card.`}</p>
     ${groups}
   </section>`;
