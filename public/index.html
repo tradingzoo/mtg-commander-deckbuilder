@@ -23,6 +23,7 @@
       </a>
       <nav class="links" id="sectionLinks" aria-label="Sections" hidden>
         <a href="#direction">Directions</a>
+        <a href="#love">Loved</a>
         <a href="#gems">Gems</a>
         <a href="#breakdown">Breakdown</a>
         <a href="#across">Brackets</a>
@@ -84,6 +85,25 @@
           <button type="button" id="dirMore" class="linkbtn" hidden>More directions</button>
           <p id="dirStatus" class="status" role="status"></p>
           <div id="dirInfo" class="dirinfo"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="love" class="tight lovesec" aria-labelledby="loveTitle">
+      <div class="wrap">
+        <div class="card lovecard">
+          <p class="eyebrow">Cards you love</p>
+          <h2 id="loveTitle">Build around your favourites</h2>
+          <p id="loveLede" class="muted">Add up to 5 cards you want in the deck. See why each one fits your commander, and the cards players run with both.</p>
+          <form id="loveForm" class="loveform" autocomplete="off">
+            <label for="loveInput" class="sr">Card name</label>
+            <input id="loveInput" list="loveSuggest" placeholder="Card name, e.g. Mjölnir" maxlength="150">
+            <datalist id="loveSuggest"></datalist>
+            <button type="submit" class="btn dark">Add</button>
+          </form>
+          <p id="loveStatus" class="status" role="status"></p>
+          <div id="loveChips" class="chips" role="group" aria-label="Your cards"></div>
+          <div id="lovePanels" class="lovepanels"></div>
         </div>
       </div>
     </section>

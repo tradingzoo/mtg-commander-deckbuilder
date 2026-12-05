@@ -1,0 +1,230 @@
+// "Cards you love": what links a favourite card to the commander and to the other favourites.
+// Pure helpers, shared by api/love.js (the Scryfall search words) and the page. Node-testable.
+
+export const MAX_LOVED = 5;
+export const STRONG = { minLift: 1.5, minSynergy: 0.02 };
+export const MAX_PICKS = 6;
+
+// Creature types a commander or a loved card can care about. Plural first where it is irregular.
+const TYPES = {
+  dwarf: 'Dwarves', dragon: 'Dragons', goblin: 'Goblins', elf: 'Elves', zombie: 'Zombies',
+  vampire: 'Vampires', angel: 'Angels', wizard: 'Wizards', knight: 'Knights', soldier: 'Soldiers',
+};
+const typeRe = (t) => new RegExp(`\\b(?:${t}|${TYPES[t].toLowerCase()})\\b`, 'i');
+// "a Dwarf", "Equipment", "an artifact": what a card is, in a sentence.
+export function aWord(w) {
+  if (TYPES[w]) return `a ${w[0].toUpperCase()}${w.slice(1)}`;
+  if (w === 'artifact') return 'an artifact';
+  if (w === 'vehicle') return 'a Vehicle';
+  return TIE_WORDS[w]?.label || w;
+}
+const typeIn = (t) => new RegExp(`—[^/]*\\b${t}\\b`, 'i');
+
+// The fixed word list. care: rules text that cares about the thing. is: the card itself is one.
+// has: a card in a deck that this word would count (for "the average deck has N ...").
+// clause: the Scryfall search for cards about it. Nothing outside this list ever reaches Scryfall.
+export const TIE_WORDS = {
+  ...Object.fromEntries(Object.keys(TYPES).map(t => [t, {
+    label: TYPES[t], noun: TYPES[t],
+    care: typeRe(t), is: typeIn(t), has: (c) => typeIn(t).test(c.type_line || ''),
+    clause: `(t:${t} or o:${t} or o:${TYPES[t].toLowerCase()})`,
+  }])),
+  combat: {
+    label: 'extra combats', noun: 'cards that give extra combats',
+    care: /additional combat phase/i, has: (c) => /additional combat phase/i.test(c.oracle_text || ''),
+    clause: 'o:"additional combat"',
+  },
+  treasure: {
+    label: 'Treasure', noun: 'cards that make or use Treasure',
+    care: /\btreasures?\b/i, has: (c) => /\btreasures?\b/i.test(c.oracle_text || ''),
+    clause: 'o:treasure',
+  },
+  equipment: {
+    label: 'Equipment', noun: 'Equipment',
+    care: /\bequipment\b|\bequipped\b/i, is: /\bEquipment\b/, has: (c) => /\bEquipment\b/.test(c.type_line || ''),
+    clause: '(t:equipment or o:equipment or o:equipped)',
+  },
+  vehicle: {
+    label: 'Vehicles', noun: 'Vehicles',
+    care: /\bvehicles?\b|\bcrew\b/i, is: /\bVehicle\b/, has: (c) => /\bVehicle\b/.test(c.type_line || ''),
+    clause: '(t:vehicle or o:vehicle)',
+  },
+  artifact: {
+    label: 'artifacts', noun: 'artifacts',
+    care: /\bartifacts?\b/i, is: /\bArtifact\b/, has: (c) => /\bArtifact\b/.test(c.type_line || ''),
+    clause: 'o:artifact',
+  },
+  token: {
+    label: 'creature tokens', noun: 'cards that make creature tokens',
+    care: /creature tokens?/i, has: (c) => /creature tokens?/i.test(c.oracle_text || ''),
+    clause: 'o:"creature token"',
+  },
+  counters: {
+    label: '+1/+1 counters', noun: 'cards that use +1/+1 counters',
+    care: /\+1\/\+1 counters?/i, has: (c) => /\+1\/\+1 counters?/i.test(c.oracle_text || ''),
+    clause: 'o:"+1/+1 counter"',
+  },
+  attack: {
+    label: 'attacking', noun: 'creatures',
+    care: /\battacks?\b|\battacking\b/i, has: (c) => /\bCreature\b/.test(c.type_line || ''),
+    clause: 'o:attacks',
+  },
+};
+// Order = priority: the more specific a word, the more it says about a card.
+const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicle', 'artifact', 'token', 'counters', 'attack'];
+
+// Rules text without reminder text ("(It's an artifact with ...)") and without the card's own name.
+function text(card) {
+  let t = String(card?.oracle_text || '').replace(/\([^)]*\)/g, ' ');
+  const name = String(card?.name || '').split(' // ')[0];
+  const short = name.split(',')[0].trim();
+  for (const n of [name, short]) if (n) t = t.split(n).join('CARDNAME');
+  return t;
+}
+
+// What a card's rules text cares about, most specific first (at most 3).
+// An Equipment's own "equipped creature" and "Equip {2}" lines are about itself, so they don't count.
+export function caresAbout(card) {
+  if (!card) return [];
+  let t = text(card);
+  const ownEquipment = /\bEquipment\b/.test(card.type_line || '');
+  if (ownEquipment) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
+  if (/\bVehicle\b/.test(card.type_line || '')) t = t.replace(/^crew\b.*$/gim, ' ');
+  return ORDER.filter(w => TIE_WORDS[w].care.test(t)).slice(0, 3);
+}
+
+// What a card is: Equipment, an artifact, a Dwarf ...
+export function isWords(card) {
+  if (!card) return [];
+  const tl = card.type_line || '';
+  return ORDER.filter(w => TIE_WORDS[w].is && TIE_WORDS[w].is.test(tl));
+}
+
+// The two words to search for cards that tie a loved card to the commander, or null.
+// The commander's own word comes first (Dáin: Dwarves); "attacking" only when nothing else fits,
+// because almost every creature card mentions attacking.
+export function tieWords(commander, loved) {
+  const cw = caresAbout(commander);
+  const c = cw.find(w => w !== 'attack') || cw[0];
+  if (!c) return null;
+  // A creature type the loved card merely is (Cloud is a Soldier) says nothing about the pair.
+  const lw = [...caresAbout(loved), ...isWords(loved).filter(w => !TYPES[w])];
+  const l = lw.find(w => w !== c && w !== 'attack');
+  if (!l) return null;
+  return [c, l];
+}
+
+// The Scryfall search for two words, in the commander's colours. Words outside TIE_WORDS give null.
+export function tieQuery(words, colours) {
+  if (!Array.isArray(words) || !words.length || words.some(w => !Object.hasOwn(TIE_WORDS, w))) return null;
+  const id = (colours || []).join('').toLowerCase().replace(/[^wubrg]/g, '') || 'c';
+  return `id<=${id} legal:commander -t:basic ${words.map(w => TIE_WORDS[w].clause).join(' ')}`;
+}
+
+// Colours the card needs that the commander doesn't have, e.g. ['U'].
+export function offColour(card, colours) {
+  const have = new Set(colours || []);
+  return (card?.color_identity || []).filter(c => !have.has(c));
+}
+
+// "Dáin of the Ancient Halls" -> "Dáin", "Krenko, Mob Boss" -> "Krenko".
+export function shortName(name) {
+  return String(name || '').split(' // ')[0].split(',')[0].split(/ (?:of|the) /)[0].trim();
+}
+
+const pctText = (x) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 100)}%`);
+
+// The share line: "In 31% of Dáin Equipment decks" or "Not in EDHREC's Dáin decks: a surprise pick."
+export function shareLine(stat, where, commanderShort) {
+  if (stat && stat.of > 0) return `In ${pctText(stat.decks / stat.of)} of ${where} decks`;
+  return `Not among EDHREC's listed cards for ${commanderShort}: a surprise pick`;
+}
+
+// One plain line on why a loved card fits, from data only.
+// avgCards: [{card, qty}] of the average deck being looked at (the direction's, or all decks').
+export function whyLine(loved, commander, { commanderShort, dirLabel, avgCards = [] } = {}) {
+  if (!loved || !commander) return '';
+  const short = commanderShort || shortName(commander.name);
+  const cCares = caresAbout(commander);
+  const lCares = caresAbout(loved);
+  const lIs = isWords(loved);
+  // 1. It is the thing the commander counts.
+  const isIt = cCares.find(w => w !== 'attack' && lIs.includes(w));
+  if (isIt) return `It's ${aWord(isIt)}, which ${short} cares about.`;
+  // 2. It cares about something the average deck has plenty of.
+  const deck = dirLabel ? `the average ${dirLabel} deck` : 'the average deck';
+  for (const w of lCares) {
+    if (w === 'attack') continue;
+    const n = avgCards.reduce((k, e) => k + (e.card && e.card.name !== loved.name && TIE_WORDS[w].has(e.card) ? (e.qty || 1) : 0), 0);
+    if (n >= 3) return `Cares about ${TIE_WORDS[w].label}: ${deck} has ${n} ${TIE_WORDS[w].noun}.`;
+  }
+  // 3. It is something the commander's deck runs a lot of.
+  for (const w of lIs) {
+    const n = avgCards.reduce((k, e) => k + (e.card && e.card.name !== loved.name && TIE_WORDS[w].has(e.card) ? (e.qty || 1) : 0), 0);
+    if (n >= 3) return `${deck[0].toUpperCase()}${deck.slice(1)} already runs ${n} ${TIE_WORDS[w].noun} like it.`;
+  }
+  // 4. Both care about the same thing.
+  const shared = lCares.find(w => cCares.includes(w));
+  if (shared) return `Like ${short}, it cares about ${TIE_WORDS[shared].label}.`;
+  const main = cCares.find(w => w !== 'attack');
+  if (lCares.length) return `It cares about ${TIE_WORDS[lCares[0]].label}${main ? `, a different angle from ${short}'s ${TIE_WORDS[main].label}` : ''}.`;
+  return `No clear rules-text link to ${short}; the lists below show what EDHREC players pair it with.`;
+}
+
+// Cards EDHREC players run with the loved card (lift) that also fit this commander (synergy).
+// The commander's list only holds cards in its colours, so the join is also the colour filter.
+// Strong links only; the least played of them first, so the surprising ones lead.
+export function playedWithBoth(lovedPlayed, commanderCards, { exclude = [], limit = MAX_PICKS } = {}) {
+  const mine = new Map((commanderCards || []).map(c => [String(c.name).toLowerCase(), c]));
+  const skip = new Set(exclude.map(n => String(n).toLowerCase()));
+  const out = [];
+  for (const p of lovedPlayed || []) {
+    const k = String(p.name).toLowerCase();
+    const c = mine.get(k);
+    if (!c || skip.has(k)) continue;
+    if (!(p.lift >= STRONG.minLift) || !(c.synergy >= STRONG.minSynergy)) continue;
+    out.push({ name: c.name, lift: p.lift, decks: c.decks, of: c.of, share: c.of > 0 ? c.decks / c.of : 0, synergy: c.synergy });
+    skip.add(k);
+  }
+  return out.sort((a, b) => a.share - b.share || b.lift - a.lift || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
+// "Played with Craterclaw 3.1× as often as usual"
+export function liftLine(lift, lovedShort) {
+  const x = lift >= 10 ? Math.round(lift) : Math.round(lift * 10) / 10;
+  return `Played with ${lovedShort} ${x}× as often as usual`;
+}
+
+// The combos (from /api/combos) that use this card, best first: complete ones, then one card away.
+export function combosFor(name, combos, limit = 3) {
+  const k = String(name).toLowerCase();
+  const uses = (c) => (c.cards || []).some(n => String(n).toLowerCase() === k);
+  return [...(combos?.included || []).filter(uses).map(c => ({ ...c, complete: true })),
+    ...(combos?.almost || []).filter(uses).map(c => ({ ...c, complete: false }))].slice(0, limit);
+}
+
+// One line per pair of loved cards that share something. played: Map lowercase name -> played list.
+export function pairLinks(cards, { combos = null, played = new Map() } = {}) {
+  const out = [];
+  const short = (c) => shortName(c.name);
+  for (let i = 0; i < cards.length; i++) {
+    for (let j = i + 1; j < cards.length; j++) {
+      const a = cards[i], b = cards[j];
+      const why = [];
+      const both = caresAbout(a).filter(w => caresAbout(b).includes(w));
+      if (both.length) why.push(`Both care about ${TIE_WORDS[both[0]].label}`);
+      for (const [x, y] of [[a, b], [b, a]]) {
+        const w = caresAbout(x).find(w => !both.includes(w) && isWords(y).includes(w));
+        if (w) why.push(`${short(x)} cares about ${TIE_WORDS[w].label}; ${short(y)} is ${aWord(w)}`);
+      }
+      const ka = a.name.toLowerCase(), kb = b.name.toLowerCase();
+      const combo = [...(combos?.included || []), ...(combos?.almost || [])]
+        .find(c => { const s = (c.cards || []).map(n => String(n).toLowerCase()); return s.includes(ka) && s.includes(kb); });
+      if (combo) why.push(`Combo: ${combo.produces?.[0] || 'see Commander Spellbook'}`);
+      const lift = Math.max(...[[ka, kb], [kb, ka]].map(([x, y]) => (played.get(x) || []).find(p => String(p.name).toLowerCase() === y)?.lift || 0));
+      if (lift >= STRONG.minLift) why.push(`Often played together on EDHREC (${Math.round(lift * 10) / 10}×)`);
+      if (why.length) out.push({ a: a.name, b: b.name, why });
+    }
+  }
+  return out;
+}

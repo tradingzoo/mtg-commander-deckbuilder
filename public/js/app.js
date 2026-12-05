@@ -3,6 +3,7 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
+import { MAX_LOVED, caresAbout, whyLine, shareLine, shortName, playedWithBoth, liftLine, offColour } from './love.js';
 import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions, gems, gemSource, interactiveTags, GEM_RULES, GEM_MIN_SAMPLE } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
@@ -409,6 +410,7 @@ function render() {
   renderFacts();
   renderCurve();
   renderDirection();
+  renderLove();
   renderGems();
 }
 
@@ -466,6 +468,148 @@ $('#gemsMore').addEventListener('click', () => {
   gemsShown += GEMS_STEP;
   renderGems();
   $(`#gemsList li:nth-child(${first + 1}) a, #gemsList li:nth-child(${first + 1})`)?.focus?.();
+});
+
+// ---------- cards you love ----------
+
+// The loved cards of the commander on screen (names), kept per commander in this browser.
+let loved = [];
+let lovedFor = null;   // the commander slug `loved` belongs to
+const loveData = new Map();   // lowercase name -> { played, note, error } once /api/love answered, { loading } before
+const lovePicsAsked = new Set();
+const loveKey = (slug) => `cdb.loved.${slug}`;
+const imgTag = (c, w = 146) => (c?.image ? `<img src="${esc(c.image)}" alt="" loading="lazy" width="${w}" height="${Math.round(w * 204 / 146)}">` : '<span class="noimg" aria-hidden="true"></span>');
+
+function commanderCard() {
+  const name = commandersOf(state.commander, state.lastInput)[0];
+  return lookup(cardCache, name) || { name, type_line: '', oracle_text: '', color_identity: state.commander.commander.color_identity || [] };
+}
+
+// Card stats for the commander: the direction's own first, then all decks' (where the direction has no row).
+function commanderStats() {
+  const data = state.commander;
+  const label = themeLabel();
+  const short = shortName(data.commander.name || '');
+  const b = bracketById(data.bracket);
+  const allWhere = `${short}${b ? ` Bracket ${b.number}` : ''}`;
+  const dir = (data.cards || []).map(c => ({ ...c, where: label ? `${short} ${label}` : allWhere }));
+  const all = state.all ? state.all.data.cards.map(c => ({ ...c, where: allWhere })) : [];
+  return { dir, all };
+}
+
+async function fetchLove(name) {
+  const k = name.toLowerCase();
+  if (loveData.has(k)) return;
+  loveData.set(k, { loading: true });
+  try {
+    const d = await api(`/api/love?card=${encodeURIComponent(name)}`);
+    loveData.set(k, d);
+    // Pictures for the cards that link it to the commander.
+    const { dir, all } = commanderStats();
+    const picks = [...playedWithBoth(d.played, dir, { exclude: [name, ...loved] }), ...playedWithBoth(d.played, all, { exclude: [name, ...loved] })];
+    await loadCards(picks.map(p => p.name)).catch(() => []);
+  } catch (e) {
+    loveData.set(k, { error: e.message || 'Could not load this card. Try again in a minute.' });
+  }
+  if (loved.some(n => n.toLowerCase() === k)) renderLove();
+}
+
+function renderLove() {
+  const data = state.commander;
+  if (lovedFor !== data.slug) {
+    lovedFor = data.slug;
+    loved = (store.get(loveKey(data.slug)) || []).filter(n => typeof n === 'string').slice(0, MAX_LOVED);
+    setStatus($('#loveStatus'), '');
+    if (loved.length) loadCards(loved).catch(() => []).then(() => { if (lovedFor === data.slug) renderLove(); });
+    loved.forEach(fetchLove);
+  }
+  const wantPics = [];
+  const cmd = commanderCard();
+  const short = shortName(cmd.name);
+  $('#loveLede').textContent = `Add up to ${MAX_LOVED} cards you want in the deck. See why each one fits ${short}, and the cards players run with both.`;
+  $('#loveChips').innerHTML = loved.map(n => `<button type="button" class="chip lovechip" data-remove="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">×</span></button>`).join('');
+  const colours = data.commander.color_identity || [];
+  const avgCards = (state.avgEntries || []).map(e => ({ card: lookup(cardCache, e.name), qty: e.qty }));
+  const { dir, all } = commanderStats();
+  const label = themeLabel();
+  $('#lovePanels').innerHTML = [...loved].reverse().map(name => {
+    const card = lookup(cardCache, name) || { name };
+    const d = loveData.get(name.toLowerCase()) || { loading: true };
+    const off = offColour(card, colours);
+    const stat = dir.find(c => c.name.toLowerCase() === name.toLowerCase()) || all.find(c => c.name.toLowerCase() === name.toLowerCase());
+    const head = `<div class="lovehead">${imgTag(card)}<div><h3>${card.scryfall_uri ? `<a href="${esc(card.scryfall_uri)}" target="_blank" rel="noopener">${esc(card.name)}</a>` : esc(card.name)}</h3>
+      ${off.length ? `<p class="note">Not in ${esc(short)}'s colours (needs ${esc(off.join(''))}).</p>`
+        : `<p class="why">${esc(whyLine(card, cmd, { commanderShort: short, dirLabel: label, avgCards }))}</p><p class="muted">${esc(shareLine(stat, stat?.where, short))}.</p>`}</div></div>`;
+    if (off.length) return `<article class="lovepanel">${head}</article>`;
+    let body;
+    if (d.loading) body = '<p class="muted">Looking up the cards played with it…</p>';
+    else if (d.error) body = `<p class="status error">${esc(d.error)}</p>`;
+    else {
+      const lovedShort = shortName(card.name);
+      let picks = playedWithBoth(d.played, dir, { exclude: [card.name, ...loved] });
+      if (picks.length < 3 && label) picks = [...picks, ...playedWithBoth(d.played, all, { exclude: [card.name, ...loved, ...picks.map(p => p.name)], limit: 6 - picks.length }).map(p => ({ ...p, fromAll: true }))];
+      wantPics.push(...picks.map(p => p.name).filter(n => !lookup(cardCache, n) && !lovePicsAsked.has(n.toLowerCase())));
+      const whereOf = (p) => (p.fromAll ? all : dir).find(c => c.name === p.name)?.where || short;
+      body = `<h4>Played with both</h4>${picks.length ? `<ul class="picks">${picks.map(p => {
+        const pc = lookup(cardCache, p.name);
+        return `<li>${imgTag(pc, 92)}<div><p class="pname">${pc?.scryfall_uri ? `<a href="${esc(pc.scryfall_uri)}" target="_blank" rel="noopener">${esc(p.name)}</a>` : esc(p.name)}</p>
+          <p class="fit">${esc(liftLine(p.lift, lovedShort))}</p><p class="muted">In ${share1(p.share)} of ${esc(whereOf(p))} decks</p></div></li>`;
+      }).join('')}</ul>` : `<p class="muted">${d.note ? esc(d.note) : `EDHREC shows no card that players clearly pair with both ${esc(lovedShort)} and ${esc(short)}.`}</p>`}`;
+    }
+    return `<article class="lovepanel">${head}${body}</article>`;
+  }).join('');
+  // A direction change can bring picks whose pictures are not loaded yet: load them once, then draw again.
+  if (wantPics.length) {
+    wantPics.forEach(n => lovePicsAsked.add(n.toLowerCase()));
+    loadCards(wantPics).catch(() => []).then(() => renderLove());
+  }
+}
+
+let loveAcTimer;
+$('#loveInput').addEventListener('input', (e) => {
+  clearTimeout(loveAcTimer);
+  const q = e.target.value.trim();
+  if (q.length < 2) return;
+  loveAcTimer = setTimeout(async () => {
+    try {
+      const { names } = await api(`/api/autocomplete?q=${encodeURIComponent(q)}`);
+      $('#loveSuggest').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+    } catch { /* suggestions are optional */ }
+  }, 250);
+});
+
+$('#loveForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const status = $('#loveStatus');
+  const typed = $('#loveInput').value.trim();
+  if (!typed) return setStatus(status, 'Type a card name first.', true);
+  if (loved.length >= MAX_LOVED) return setStatus(status, `You can add up to ${MAX_LOVED} cards. Remove one first.`, true);
+  setStatus(status, `Looking up ${typed}…`);
+  try { await loadCards([typed]); } catch { return setStatus(status, 'Could not reach Scryfall. Try again in a minute.', true); }
+  const card = lookup(cardCache, typed);
+  if (!card) return setStatus(status, `Scryfall doesn't know "${typed}". Check the spelling.`, true);
+  const key = card.name.toLowerCase();
+  if (commandersOf(state.commander, state.lastInput).some(n => n.toLowerCase() === key)) return setStatus(status, `${card.name} is your commander already.`, true);
+  if (loved.some(n => n.toLowerCase() === key)) return setStatus(status, `${card.name} is in your list already.`, true);
+  loved.push(card.name);
+  store.set(loveKey(state.commander.slug), loved);
+  $('#loveInput').value = '';
+  setStatus(status, `Added ${card.name}.`);
+  renderLove();
+  fetchLove(card.name);
+});
+
+$('#loveChips').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-remove]');
+  if (!btn) return;
+  const name = btn.dataset.remove;
+  const i = loved.indexOf(name);
+  if (i < 0) return;
+  loved.splice(i, 1);
+  store.set(loveKey(state.commander.slug), loved);
+  setStatus($('#loveStatus'), `Removed ${name}.`);
+  renderLove();
+  ($('#loveChips button.chip') || $('#loveInput')).focus();
 });
 
 // ---------- directions (EDHREC themes) ----------
