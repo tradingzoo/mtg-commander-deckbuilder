@@ -196,26 +196,54 @@ export function suggestSwaps(input) {
   // The plan: the direction picked, or on "All decks" the one of the commander's top 5 EDHREC directions that this
   // list itself uses most (5 cards or more). Its cards are never cut, and an add that uses it says so.
   const planCount = (slug) => mainCards.filter(c => c.card && !cmdr.has(c.key) && usesPlan(c.card, slug)).reduce((n, c) => n + c.qty, 0);
-  let plan = null;
+  // On "All decks" a direction within CLOSE cards of the one the list uses most is protected too, so a one-card
+  // lead never decides which half of the deck gets cut (Dáin lists run about as many Dwarves as Equipment).
+  const CLOSE = 3;
+  let plans = [];
   if (input.theme?.slug && PLAN_WORDS[input.theme.slug]) {
-    plan = { slug: input.theme.slug, value: input.theme.value || input.theme.slug, picked: true, cards: planCount(input.theme.slug) };
+    plans = [{ slug: input.theme.slug, value: input.theme.value || input.theme.slug, cards: planCount(input.theme.slug) }];
   } else if (!input.theme?.slug) {
+    const seen = new Set();
+    const found = [];
     for (const t of (input.themes || []).slice(0, 5)) {
-      if (!PLAN_WORDS[t.slug]) continue;
+      if (!PLAN_WORDS[t.slug] || seen.has(String(PLAN_WORDS[t.slug]))) continue;
+      seen.add(String(PLAN_WORDS[t.slug]));
       const n = planCount(t.slug);
-      if (n >= 5 && (!plan || n > plan.cards)) plan = { slug: t.slug, value: t.value, picked: false, cards: n };
+      if (n >= 5) found.push({ slug: t.slug, value: t.value, cards: n });
     }
+    found.sort((a, b) => b.cards - a.cards);
+    plans = found.filter(p => p.cards >= (found[0]?.cards || 0) - CLOSE);
   }
-  const onPlan = (c) => !!plan && !!c.card && usesPlan(c.card, plan.slug);
+  const plan = plans.length ? {
+    slug: plans[0].slug, value: plans.map(p => p.value).join(' and '), picked: !!input.theme?.slug,
+    cards: plans[0].cards, plans, word: plans.length > 1 ? 'plans' : 'plan',
+  } : null;
+  const planOf = (c) => (c.card ? plans.find(p => usesPlan(c.card, p.slug)) : null) || null;
+  const onPlan = (c) => !!planOf(c);
   // The plan line quotes the card's own sentence that uses the plan, so each card says what it does for it.
   const planLine = (c) => {
-    const said = c?.card ? planSentence(c.card, plan.slug) : '';
+    const p = planOf(c) || plans[0];
+    const said = c?.card ? planSentence(c.card, p.slug) : '';
     const quote = said ? ` Its text: "${said.length > 140 ? said.slice(0, 137).replace(/\s+\S*$/, '') + '…' : said}"` : '';
-    return `It fits your ${plan.value} plan, like ${plan.cards} card${plan.cards === 1 ? '' : 's'} in your list${plan.picked ? ' (the direction you picked)' : ''}.${quote}`;
+    return `It fits your ${p.value} plan, like ${p.cards} card${p.cards === 1 ? '' : 's'} in your list${plan.picked ? ' (the direction you picked)' : ''}.${quote}`;
   };
   // A wipe that lets you name a creature type spares the commander's own type: "Name Dwarf: it spares your 14 Dwarves."
   const cmdrCards = commanders.flatMap(n => String(n || '').split(' // ')).map(n => lookup(cards, n)).filter(Boolean);
   const subtypes = [...new Set(cmdrCards.flatMap(c => ((c.type_line || '').split('—')[1] || '').trim().split(/\s+/).filter(Boolean)))];
+  const plural = (t) => (t === 'Dwarf' ? 'Dwarves' : t === 'Elf' ? 'Elves' : t === 'Wolf' ? 'Wolves' : `${t}s`);
+  // The creature type the commander's own rules text counts ("the number of Dwarves you control"): a card of
+  // that type is never cut, since every one makes the commander stronger.
+  const cmdrText = cmdrCards.map(c => c.oracle_text || (c.card_faces || []).map(f => f.oracle_text || '').join('\n')).join('\n');
+  const tribe = subtypes.find(t => new RegExp(`\\b(?:${t}|${plural(t)})\\b`).test(cmdrText)) || null;
+  // "Krenko, Mob Boss" -> Krenko; "Dáin of the Ancient Halls" -> Dáin.
+  const cmdrShort = String(commanders[0] || '').split(/[,/]/)[0].split(/ of the | of /)[0].trim();
+  const ofTribe = (c) => !!tribe && !!c.card && new RegExp(`\\b${tribe}\\b`).test(c.card.type_line || '');
+  // A commander that wins by attacking ("Whenever Dáin attacks, …"): a card that gives it more attacks or makes its
+  // trigger count more (an extra combat, a trigger that triggers an additional time, doubled damage) is its engine,
+  // and is never cut for a count.
+  const attacker = cmdrCards.some(c => /\bwhenever [^.]*\battacks\b/i.test(c.oracle_text || ''));
+  const ENGINE = /\badditional combat\b|\btriggers an additional time\b|\bdouble all damage\b|\bdeals double that damage\b/i;
+  const isEngine = (c) => attacker && !!c.card && ENGINE.test(textOf(c));
   const spares = (c) => {
     if (!c.roles.includes('Board wipes') || !/\bchoose a creature type\b|\bof the chosen type\b/i.test(textOf(c))) return '';
     let best = null;
@@ -225,8 +253,7 @@ export function suggestSwaps(input) {
       if (n >= 3 && (!best || n > best.n)) best = { t, n };
     }
     if (!best) return '';
-    const many = best.t === 'Dwarf' ? 'Dwarves' : best.t === 'Elf' ? 'Elves' : `${best.t}s`;
-    return `Name ${best.t}: it spares your ${best.n} ${many}.`;
+    return `Name ${best.t}: it spares your ${best.n} ${plural(best.t)}.`;
   };
 
   // What the swaps so far have done to each row.
@@ -349,6 +376,8 @@ export function suggestSwaps(input) {
     if (c.flags.gameChanger || staple(c)) return 'core';
     if (protects(c)) return 'protect';
     if (onPlan(c)) return 'plan';
+    if (ofTribe(c)) return 'tribe';
+    if (isEngine(c)) return 'engine';
     // A role the list runs extra of keeps one extra (the player chose it; the aim is not the average list),
     // unless the list is over size and something has to go.
     if (c.roles.some(r => rows[r].mine <= rows[r].avg || now(r) <= roomOver)) return 'role';
@@ -432,7 +461,7 @@ export function suggestSwaps(input) {
     if (tier <= 2) why.push(`${size.over > 0 ? `Your list has ${size.total} cards, so some have to go.` : 'To make room for an add.'} ${rowLine(c.type)}`);
     if (c.basic) why.push(`You run ${c.qty} ${c.name}; the average list runs ${avgLands.get(c.key)?.qty || 0}.`);
     else {
-      if (!c.roles.length && c.type !== 'Land') why.push(plan ? `It fills none of the six roles in the table and does not fit your ${plan.value} plan.` : 'It fills none of the six roles in the table.');
+      if (!c.roles.length && c.type !== 'Land') why.push(plan ? `No role in the table, and not part of your ${plan.value} ${plan.word}.` : 'No role in the table.');
       for (const r of c.roles) if (r !== extraRole) why.push(`It is ${ONE[r]} too: ${numbers(r, true)}.`);
       why.push(backing(c, stats.size));
     }
@@ -512,12 +541,14 @@ export function suggestSwaps(input) {
   // Why nothing else could go, from the cards that are left: the very rules the cut search used.
   const WHY_NOT = {
     role: 'fills a role you need',
-    plan: plan ? `fits your ${plan.value} plan` : '',
+    plan: plan ? `fits your ${plan.value} ${plan.word}` : '',
+    tribe: tribe ? `is a ${tribe} (${cmdrShort} counts them)` : '',
+    engine: `makes ${cmdrShort}'s attacks count more (an extra combat, a doubled trigger or doubled damage)`,
     type: 'would leave its card type under the average',
     land: 'is a land',
-    keep: 'is one you keep (board protection, a Game Changer, a staple or a card you tapped Keep on)',
+    keep: 'is a keeper (board protection, a Game Changer, a staple or one you tapped Keep on)',
     favourite: 'is one of your favourites',
-    gap: 'would open or widen a gap of 2 or more',
+    gap: 'would open or widen a gap',
   };
   const GROUP = { under: 'type', protect: 'keep', core: 'keep', kept: 'keep' };
   const open = new Set(cutOptions().map(o => o.c.key));
@@ -559,7 +590,7 @@ export function suggestSwaps(input) {
     gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount,
     cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
     after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
-    quiet, kept: keep.size, skipped: skip.size, overLeft, blocked, plan, ideas,
+    quiet, tribe, kept: keep.size, skipped: skip.size, overLeft, blocked, plan, ideas,
   };
 }
 

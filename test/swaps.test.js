@@ -23,7 +23,9 @@ const played = (name, share, synergy, of = 1000) => ({ name, decks: Math.round(s
 const names = (list) => list.map(s => (s.qty > 1 ? `${s.qty} ${s.name}` : s.name));
 
 // One deck against one average list, put together the way the page does it.
-function swaps({ avg, main, side = [], commander = 'Krenko, Mob Boss', pool = [], identity = ['R'], bracket = null, target, keep = [], skip = [], always = [], theme = null, themes = [] }) {
+// The default commander counts no creature type of its own (Godo names Samurai, not Humans or Barbarians), so the
+// Goblins in these test lists can be cut; the tribe test below uses Krenko, who counts his Goblins.
+function swaps({ avg, main, side = [], commander = 'Godo, Bandit Warlord', pool = [], identity = ['R'], bracket = null, target, keep = [], skip = [], always = [], theme = null, themes = [] }) {
   const mainE = parse(main);
   const a = summarize(parse(avg), CARD_MAP, commander);
   const m = summarize(mainE, CARD_MAP, commander);
@@ -102,7 +104,7 @@ test('cuts: from the row 2 over first, a card with no role first, then the lowes
   const r = swaps(W1);
   assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Loxodon Warhammer', 'Shared Animosity']);
   assert.equal(r.cuts[0].gapText, 'Artifacts: you run 5, the average runs 3.');
-  assert.deepEqual(r.cuts[0].why, ['Artifacts: 5 now, 3 after the swaps, the average runs 3.', 'It fills none of the six roles in the table.', 'Not among the 9 cards EDHREC lists for this commander.']);
+  assert.deepEqual(r.cuts[0].why, ['Artifacts: 5 now, 3 after the swaps, the average runs 3.', 'No role in the table.', 'Not among the 9 cards EDHREC lists for this commander.']);
   for (const n of ['Sol Ring', 'Thought Vessel', 'Skullclamp', 'Goblin Matron', 'Siege-Gang Commander']) assert.ok(!names(r.cuts).includes(n), n);
 });
 
@@ -212,22 +214,23 @@ const W3 = {
   // Loxodon Warhammer: 80% of these decks, 70% of all red decks: a staple, never offered as a cut.
   pool: [played('Loxodon Warhammer', 0.8, 0.1), played('Impact Tremors', 0.5, 0.4), played('Shared Animosity', 0.4, 0.3)],
   keep: ['Goblin Warchief'],
+  commander: 'Krenko, Mob Boss',
 };
 
 test('over size: cuts alone, and never the commander, a Game Changer, a staple, an unknown card, a kept card or a level role', () => {
   const r = swaps(W3);
   assert.equal(r.size.over, 5);
   assert.equal(r.adds.length, 0);
-  // Inside a step: a card EDHREC does not list counts as synergy 0 (Goblin Chieftain), so it goes before a listed
-  // card with synergy above 0 (Impact Tremors, 0.4).
-  assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Shared Animosity', 'Goblin Chieftain', 'Impact Tremors']);
+  // Goblin Chieftain stays: Krenko counts Goblins ("the number of Goblins you control"), so no Goblin is cut.
+  assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Shared Animosity', 'Impact Tremors']);
+  assert.equal(r.tribe, 'Goblin');
   for (const n of ['Krenko, Mob Boss', 'Gamble', 'Loxodon Warhammer', 'Mystery Card', 'Goblin Warchief', 'Sol Ring', 'Lightning Bolt', 'Mountain']) {
     assert.ok(!names(r.cuts).includes(n), n);
   }
-  assert.equal(r.cutsShort, 1);
-  assert.equal(countLine(r), '4 out, none in: that leaves you at 11 cards, 1 over, and no swap opens a new gap or widens one.');
+  assert.equal(r.cutsShort, 2);
+  assert.equal(countLine(r), '3 out, none in: that leaves you at 12 cards, 2 over, and no swap opens a new gap or widens one.');
   // The line names only the reasons that really held the other cards back.
-  assert.deepEqual(leftoverLines(r), ['Your list is still 1 over 10. Nothing else can go: each card left fills a role you need, is a land or is one you keep (board protection, a Game Changer, a staple or a card you tapped Keep on). Pick that one yourself.']);
+  assert.deepEqual(leftoverLines(r), ['Your list is still 2 over 10. Nothing else can go: each card left fills a role you need, is a Goblin (Krenko counts them), is a land or is a keeper (board protection, a Game Changer, a staple or one you tapped Keep on). Pick those 2 yourself.']);
   assert.equal(grouped(r.cuts, r).at(-1).title, 'To get down to 10 cards');
 });
 
@@ -247,7 +250,7 @@ test('a swap that would open a new gap of 2 or more is dropped, and the block sa
   assert.equal(r.cuts.length, 0);
   assert.equal(r.stop, 'pair');
   assert.deepEqual(r.unmet.map(u => [u.key, u.left]), [['Card draw', 2]]);
-  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). Nothing else can make room: each card left is a land, is one you keep (board protection, a Game Changer, a staple or a card you tapped Keep on) or would open or widen a gap of 2 or more.']);
+  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). Nothing else can make room: each card left is a land, is a keeper (board protection, a Game Changer, a staple or one you tapped Keep on) or would open or widen a gap.']);
   // Without the kept cards the same add goes through, swapped for a spare artifact.
   const free = swaps({ ...W4, keep: [] });
   assert.equal(free.adds[0].name, 'Skullclamp');
@@ -586,8 +589,9 @@ test('plan on "All decks": the top-5 EDHREC direction the list itself uses most,
 
 test('adds: one from the sideboard comes first; a wipe that names a type says which creatures it spares', () => {
   // Kindred Judgment in the sideboard; three Goblins in the list (Krenko is a Goblin).
-  const r = swaps({ ...W13, side: ['1 Kindred Judgment'], main: ['6 Plains', '1 Sol Ring', '1 Goblin Chieftain', '1 Goblin Warchief', '1 Goblin Matron'] });
+  const r = swaps({ ...W13, commander: 'Krenko, Mob Boss', side: ['1 Kindred Judgment'], main: ['5 Plains', '1 Final Fortune', '1 Sol Ring', '1 Goblin Chieftain', '1 Goblin Warchief', '1 Goblin Matron'] });
   assert.equal(r.adds[0].name, 'Kindred Judgment');
+  assert.deepEqual(names(r.cuts), ['Final Fortune']);   // never a Goblin: Krenko counts them
   assert.equal(r.adds[0].why[0], 'Name Goblin: it spares your 3 Goblins.');
   assert.ok(r.adds[0].why.indexOf('It costs 7 mana, so it comes late in a game.') > 0);   // a drawback never leads
 });
@@ -603,12 +607,12 @@ test('the stop line names each real cause: a card type 2 or more short, and a fa
     keep: ['Sol Ring', 'Thought Vessel', 'Loxodon Warhammer', 'Bonesplitter'] };
   const r = swaps(W);
   assert.deepEqual(names(r.cuts), ['Final Fortune']);
-  assert.match(leftoverLines(r)[0], /^Still short: Card draw \(1 more\), Enchantments \(2 more\)\. Nothing else can make room: each card left would leave its card type under the average, is a land or is one you keep/);
+  assert.match(leftoverLines(r)[0], /^Still short: Card draw \(1 more\), Enchantments \(2 more\)\. Nothing else can make room: each card left would leave its card type under the average, is a land or is a keeper/);
   // The same list with the artifacts set as favourites instead of kept: the line says so.
   const f = swaps({ ...W, keep: [], always: W.keep });
   assert.deepEqual(names(f.cuts), ['Final Fortune']);
   assert.match(leftoverLines(f)[0], /is one of your favourites\.$/);
-  assert.ok(!/one you keep/.test(leftoverLines(f)[0]));
+  assert.ok(!/a keeper/.test(leftoverLines(f)[0]));
 });
 
 test('the stop line names the real reasons: a type 1 under can give a card when the add fills that type', () => {
@@ -624,4 +628,42 @@ test('the stop line names the real reasons: a type 1 under can give a card when 
   assert.equal(r.cuts[0].type, 'Creature');
   // Board wipes still 1 short: the line names what really held the rest back.
   assert.match(leftoverLines(r)[0], /^Still short: Board wipes \(1 more\)\./);
+});
+
+test('Dáin counts Dwarves: no Dwarf is cut; and two directions within 3 cards are both protected', () => {
+  // Dáin's real text counts "the number of Dwarves you control". Equipment 6 cards, Tokens 5: within 3, so both
+  // are the plan on "All decks", and a one-card lead never decides which half of the list is cut.
+  const themes = [{ slug: 'equipment', value: 'Equipment', count: 147 }, { slug: 'tokens', value: 'Tokens', count: 60 }];
+  const main = ['4 Plains', '1 Bonesplitter', '1 Loxodon Warhammer', '1 Lightning Greaves', '1 Swiftfoot Boots', "1 Sigarda's Aid", "1 Steelshaper's Gift",
+    '1 Siege-Gang Commander', '1 Smothering Tithe', '1 Generous Gift', '1 Stroke of Midnight', '1 Fable of the Mirror-Breaker',
+    '1 Ori, Plate Stacker', '1 Thorin, Mountain-king', '1 Final Fortune', '1 Impact Tremors'];
+  // The average list: the same cards, with two board wipes where Final Fortune and Impact Tremors are.
+  const avg = [...main.filter(l => !/Final Fortune|Impact Tremors/.test(l)), '1 Settle the Wreckage', '1 Kindred Judgment'];
+  const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], themes, target: 19, main,
+    avg,
+    side: ['1 Settle the Wreckage', '1 Kindred Judgment'] });
+  assert.equal(r.tribe, 'Dwarf');
+  assert.deepEqual(r.plan.plans.map(p => p.slug), ['equipment', 'tokens']);
+  assert.equal(r.plan.value, 'Equipment and Tokens');
+  for (const n of ['Ori, Plate Stacker', 'Thorin, Mountain-king', 'Siege-Gang Commander', 'Smothering Tithe', 'Bonesplitter', "Steelshaper's Gift"]) {
+    assert.ok(!names(r.cuts).includes(n), n);
+  }
+  assert.deepEqual(names(r.adds), ['Settle the Wreckage', 'Kindred Judgment']);
+  assert.deepEqual(names(r.cuts).sort(), ['Final Fortune', 'Impact Tremors']);
+  // Picking one direction protects only that one (plus the Dwarves).
+  const picked = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], themes, target: 19, main,
+    avg,
+    side: ['1 Settle the Wreckage', '1 Kindred Judgment'], theme: { slug: 'equipment', value: 'Equipment' } });
+  assert.deepEqual(picked.plan.plans.map(p => p.slug), ['equipment']);
+});
+
+test('a commander that wins by attacking keeps its engine: an extra combat is never cut for a count', () => {
+  // Dáin: "Whenever Dáin attacks, …". Seize the Day (real text: "there is an additional combat phase") stays;
+  // Final Fortune, with no such text, makes room for the one wipe that fits.
+  const main = ['6 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Seize the Day', '1 Final Fortune'];
+  const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 10, main,
+    avg: ['6 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Settle the Wreckage', '1 Kindred Judgment'],
+    side: ['1 Settle the Wreckage', '1 Kindred Judgment'], keep: ['Sol Ring', 'Thought Vessel'] });
+  assert.deepEqual(names(r.cuts), ['Final Fortune']);
+  assert.match(leftoverLines(r)[0], /makes Dáin's attacks count more \(an extra combat, a doubled trigger or doubled damage\)/);
 });

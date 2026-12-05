@@ -164,9 +164,10 @@ function barsCard(gaps, recount, mv) {
   const line = (x) => {
     const d0 = x.before - x.avg, d1 = x.after - x.avg;
     const a = geo(d0), b = geo(d1);
-    const tone = (d) => (d < 0 ? 'under' : d > 0 ? 'over' : 'level');
+    // Within 1 of the average counts as level: only a gap of 2 or more is a fault, as the lines below say.
+    const tone = (d) => (d <= -2 ? 'under' : d >= 2 ? 'over' : 'level');
     const moved = x.before !== x.after;
-    const word = d1 === 0 ? 'level' : d1 < 0 ? `${-d1} under` : `${d1} over`;
+    const word = d1 === 0 ? 'level' : d1 < 0 ? `${-d1} under${d1 > -2 ? ', fine' : ''}` : `${d1} over${d1 < 2 ? ', fine' : ''}`;
     return `<li class="swap-bar ${tone(d1)}${moved ? ' moved' : ''}" style="--l0:${a.l}%;--w0:${a.w}%;--l1:${b.l}%;--w1:${b.w}%">
       <p class="swap-bar-head"><b>${esc(x.label)}</b><span class="swap-bar-num">${moved ? `${x.before} <span aria-label="to">→</span> ${x.after}` : x.before}</span><small>average ${x.avg}</small></p>
       <div class="swap-track" role="img" aria-label="${esc(`${x.label}: ${moved ? `${x.before} now, ${x.after} after the swaps` : `${x.before}`}, average ${x.avg}: ${word}`)}">
@@ -225,8 +226,8 @@ function list(kind, items, r) {
     </div>`).join('');
   return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
     <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
-    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? 'Your list is over size, so some have to go.' : 'Each one makes room for an add.'} Keep takes a card off.${r.plan ? ` Cards that fit your ${esc(r.plan.value)} plan stay${r.plan.picked ? '' : ' (the direction your list uses most)'}.` : ''}${favLine()}`
-    : `${ctx.deck.side.length ? 'Your sideboard first. ' : ''}Skip brings the next card.`}</p>
+    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? 'Your list is over size, so some have to go.' : 'Each one makes room for an add.'} Keep takes a card off.${r.plan ? ` Cards that fit your ${esc(r.plan.value)} ${r.plan.word} stay${r.plan.picked ? '' : ` (the direction${r.plan.plans.length > 1 ? 's' : ''} your list uses most)`}.` : ''}${r.tribe ? ` So do your ${esc(r.tribe === 'Dwarf' ? 'Dwarves' : r.tribe + 's')}: ${esc(searchedNames()[0]?.split(',')[0] || 'your commander')} counts them.` : ''}${favLine()}`
+    : `${ctx.deck.side.length ? 'In each row, cards from your sideboard come first. ' : ''}Skip brings the next card.`}</p>
     ${groups}
   </section>`;
 }
@@ -268,7 +269,7 @@ function draw() {
   }
   const ideas = r.ideas?.length ? `<section class="swap-list add swap-ideas" aria-labelledby="swaps-ideas">
     <h3 id="swaps-ideas" tabindex="-1">Ideas <span class="swap-qty">${r.ideas.length}</span></h3>
-    <p class="swap-lead">Less played cards tied to ${esc(searchedNames()[0] || 'your commander')}${r.plan ? ` that use your ${esc(r.plan.value)} plan or` : ', each one'} answer${r.plan ? '' : 's'} other players' boards. Nothing has to go for them. Skip brings the next one.</p>
+    <p class="swap-lead">Less played cards tied to ${esc(searchedNames()[0] || 'your commander')}${r.plan ? ` that use your ${esc(r.plan.value)} ${r.plan.word} or` : ', each one'} answer${r.plan ? '' : 's'} other players' boards. Nothing has to go for them. Skip brings the next one.</p>
     <ul class="swap-rows">${r.ideas.map(row).join('')}</ul>
   </section>` : '';
   const nums = barsCard(r.gaps, r.recount, r.gaps.mv);
