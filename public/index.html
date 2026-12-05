@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Figtree:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/deck-tools.css"><!-- saved decks and deck price -->
 </head>
 <body>
   <header class="top">
@@ -62,6 +63,7 @@
         <button type="submit" id="go" class="btn">Get averages</button>
       </form>
       <p id="status" class="status" role="status"></p>
+      <div id="deckQuick" class="dk-quick" hidden></div>
     </div>
   </section>
 
@@ -70,11 +72,13 @@
 
     <section class="tight">
       <div class="wrap stack">
+        <div id="deckOpen" class="dk-open" hidden></div><!-- deck tools: names the saved deck that is open -->
         <div id="cmdr" class="card cmdr"></div>
         <div class="card">
           <p class="eyebrow">Bracket check</p>
           <div id="bracketNote"></div>
         </div>
+        <div id="deckPrice" class="card dk-price" hidden></div><!-- deck tools: deck price -->
       </div>
     </section>
 
@@ -127,10 +131,25 @@
         </div>
         <p id="compareStatus" class="status" role="status"></p>
         <p id="combosStatus" class="status" role="status"></p>
+        <div id="deckSave" class="dk-save"></div><!-- deck tools: name and save this list -->
         <div id="combos" class="stack"></div>
       </div>
     </section>
   </div>
+
+  <!-- deck tools: the saved decks. Under the search form before a search, last section after one. -->
+  <section id="saved" class="dk-saved" aria-labelledby="dkSavedTitle">
+    <div class="wrap stack">
+      <div class="head">
+        <p class="eyebrow">Saved decks</p>
+        <h2 id="dkSavedTitle">Your decks, one tap away</h2>
+        <p class="muted" id="dkSavedNote">Saved in this browser on this device only.</p>
+        <div id="dkSavedCur" class="dk-saved-cur"></div>
+      </div>
+      <div id="dkList"></div>
+      <p id="dkStatus" class="status" role="status"></p>
+    </div>
+  </section>
 
   <footer>
     <div class="wrap">
@@ -146,5 +165,6 @@
   </div>
 
   <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/deck-tools.js"></script>
 </body>
 </html>

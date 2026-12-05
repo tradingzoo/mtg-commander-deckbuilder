@@ -1,6 +1,7 @@
 // Replaces global fetch with canned EDHREC/Scryfall answers (for tests and `npm run mock`).
 import { CARDS, EDHREC, COMBOS } from './fixtures.js';
 import { cardKey } from '../public/js/combos.js';
+import { MOCK_PRICES, MOCK_PRINTS } from './price-fixtures.js';
 import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED, GOODGAMES_SEALED, WARGAMERS_SEALED } from './sealed-fixtures.js';
 import { GIMLI, GIMLI_PRINTS, FIRSTPICK_SUGGEST, FIRSTPICK_PRODUCT, YANNICK_HTML, YANNICK_SOLD_OUT_HTML, SABAI_HTML, FX, POWER9_SUGGEST, POWER9_PRODUCT, LEVELMAX_HTML, NOX_SINGLES, NOX_FOILS,
   GOODGAMES_SUGGEST, GOODGAMES_PRODUCT, RAPTOR_SEARCH_HTML, RAPTOR_PRODUCT, PLAYMANTIS_PRODUCT, WONDERLAND_SUGGEST, WONDERLAND_FF_PRODUCT } from './store-fixtures.js';
@@ -22,6 +23,54 @@ export const calls = [];
 // Flip these in tests to see how the card finder copes with a store that is down or sold out.
 export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false };
 const html = (body) => new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
+// Flip these in tests to see how the price route copes with Scryfall down, busy or answering in pages,
+// the rates down, or Scryfall suddenly naming a copy nobody can play as a card's cheapest.
+export const mockPrices = { down: false, busy: 0, pageSize: 0, fxDown: false, unplayable: [] };
+
+// The names inside the !"..." and !'...' terms of a search text.
+const askedNames = (q) => [...q.matchAll(/!"([^"]*)"|!'([^']*)'/g)].map(m => m[1] ?? m[2]);
+const byKey = (table, name) => Object.keys(table).find(n => cardKey(n) === cardKey(name));
+
+function priceRow(name, p) {
+  return { object: 'card', name, lang: 'en', set: p.set, set_name: p.set_name, set_type: 'expansion', collector_number: p.collector_number,
+    border_color: 'black', digital: false, prices: { usd: p.usd, usd_foil: p.usd_foil, usd_etched: p.usd_etched },
+    scryfall_uri: `https://scryfall.com/card/${p.set}/${p.collector_number}` };
+}
+
+// A gold-bordered World Championship copy, as if Scryfall had started to name it as the card's cheapest.
+function goldRow(name) {
+  const real = (MOCK_PRINTS[name] || []).find(r => r.border_color === 'gold');
+  if (real) return { object: 'card', ...real };
+  return { ...priceRow(name, { ...MOCK_PRICES[name], set: 'wc99', set_name: 'World Championship Decks 1999', usd: '0.08' }),
+    set_type: 'memorabilia', border_color: 'gold' };
+}
+
+// The price searches of api/prices.js: "... cheapest:usd" with one row per card, and "!"Name" game:paper" with every printing.
+function priceSearch(u, q) {
+  if (mockPrices.down) return json(500, { object: 'error', code: 'internal_server_error' });
+  if (mockPrices.busy > 0) { mockPrices.busy--; return json(429, { object: 'error', code: 'rate_limited' }); }
+  let rows = [];
+  if (/ game:paper$/.test(q)) {
+    const name = byKey(MOCK_PRINTS, askedNames(q)[0] || '');
+    rows = name ? MOCK_PRINTS[name].map(r => ({ object: 'card', ...r })) : [];
+  } else {
+    for (const asked of askedNames(q)) {
+      const gold = mockPrices.unplayable.find(n => cardKey(n) === cardKey(asked));
+      const name = byKey(MOCK_PRICES, asked);
+      if (gold) rows.push(goldRow(byKey(MOCK_PRINTS, asked) || name || gold));
+      else if (name) rows.push(priceRow(name, MOCK_PRICES[name]));
+    }
+  }
+  if (!rows.length) return json(404, { object: 'error', code: 'not_found', status: 404 });
+  const size = mockPrices.pageSize;
+  if (!(size > 0)) return json(200, { object: 'list', total_cards: rows.length, has_more: false, data: rows });
+  const page = Number(u.searchParams.get('page') || 1);
+  const has_more = page * size < rows.length;
+  const next = new URL(u.href);
+  next.searchParams.set('page', String(page + 1));
+  return json(200, { object: 'list', total_cards: rows.length, has_more, ...(has_more ? { next_page: next.href } : {}),
+    data: rows.slice((page - 1) * size, page * size) });
+}
 
 export function installMockFetch() {
   globalThis.fetch = async (url, init = {}) => {
@@ -95,8 +144,10 @@ export function installMockFetch() {
       const prod = AU.products.find(p => u.pathname === `/products/${p.handle}.js`);
       return prod ? json(200, prod) : json(404, {});
     }
-    if (u.hostname === 'open.er-api.com') return json(200, FX);
+    if (u.hostname === 'open.er-api.com') return mockPrices.fxDown ? new Response('down', { status: 503 }) : json(200, FX);
     if (u.hostname === 'api.scryfall.com') {
+      const q = u.searchParams.get('q') || '';
+      if (u.pathname === '/cards/search' && (/cheapest:usd/.test(q) || / game:paper$/.test(q))) return priceSearch(u, q);
       if (u.pathname === '/cards/search' && /gimli of the glittering caves/i.test(u.searchParams.get('q') || '')) {
         return json(200, { object: 'list', data: GIMLI_PRINTS });
       }

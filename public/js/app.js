@@ -20,6 +20,10 @@ function setStatus(el, msg, isError = false) {
   el.classList.toggle('error', isError);
 }
 
+// Tells the deck tools (js/deck-tools.js: saved decks and deck prices) what has just happened on this page.
+// They only listen; nothing here waits for them.
+const announce = (name, detail = {}) => document.dispatchEvent(new CustomEvent(name, { detail }));
+
 async function api(path, init) {
   const r = await fetch(path, init);
   let body = null;
@@ -94,6 +98,7 @@ $('#search').addEventListener('submit', async (e) => {
 
   $('#go').disabled = true;
   setStatus(status, 'Getting the average deck from EDHREC…');
+  let ok = false;
   try {
     const params = new URLSearchParams({ slug });
     if (bracket) params.set('bracket', bracket);
@@ -120,10 +125,13 @@ $('#search').addEventListener('submit', async (e) => {
     $('#results').hidden = false;
     $('#sectionLinks').hidden = false;   // the header links only work once the sections exist
     $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ok = true;
+    announce('deck:average', { data, entries, input, cards: cardCache, hasMine: !!state.mine });
   } catch (err) {
     setStatus(status, err.message, true);
   } finally {
     $('#go').disabled = false;
+    announce('deck:search-end', { ok });
   }
 });
 
@@ -149,6 +157,7 @@ $('#compare').addEventListener('click', async () => {
   }
   $('#compare').disabled = true;
   setStatus(status, `Looking up ${entries.length} cards…`);
+  let ok = false;
   try {
     const missing = await loadCards(entries.map(x => x.name));
     state.mineEntries = entries;
@@ -159,10 +168,13 @@ $('#compare').addEventListener('click', async () => {
     if (state.cross) renderCross();
     setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
     $('#table').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ok = true;
+    announce('deck:compared', { deck, summary: state.mine, cards: cardCache });
   } catch (err) {
     setStatus(status, err.message, true);
   } finally {
     $('#compare').disabled = false;
+    announce('deck:compare-end', { ok });
   }
 });
 
@@ -471,6 +483,7 @@ function renderCross() {
     rows.push(`<tr class="${r.sub ? 'sub' : ''}"><td>${esc(r.label)}</td>${cols.map(c => `<td class="n${c.bracket.id === sel ? ' sel' : ''}">${fmt(r.get(c.summary))}</td>`).join('')}${mine ? `<td class="n mine-col">${fmt(r.get(mine))}</td>` : ''}</tr>`);
   }
   $('#cross').innerHTML = `<div class="scroll"><table class="cross"><thead><tr><th>Category</th>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${biggestShifts(cols)}`;
+  announce('deck:cross', { cross: state.cross, mine: state.mine, cards: cardCache });
 }
 
 $('#table').addEventListener('click', (e) => {

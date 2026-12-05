@@ -34,6 +34,8 @@ A separate installable app for playing Commander: life totals and commander dama
 | Brackets | `public/js/brackets.js` | The official bracket rules, the Game Changers list, and each deck's bracket floor |
 | EDHREC | `api/edhrec.js` | Gets the average deck and EDHREC's type counts (cached 12h) |
 | Scryfall | `api/cards.js`, `api/autocomplete.js` | Card types, rules text, mana value, name suggestions |
+| Saved decks | `public/js/saved-decks.js`, `js/deck-tools.js`, `deck-tools.css` | Saves named lists in the browser; open, rename, delete with undo |
+| Deck price | `public/js/prices.js`, `api/prices.js` | Each card's cheapest playable printing from Scryfall; totals in US$, ฿ and A$ |
 | Dev server | `server.js` | Runs the same `/api` routes locally |
 
 The site's own server calls EDHREC and Scryfall, so the browser never hits their cross-site limits.
@@ -49,6 +51,12 @@ The page uses the Master Backbone website system: colour tokens at the top of `p
 - **Bracket check** shows what the chosen bracket means, and the lowest bracket each deck's cards allow. That floor can't see combos, speed or intent, so a deck can belong higher.
 - **Across brackets** loads the commander's average deck in all five brackets and shows them side by side, with the biggest shifts.
 - Scryfall marks Game Changers on each card. The app trusts that flag when it's there, so it stays right even before the file is updated.
+
+## Saved decks and deck price
+
+- **Saved decks.** Under "Your deck", give the pasted list a name and tap **Save deck**. The list of saved decks sits under the search form on the first screen and at the end of the results. **Open** brings back the commander, the bracket and the list, already compared. A deck can be renamed, and deleted with an undo. Decks are kept in that one browser on that one device (localStorage entry `cdb.decks`); clearing the browser's site data removes them. The logic is in `public/js/saved-decks.js` (tested in `test/saved-decks.test.js`).
+- **Deck price.** A "Deck price" card under "Bracket check" adds up the average deck and the pasted deck, in US dollars, baht or Australian dollars. Each card is priced at its cheapest playable printing on Scryfall that day (Scryfall's `cheapest:usd` search; never a gold-bordered, Collector's Edition, oversized or digital copy), and cards with no price are named. Baht and Australian dollars are the US price at the day's rate, from the same source the card finder uses. It is a price to buy the cheapest copies, not a valuation of the printings you own. The logic is in `public/js/prices.js` and the route in `api/prices.js` (tested in `test/prices.test.js`).
+- The page code for both is `public/js/deck-tools.js` with `public/deck-tools.css`. `app.js` only announces what happened on the page (`deck:average`, `deck:compared`, `deck:cross` and two "ended" events); the deck tools listen.
 
 ## Known limits
 
