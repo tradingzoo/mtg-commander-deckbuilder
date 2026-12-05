@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { installMockFetch, mockStores } from './mock-fetch.js';
 import sealed from '../api/sealed.js';
-import { sealedKind, setIndex, findSet, matchProduct, sealedFromGroup, referenceFor, clearMemo,
+import { sealedKind, setIndex, findSet, matchProduct, sameWords, sealedFromGroup, referenceFor, clearMemo,
   parseShopifyCollection, parseNoxProducts, parseLevelmaxSealed, parseYannickTiles, parseSabaiSealed } from '../api/_sealed.js';
 import { TCG_GROUPS, TCG, POWER9_SEALED, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED } from './sealed-fixtures.js';
 
@@ -253,12 +253,34 @@ test('GET /api/sealed?region=au: Brisbane stores in AUD with the US price conver
   // A bundle of commander decks is not the set's bundle: no US product at all.
   assert.equal(o('FINAL FANTASY Commmander Deck Bundle').ref, null);
   assert.equal(o('FINAL FANTASY Commmander Deck Bundle').far, undefined);
-  // The right product at over 2.5 times its US price: no comparison and no deal, but the product is named.
-  const far = o('FINAL FANTASY Gift Bundle');
+  // A doubtful match ("Carton" is not in the US name) at over 2.5 times the US price: no comparison and no deal, but the product is named.
+  const far = o('FINAL FANTASY Gift Bundle Carton');
   assert.equal(far.ref, null);
   assert.equal(far.discountPct, null);
   assert.deepEqual([far.far.name, far.far.usd, far.far.local], ['FINAL FANTASY - Gift Bundle', 244.58, 366.87]);
   assert.equal(ff.far, undefined);
+  // The same name on both sides at 2.6 times the US price is a dear product, not a wrong match: compared as it is.
+  const dear = o('FINAL FANTASY Gift Bundle (New)');
+  assert.equal(dear.ref.name, 'FINAL FANTASY - Gift Bundle');
+  assert.equal(dear.discountPct, -158.9); // 950 vs 366.87
+  assert.equal(dear.far, undefined);
+});
+
+test('sameWords: a store title and a US product name that say the same thing', () => {
+  const same = (a, b) => sameWords(a, b);
+  assert.ok(same('Magic: The Gathering - Final Fantasy Commander Deck - Revival Trance', 'FINAL FANTASY Commander Deck - FINAL FANTASY VI Revival Trance'));
+  assert.ok(same('Magic x Star Trek Klingon Fury (RWB) Collector Commander Deck', "Star Trek Commander Deck - Klingon Fury (Collector's Edition)"));
+  assert.ok(same('Star Trek Collector Commander (Klingon Fury)', "Star Trek Commander Deck - Klingon Fury (Collector's Edition)"));
+  assert.ok(same('Eerie (WU) - Secrets of Strixhaven Theme Deck', 'Secrets of Strixhaven 60-Card Theme Deck - Eerie'));
+  assert.ok(same('Marvel Super Heroes Scene Box - Heroes United (New)', 'Marvel Super Heroes Scene Box - Heroes United'));
+  assert.ok(same("Universes Beyond: Assassin's Creed - Starter Kit (New)", "Universes Beyond: Assassin's Creed - Starter Kit"));
+  // Doubtful: a typo, no "Pack" or "Box", a word the product lacks, a scene the title does not name, the plain deck against the Collector's Edition.
+  assert.ok(!same('Aetherdrift Collector Booster Bos', 'Aetherdrift - Collector Booster Pack'));
+  assert.ok(!same('Commander Legends - Collector Booster', 'Commander Legends - Collector Booster Pack'));
+  assert.ok(!same('Nauctis: The Sunken Realm - Collector and Booster Display (New)', 'Nauctis: The Sunken Realm - Booster Display'));
+  assert.ok(!same('The Hobbit Scene Box (New)', 'The Hobbit Scene Box - Crack the Plates'));
+  assert.ok(!same('Star Trek Commander (Klingon Fury)', "Star Trek Commander Deck - Klingon Fury (Collector's Edition)"));
+  assert.ok(!same('', 'Anything'));
 });
 
 // ---- Added 4 Dec 2026 (third pass): store titles and TCGplayer names as they stood that day ----
