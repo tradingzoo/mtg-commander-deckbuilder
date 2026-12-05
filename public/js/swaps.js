@@ -75,6 +75,32 @@ const textOf = (c) => c.card?.oracle_text || (c.card?.card_faces || []).map(f =>
 // A wipe that touches creatures (Kindred Judgment), not only artifacts and enchantments (Ori, Plate Stacker).
 const hitsCreatures = (c) => /\bcreatures?\b/i.test(textOf(c));
 
+// ---------- the deck's plan (a direction) ----------
+// What a direction is about, read from a card's type line and rules text. A sentence that destroys or exiles the
+// subject ("Destroy target artifact") does not count: that card fights the plan, it does not use it. Reminder
+// text in brackets is left out ("Treasure tokens (They're artifacts ...)" does not make a card an artifact card).
+export const PLAN_WORDS = {
+  equipment: /\b(?:equipment|equip|equipped|attach(?:ed|es)?)\b/i,
+  dwarves: /\bdwar(?:f|fs|ves)\b/i,
+  tokens: /\btokens?\b/i,
+  'go-wide': /\btokens?\b/i,
+  treasure: /\btreasures?\b/i,
+  artifacts: /\bartifacts?\b/i,
+  'extra-combats': /\badditional combat\b/i,
+};
+// (Legends and Historic are left out on purpose: "Legendary" on a type line says nothing about a plan.)
+const TYPE_PLANS = new Set(['artifacts']);
+const FIGHTS = /\b(?:destroy|destroys|exile|exiles)\b/i;
+export function usesPlan(card, slug) {
+  const rx = PLAN_WORDS[slug];
+  if (!rx || !card) return false;
+  // A subtype on the type line (Equipment, Dwarf, Treasure) is the plan; the card type Artifact is not, because the
+  // table's Artifacts row already counts it. So "Artifacts" is a plan only for cards whose rules text uses artifacts.
+  if (!TYPE_PLANS.has(slug) && rx.test(card.type_line || '')) return true;
+  const text = (card.oracle_text || (card.card_faces || []).map(f => f.oracle_text || '').join('\n')).replace(/\([^)]*\)/g, '');
+  return text.split(/(?<=[.:])\s+|\n/).some(line => rx.test(line) && !FIGHTS.test(line));
+}
+
 const band = (c) => Math.floor(Math.max(0, c.synergy || 0) * 10 + 1e-9);
 // Inside one synergy band: a card that answers other players' boards (removal, wipes, counters) first, then the
 // card fewer decks play, so the adds lean to what the table won't expect rather than the most-played card.
@@ -83,7 +109,7 @@ const interactive = (c) => (c.roles.some(r => INTERACT.includes(r)) ? 1 : 0);
 export const LESS_PLAYED = 0.25;   // under this share of the commander's decks, an add is marked "less played"
 // Fewer decks first; a card EDHREC does not list (a basic land, or no numbers) comes after every listed one.
 const fewer = (c) => (c.share == null ? -1 : -c.share);
-const lessPlayed = (c) => c.share != null && c.share < LESS_PLAYED;
+const lessPlayed = (c) => c.share != null && c.share < LESS_PLAYED && (c.synergy || 0) > 0;
 
 // The numbers behind a card, as words. Backing only: it never stands as the reason.
 function backing(c, listed) {
@@ -108,10 +134,14 @@ const byRank = (x, y) => (better(x.rank, y.rank) ? -1 : better(y.rank, x.rank) ?
 //   bracket       the chosen bracket from brackets.js (null for "All decks")
 //   target        cards wanted in the main deck: 99, or 98 for a partner pair
 //   keep, skip    names the player kept (never cut) and skipped (never offered)
+//   always        names never offered as cuts, set by the app (zac's favourites for a commander); not counted as kept
+//   theme         the direction picked: { slug, value } or null for all decks
+//   themes        EDHREC's directions for the commander, most decks first: [{ slug, value, count }]
 export function suggestSwaps(input) {
   const { avg, mine, main = [], side = [], commanders = [], pool = [], cards, identity = null, bracket = null } = input;
   const keep = new Set([...(input.keep || [])].map(key));
   const skip = new Set([...(input.skip || [])].map(key));
+  const always = new Set([...(input.always || [])].map(key));
   const target = input.target || 99;
   const gaps = findGaps(avg, mine);
   const rows = Object.fromEntries(rowsOf(avg, mine).map(r => [r.key, r]));
@@ -145,6 +175,37 @@ export function suggestSwaps(input) {
     if (had) had.qty += e.qty; else mainCards.push(withStats({ ...c, qty: e.qty, cutQty: 0 }));
   }
   const size = { total: mine.total, target, over: mine.total - target };
+
+  // The plan: the direction picked, or on "All decks" the one of the commander's top 5 EDHREC directions that this
+  // list itself uses most (5 cards or more). Its cards are never cut, and an add that uses it says so.
+  const planCount = (slug) => mainCards.filter(c => c.card && !cmdr.has(c.key) && usesPlan(c.card, slug)).reduce((n, c) => n + c.qty, 0);
+  let plan = null;
+  if (input.theme?.slug && PLAN_WORDS[input.theme.slug]) {
+    plan = { slug: input.theme.slug, value: input.theme.value || input.theme.slug, picked: true, cards: planCount(input.theme.slug) };
+  } else if (!input.theme?.slug) {
+    for (const t of (input.themes || []).slice(0, 5)) {
+      if (!PLAN_WORDS[t.slug]) continue;
+      const n = planCount(t.slug);
+      if (n >= 5 && (!plan || n > plan.cards)) plan = { slug: t.slug, value: t.value, picked: false, cards: n };
+    }
+  }
+  const onPlan = (c) => !!plan && !!c.card && usesPlan(c.card, plan.slug);
+  const planLine = () => `It fits your ${plan.value} plan, like ${plan.cards} card${plan.cards === 1 ? '' : 's'} in your list${plan.picked ? ' (the direction you picked)' : ''}.`;
+  // A wipe that lets you name a creature type spares the commander's own type: "Name Dwarf: it spares your 14 Dwarves."
+  const cmdrCards = commanders.flatMap(n => String(n || '').split(' // ')).map(n => lookup(cards, n)).filter(Boolean);
+  const subtypes = [...new Set(cmdrCards.flatMap(c => ((c.type_line || '').split('—')[1] || '').trim().split(/\s+/).filter(Boolean)))];
+  const spares = (c) => {
+    if (!c.roles.includes('Board wipes') || !/\bchoose a creature type\b|\bof the chosen type\b/i.test(textOf(c))) return '';
+    let best = null;
+    for (const t of subtypes) {
+      const rx = new RegExp(`\\b${t}\\b`, 'i');
+      const n = mainCards.filter(m => m.type === 'Creature' && m.card && rx.test(m.card.type_line || '')).reduce((a, m) => a + m.qty, 0);
+      if (n >= 3 && (!best || n > best.n)) best = { t, n };
+    }
+    if (!best) return '';
+    const many = best.t === 'Dwarf' ? 'Dwarves' : best.t === 'Elf' ? 'Elves' : `${best.t}s`;
+    return `Name ${best.t}: it spares your ${best.n} ${many}.`;
+  };
 
   // What the swaps so far have done to each row.
   const added = Object.fromEntries(ROWS.map(k => [k, 0]));
@@ -215,10 +276,11 @@ export function suggestSwaps(input) {
   // How many of a card's rows it would leave 2 or more over the average (a draw artifact for a list that
   // already runs extra card draw). Such a card waits behind one that only fills what is short.
   const strain = (c) => rowsFor(c).filter(k => now(k) + 1 >= GAP).length;
-  // Adds that close a row that is 2 or more short, best first: a wipe that hits creatures before one that does
-  // not (even when that one also fills a second row: Ori, Plate Stacker is a creature), then the card that closes
-  // two rows at once, then a card the player already has, then a role card under 6 mana before a costlier one, then a card that pushes no other row over, then EDHREC's
-  // synergy, then a card that interacts with other players, then the card fewer decks play.
+  // Adds that close a row that is 2 or more short, best first: a card the player already has (the sideboard), then
+  // a wipe that hits creatures before one that does not (even when that one also fills a second row: Ori, Plate
+  // Stacker is a creature), then the card that closes two rows at once, then a role card under 6 mana before a
+  // costlier one, then a card that pushes no other row over, then EDHREC's synergy, and inside one synergy step a
+  // card that uses the deck's plan, then one that interacts with other players, then the card fewer decks play.
   const partWipe = (c, fills) => (fills.includes('Board wipes') && !hitsCreatures(c) ? 1 : 0);
   const late = (c, fills) => (fills.some(k => rows[k].kind === 'role') && c.cmc >= LATE ? 1 : 0);
   const gapAdds = () => {
@@ -228,7 +290,7 @@ export function suggestSwaps(input) {
       if (c.type === 'Land' && !(need('Land') > 0)) continue;   // a land only ever fills a land shortfall
       const fills = rowsFor(c).filter(k => need(k) > 0);
       if (!fills.length) continue;
-      out.push({ c, fills, rank: [-partWipe(c, fills), fills.length, c.side ? 1 : 0, -late(c, fills), -strain(c), band(c), interactive(c), fewer(c)] });
+      out.push({ c, fills, rank: [c.side ? 1 : 0, -partWipe(c, fills), fills.length, -late(c, fills), -strain(c), band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };
@@ -238,30 +300,45 @@ export function suggestSwaps(input) {
     for (const c of cands.values()) {
       if (c.left <= 0 || !allowed(c) || !(now(c.type) < 0)) continue;
       const also = c.roles.filter(r => now(r) < 0);
-      out.push({ c, fills: [c.type, ...also], rank: [-now(c.type), also.length, c.side ? 1 : 0, -strain(c), band(c), interactive(c), fewer(c)] });
+      out.push({ c, fills: [c.type, ...also], rank: [c.side ? 1 : 0, -now(c.type), also.length, -strain(c), band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };
 
   // ---------- what may be cut ----------
-  // First from a type the list ran 2 or more extra of, then from any type that now sits above the average,
-  // and last from a type that is level (which leaves it one under, never two). Inside each: not on EDHREC's
-  // page first, then the lowest synergy. Never the plain share of decks, and never a card that protects the board.
+  // First a card of a role the list ran 2 or more extra of, then from a type the list ran 2 or more extra of, then
+  // from any type that now sits above the average, and last from a type that is level (which leaves it one under,
+  // never two). Inside each: a card with no role first, then the lowest synergy (a card EDHREC does not list counts
+  // as 0). Never the plain share of decks, never a card that protects the board or uses the deck's plan.
   // Synergy says nothing about a card that most decks in these colours run anyway (Sol Ring, Command Tower):
   // its synergy is low because everyone plays it, not because it can go. Those are left alone, like Game Changers.
   const staple = (c) => c.share != null && !c.basic && c.share - (c.synergy || 0) >= STAPLE;
+  // Why a card of the list may not go, or '' when it may. The same words explain, after the swaps, why nothing
+  // else could make room (see `blocked` below), so the block never claims a reason the code did not use.
+  //   favourite one of the app's favourites (never cut)
+  //   kept     the player tapped Keep          core     a Game Changer, or a card most decks in these colours run
+  //   protect  it protects the board           plan     it uses the deck's plan (the direction)
+  //   role     it fills a role the list needs (at or under the average, or the list would drop to level on it)
+  //   type     its card type started 2 or more short (the adds are filling it; a cut would undo them)
+  const blockedBy = (c, roomOver) => {
+    if (c.type === 'Other') return 'other';
+    if (keep.has(c.key)) return 'kept';
+    if (always.has(c.key)) return 'favourite';
+    if (c.flags.gameChanger || staple(c)) return 'core';
+    if (protects(c)) return 'protect';
+    if (onPlan(c)) return 'plan';
+    // A role the list runs extra of keeps one extra (the player chose it; the aim is not the average list),
+    // unless the list is over size and something has to go.
+    if (c.roles.some(r => rows[r].mine <= rows[r].avg || now(r) <= roomOver)) return 'role';
+    if (rows[c.type].diff <= -GAP) return 'type';
+    return '';
+  };
   const cutOptions = () => {
     const out = [];
     const roomOver = size.over > 0 ? 0 : 1;
     for (const c of mainCards) {
-      if (cmdr.has(c.key) || keep.has(c.key) || c.type === 'Other' || c.flags.gameChanger || staple(c) || protects(c)) continue;
-      if (c.cutQty >= (c.basic ? c.qty : 1)) continue;
-      // Never a card with a role the list needs: one it ran at or under the average of, or is short or level on now.
-      // A role the list runs extra of keeps one extra (the player chose it; the aim is not the average list),
-      // unless the list is over size and something has to go.
-      if (c.roles.some(r => rows[r].mine <= rows[r].avg || now(r) <= roomOver)) continue;
-      // Never from a card type the list ran under the average on: the adds may be filling it, and a cut would undo them.
-      if (rows[c.type].diff < 0) continue;
+      if (cmdr.has(c.key) || c.cutQty >= (c.basic ? c.qty : 1)) continue;
+      if (blockedBy(c, roomOver)) continue;
       const spare = now(c.type);
       // A role the list ran 2 or more extra of, and still runs extra of: the plainest reason to cut.
       const extraRole = c.roles.find(r => rows[r].diff >= GAP && now(r) >= roomOver + 1) || null;
@@ -303,10 +380,14 @@ export function suggestSwaps(input) {
     if (slot) why.push(`Your list has ${size.total} cards, so this needs no cut. ${rowLine(primary)}`);
     for (const k of fills) if (k !== primary) why.push(`Also ${ONE[k]}: ${numbers(k)}.`);
     if (c.basicGap) why.push(`The average list runs ${c.basicGap.avg} ${c.name}; you run ${c.basicGap.mine}.`);
+    // Why it suits this deck first (from the list itself), then where it comes from, then any drawback.
+    const spare = spares(c);
+    if (spare) why.push(spare);
+    if (onPlan(c)) why.push(planLine());
+    if (c.side) why.push('In your sideboard.');
+    if (!c.basic && lessPlayed(c)) why.push('Less played: few decks run it, so opponents expect it less.');
     if (c.roles.includes('Board wipes') && !hitsCreatures(c)) why.push(/artifacts? and enchantments?/i.test(textOf(c)) ? 'It clears artifacts and enchantments, not creatures.' : 'It does not clear creatures.');
     if (c.roles.length && c.cmc >= LATE) why.push(`It costs ${c.cmc} mana, so it comes late in a game.`);
-    if (c.side) why.push('In your sideboard.');
-    if (!c.basic && lessPlayed(c) && (c.synergy || 0) > 0) why.push('Less played: few decks run it, so opponents expect it less.');
     if (!c.basic) { const b = backing(c, 0); if (b) why.push(b); }
     if (c.flags.gameChanger) {
       const n = counts.gameChangers + 1;
@@ -315,7 +396,7 @@ export function suggestSwaps(input) {
     return {
       kind: 'add', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
       gap: primary, gapText: slot ? rowLine(primary) : gapLine(rows[primary]), group: slot ? 'slot' : primary, fills,
-      side: !!c.side, slot: !!slot, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, lessPlayed: !c.basic && lessPlayed(c),
+      side: !!c.side, slot: !!slot, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, lessPlayed: !c.basic && lessPlayed(c), onPlan: onPlan(c),
       gameChanger: !!c.flags.gameChanger, why,
     };
   };
@@ -327,7 +408,7 @@ export function suggestSwaps(input) {
     if (tier <= 2) why.push(`${size.over > 0 ? `Your list has ${size.total} cards, so some have to go.` : 'To make room for an add.'} ${rowLine(c.type)}`);
     if (c.basic) why.push(`You run ${c.qty} ${c.name}; the average list runs ${avgLands.get(c.key)?.qty || 0}.`);
     else {
-      if (!c.roles.length && c.type !== 'Land') why.push('It fills none of the six roles in the table.');
+      if (!c.roles.length && c.type !== 'Land') why.push(plan ? `It fills none of the six roles in the table and does not fit your ${plan.value} plan.` : 'It fills none of the six roles in the table.');
       for (const r of c.roles) if (r !== extraRole) why.push(`It is ${ONE[r]} too: ${numbers(r, true)}.`);
       why.push(backing(c, stats.size));
     }
@@ -404,11 +485,58 @@ export function suggestSwaps(input) {
   const quiet = !gaps.short.length && !gaps.over.length && size.over === 0;
   // Rows still 2 or more over after the swaps: said plainly, since cutting only for a surplus is not done.
   const overLeft = ROWS.filter(k => now(k) >= GAP).map(k => ({ key: k, label: LABELS[k], count: count(k), avg: rows[k].avg }));
+  // Why nothing else could go, from the cards that are left: the very rules the cut search used.
+  const WHY_NOT = {
+    role: 'fills a role you need',
+    plan: plan ? `fits your ${plan.value} plan` : '',
+    type: 'would leave its card type under the average',
+    land: 'is a land',
+    keep: 'is one you keep (board protection, a Game Changer, a staple or a card you tapped Keep on)',
+    favourite: 'is one of your favourites',
+    gap: 'would open or widen a gap of 2 or more',
+  };
+  const GROUP = { under: 'type', protect: 'keep', core: 'keep', kept: 'keep' };
+  const open = new Set(cutOptions().map(o => o.c.key));
+  const found = new Set();
+  for (const c of mainCards) {
+    if (cmdr.has(c.key) || c.cutQty >= (c.basic ? c.qty : 1)) continue;
+    const b = blockedBy(c, total() > target ? 0 : 1);
+    if (b === 'other') continue;
+    const why = b || (open.has(c.key) ? 'gap' : c.type === 'Land' ? 'land' : 'under');
+    found.add(GROUP[why] || why);
+  }
+  const blocked = Object.keys(WHY_NOT).filter(k => found.has(k)).map(k => WHY_NOT[k]);
+
+  // Nothing has to change: up to 4 ideas instead of "nothing to do". Cards not in the list, in its colours and
+  // bracket, tied to this commander (EDHREC synergy 0.15 or more), played by few of its decks, and either using the
+  // plan or answering other players' boards. They are ideas, not swaps: nothing is cut for them.
+  const IDEA_SYNERGY = 0.15;
+  const ROLE_DOES = { Removal: 'It is removal: it answers a threat on another player\'s board.', 'Board wipes': 'It is a board wipe: it resets a board that has got away from you.', Counterspells: 'It is a counterspell: it stops another player\'s spell.' };
+  const ideas = (!adds.length && !cuts.length && size.over <= 0 && !gaps.short.length)
+    ? [...cands.values()]
+      .filter(c => c.left > 0 && !c.basic && c.type !== 'Land' && allowed(c) && (c.synergy || 0) >= IDEA_SYNERGY && lessPlayed(c) && (interactive(c) || onPlan(c)))
+      .map(c => ({ c, rank: [c.side ? 1 : 0, onPlan(c) ? 1 : 0, interactive(c), band(c), fewer(c)] }))
+      .sort(byRank).slice(0, 4)
+      .map(({ c }) => {
+        const why = [];
+        const spare = spares(c);
+        if (spare) why.push(spare);
+        if (onPlan(c)) why.push(planLine());
+        const does = c.roles.find(r => ROLE_DOES[r]);
+        if (does) why.push(ROLE_DOES[does]);
+        if (c.side) why.push('In your sideboard.');
+        why.push('Less played: few decks run it, so opponents expect it less.');
+        if (c.roles.length && c.cmc >= LATE) why.push(`It costs ${c.cmc} mana, so it comes late in a game.`);
+        const b = backing(c, 0); if (b) why.push(b);
+        return { kind: 'idea', name: c.name, key: c.key, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card, side: !!c.side,
+          share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, lessPlayed: true, onPlan: onPlan(c), why };
+      })
+    : [];
   return {
     gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount,
     cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
     after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
-    quiet, kept: keep.size, skipped: skip.size, overLeft,
+    quiet, kept: keep.size, skipped: skip.size, overLeft, blocked, plan, ideas,
   };
 }
 
@@ -437,15 +565,22 @@ export function countLine(r) {
   return `${moves}: ${lands}, and no swap opens a new gap or widens one.`;
 }
 
+// "each card left fills a role you need, uses your Equipment plan or protects your board"
+function whyNot(r) {
+  const b = r.blocked || [];
+  if (!b.length) return 'no card is left that could go';
+  return `each card left ${b.length === 1 ? b[0] : `${b.slice(0, -1).join(', ')} or ${b[b.length - 1]}`}`;
+}
+
 // What the suggestions could not do, said plainly.
 export function leftoverLines(r) {
   const out = [];
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
   const still = r.unmet.map(u => `${LABELS[u.key]} (${u.left} more)`).join(', ');
   if (r.stop === 'cap') out.push('This is the first batch. Make these swaps, paste the new list and compare again for the rest.');
-  else if (still && r.stop === 'pair') out.push(`Still short: ${still}. No swap closes ${r.unmet.length === 1 ? 'it' : 'them'} without opening or widening a gap of 2 or more somewhere else.`);
+  else if (still && r.stop === 'pair') out.push(`Still short: ${still}. Nothing else can make room: ${whyNot(r)}.`);
   else if (still) out.push(`Still short: ${still}. Your sideboard and EDHREC's page hold no card for ${r.unmet.length === 1 ? 'it' : 'them'} that fits your colours and bracket.`);
-  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing else can go without touching a role you are short of or level on, so pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself.`);
+  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing else can go: ${whyNot(r)}. Pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself.`);
   const over = (r.overLeft || []).map(o => `${o.label} (${o.count}, average ${o.avg})`).join(', ');
   if (over && r.stop !== 'cap' && (r.adds.length || r.cuts.length)) out.push(`Still over: ${over}. Running more than the average is not a fault by itself: a card only goes to make room for an add.`);
   if (r.slotsLeft > 0 && r.stop !== 'cap') out.push(`${plural(r.slotsLeft, 'slot')} still open: no card in your sideboard or on EDHREC's page fills a row you are under on.`);
@@ -455,8 +590,8 @@ export function leftoverLines(r) {
 // The one line shown when there is nothing to cut or add.
 export function quietLine(r) {
   if (r.adds.length || r.cuts.length) return '';
-  if (r.quiet) return 'No role, card type or land count is 2 or more off the average, and your list is the right size. Nothing to cut or add.';
-  if (!r.gaps.short.length && r.size.over === 0) return 'Nothing is 2 or more short, so there is nothing to add, and your list is the right size, so nothing has to go. Running more of something than the average is not a fault by itself.';
+  if (r.quiet) return `No role, card type or land count is 2 or more off the average, and your list is the right size. Nothing has to change.${r.ideas?.length ? ' If you want to try something less expected, here are a few ideas: nothing has to go for them.' : ''}`;
+  if (!r.gaps.short.length && r.size.over === 0) return `Nothing is 2 or more short, so there is nothing to add, and your list is the right size, so nothing has to go. Running more of something than the average is not a fault by itself.${r.ideas?.length ? ' If you want to try something less expected, here are a few ideas: nothing has to go for them.' : ''}`;
   return '';
 }
 

@@ -8,7 +8,7 @@ import { SWAP_CARDS, WIPE_RULE_CARDS } from './swaps-fixtures.js';
 import { rolesOf, summarize, lookup, frontFace } from '../public/js/classify.js';
 import { bracketSignals, bracketByNumber } from '../public/js/brackets.js';
 import { slim } from '../api/cards.js';
-import {
+import { usesPlan,
   GAP, MAX_ROWS, SMALL_SAMPLE, findGaps, gapLine, suggestSwaps, frameOf, countLine, leftoverLines, quietLine, grouped, swapsText, swapKey,
 } from '../public/js/swaps.js';
 
@@ -23,12 +23,12 @@ const played = (name, share, synergy, of = 1000) => ({ name, decks: Math.round(s
 const names = (list) => list.map(s => (s.qty > 1 ? `${s.qty} ${s.name}` : s.name));
 
 // One deck against one average list, put together the way the page does it.
-function swaps({ avg, main, side = [], commander = 'Krenko, Mob Boss', pool = [], identity = ['R'], bracket = null, target, keep = [], skip = [] }) {
+function swaps({ avg, main, side = [], commander = 'Krenko, Mob Boss', pool = [], identity = ['R'], bracket = null, target, keep = [], skip = [], always = [], theme = null, themes = [] }) {
   const mainE = parse(main);
   const a = summarize(parse(avg), CARD_MAP, commander);
   const m = summarize(mainE, CARD_MAP, commander);
   m.signals = bracketSignals([{ qty: 1, name: commander }, ...mainE], CARD_MAP, lookup);
-  return suggestSwaps({ avg: a, mine: m, main: mainE, side: parse(side), commanders: [commander], pool, cards: CARD_MAP, identity, bracket, target, keep, skip });
+  return suggestSwaps({ avg: a, mine: m, main: mainE, side: parse(side), commanders: [commander], pool, cards: CARD_MAP, identity, bracket, target, keep, skip, always, theme, themes });
 }
 
 // ---------- the cards themselves ----------
@@ -160,6 +160,13 @@ test('Keep and Skip bring the next card', () => {
   assert.equal(kept.kept, 1);
 });
 
+test('favourites set by the app are never cut, and are not counted as cards the player hid', () => {
+  const fav = swaps({ ...W1, always: ['Bonesplitter'] });
+  assert.equal(fav.cuts[0].name, 'Loxodon Warhammer');
+  assert.ok(!names(fav.cuts).includes('Bonesplitter'));
+  assert.equal(fav.kept, 0);                       // "Bring back" cannot bring a favourite back
+});
+
 test('the count line, the copy text and the groups', () => {
   const r = swaps(W1);
   assert.equal(countLine(r), '3 out, 3 in: you stay at 20 cards, and no swap opens a new gap or widens one.');
@@ -210,14 +217,16 @@ test('over size: cuts alone, and never the commander, a Game Changer, a staple, 
   const r = swaps(W3);
   assert.equal(r.size.over, 5);
   assert.equal(r.adds.length, 0);
-  // Inside a step: a card not on EDHREC's page (Goblin Chieftain) before one that is (Impact Tremors).
+  // Inside a step: a card EDHREC does not list counts as synergy 0 (Goblin Chieftain), so it goes before a listed
+  // card with synergy above 0 (Impact Tremors, 0.4).
   assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Shared Animosity', 'Goblin Chieftain', 'Impact Tremors']);
   for (const n of ['Krenko, Mob Boss', 'Gamble', 'Loxodon Warhammer', 'Mystery Card', 'Goblin Warchief', 'Sol Ring', 'Lightning Bolt', 'Mountain']) {
     assert.ok(!names(r.cuts).includes(n), n);
   }
   assert.equal(r.cutsShort, 1);
   assert.equal(countLine(r), '4 out, none in: that leaves you at 11 cards, 1 over, and no swap opens a new gap or widens one.');
-  assert.deepEqual(leftoverLines(r), ['Your list is still 1 over 10. Nothing else can go without touching a role you are short of or level on, so pick that one yourself.']);
+  // The line names only the reasons that really held the other cards back.
+  assert.deepEqual(leftoverLines(r), ['Your list is still 1 over 10. Nothing else can go: each card left fills a role you need, is a land or is one you keep (board protection, a Game Changer, a staple or a card you tapped Keep on). Pick that one yourself.']);
   assert.equal(grouped(r.cuts, r).at(-1).title, 'To get down to 10 cards');
 });
 
@@ -237,7 +246,7 @@ test('a swap that would open a new gap of 2 or more is dropped, and the block sa
   assert.equal(r.cuts.length, 0);
   assert.equal(r.stop, 'pair');
   assert.deepEqual(r.unmet.map(u => [u.key, u.left]), [['Card draw', 2]]);
-  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). No swap closes it without opening or widening a gap of 2 or more somewhere else.']);
+  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). Nothing else can make room: each card left is a land, is one you keep (board protection, a Game Changer, a staple or a card you tapped Keep on) or would open or widen a gap of 2 or more.']);
   // Without the kept cards the same add goes through, swapped for a spare artifact.
   const free = swaps({ ...W4, keep: [] });
   assert.equal(free.adds[0].name, 'Skullclamp');
@@ -276,8 +285,25 @@ test('no gap at all and the right size: nothing to cut or add', () => {
   const r = swaps({ ...W5, main: W5.avg });
   assert.equal(r.quiet, true);
   assert.equal(r.adds.length + r.cuts.length, 0);
-  assert.equal(quietLine(r), 'No role, card type or land count is 2 or more off the average, and your list is the right size. Nothing to cut or add.');
+  assert.equal(quietLine(r), 'No role, card type or land count is 2 or more off the average, and your list is the right size. Nothing has to change.');
   assert.deepEqual(leftoverLines(r), []);
+  assert.deepEqual(r.ideas, []);
+});
+
+test('nothing to change: up to 4 less-played ideas tied to the commander, each interacting or using the plan', () => {
+  const pool = [
+    played('Chaos Warp', 0.1, 0.2),            // removal, few decks, tied: an idea
+    played('Goblin Bombardment', 0.6, 0.5),    // most decks run it: not "less played"
+    played('Shared Animosity', 0.1, 0.05),     // too loosely tied (synergy under 0.15)
+    played('Impact Tremors', 0.1, 0.3),        // tied and rare, but neither interacts nor uses a plan
+  ];
+  const r = swaps({ ...W5, main: W5.avg, pool, identity: ['R'] });
+  assert.deepEqual(r.ideas.map(i => i.name), ['Chaos Warp']);
+  assert.equal(r.ideas[0].why[0], "It is removal: it answers a threat on another player's board.");
+  assert.ok(r.ideas[0].why.includes('Less played: few decks run it, so opponents expect it less.'));
+  assert.match(quietLine(r), /here are a few ideas: nothing has to go for them\.$/);
+  // Skip takes an idea away too.
+  assert.deepEqual(swaps({ ...W5, main: W5.avg, pool, skip: ['Chaos Warp'] }).ideas, []);
 });
 
 // ---------- world 7: open slots ----------
@@ -512,4 +538,66 @@ test('cuts: a role the list runs extra of keeps one extra; the cuts do not push 
     main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
   assert.equal(r.cuts.filter(c => c.roles.includes('Tutors')).length, 1, names(r.cuts).join(', '));
   assert.match(r.cuts[0].why[0], /Tutors: 2 now, 1 after the swaps, the average runs 0\./);
+});
+
+// ---------- the plan (a direction) ----------
+test('plan words: a card that uses the subject counts; one that destroys or exiles it does not; reminder text does not', () => {
+  const card = (n) => asSlim([...CARDS, ...SWAP_CARDS].find(c => c.name === n));
+  assert.equal(usesPlan(card("Steelshaper's Gift"), 'equipment'), true);
+  assert.equal(usesPlan(card('Cloud, Midgar Mercenary'), 'equipment'), true);
+  assert.equal(usesPlan(card("Sigarda's Aid"), 'equipment'), true);
+  assert.equal(usesPlan(card('Bonesplitter'), 'equipment'), true);          // from the type line
+  assert.equal(usesPlan(card('Vandalblast'), 'artifacts'), false);          // "Destroy target artifact"
+  assert.equal(usesPlan(card('Lightning Bolt'), 'equipment'), false);
+  assert.equal(usesPlan(card('Goblin Matron'), 'no-such-direction'), false);
+  // "Artifacts": the card type on the type line is the table's Artifacts row, not the plan; rules text that uses
+  // artifacts is. (Craterclaw Colossus, real Scryfall oracle text.)
+  assert.equal(usesPlan(card('Bonesplitter'), 'artifacts'), false);
+  const craterclaw = { name: 'Craterclaw Colossus', type_line: 'Artifact Creature — Beast Construct',
+    oracle_text: 'Haste\nWhen this creature enters, creatures you control gain trample and get +X/+0 until end of turn, where X is the number of artifacts you control.' };
+  assert.equal(usesPlan(craterclaw, 'artifacts'), true);
+  assert.equal(usesPlan(craterclaw, 'equipment'), false);
+});
+
+test('plan: a card that uses the direction is never cut, and the stop line says that is why', () => {
+  // World 1 cuts artifacts (Loxodon Warhammer, Bonesplitter) to make room. With Equipment picked they stay.
+  const plain = swaps(W1);
+  assert.ok(names(plain.cuts).some(n => n === 'Loxodon Warhammer' || n === 'Bonesplitter'), names(plain.cuts).join(', '));
+  const r = swaps({ ...W1, theme: { slug: 'equipment', value: 'Equipment' } });
+  assert.ok(!names(r.cuts).includes('Loxodon Warhammer') && !names(r.cuts).includes('Bonesplitter'), names(r.cuts).join(', '));
+  assert.equal(r.plan.slug, 'equipment');
+  if (r.stop === 'pair') assert.match(leftoverLines(r).join(' '), /fits your Equipment plan/);
+});
+
+test('plan on "All decks": the top-5 EDHREC direction the list itself uses most, 5 cards or more', () => {
+  const main = ['5 Mountain', '1 Bonesplitter', '1 Loxodon Warhammer', '1 Lightning Greaves', '1 Swiftfoot Boots', "1 Steelshaper's Gift", '1 Goblin Warchief'];
+  const themes = [{ slug: 'goblins', value: 'Goblins', count: 900 }, { slug: 'equipment', value: 'Equipment', count: 300 }];
+  const r = swaps({ avg: ['5 Mountain', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Goblin Matron', '1 Sol Ring', '1 Lightning Bolt', '1 Chaos Warp'], main, themes, identity: ['R', 'W'], target: 11 });
+  assert.equal(r.plan?.slug, 'equipment');        // goblins has no plan words; equipment: 5 cards
+  assert.equal(r.plan.cards, 5);
+  const few = swaps({ avg: ['5 Mountain', '1 Goblin Warchief'], main: ['5 Mountain', '1 Bonesplitter'], themes, target: 6 });
+  assert.equal(few.plan, null);                    // 1 card is not a plan
+});
+
+test('adds: one from the sideboard comes first; a wipe that names a type says which creatures it spares', () => {
+  // Kindred Judgment in the sideboard; three Goblins in the list (Krenko is a Goblin).
+  const r = swaps({ ...W13, side: ['1 Kindred Judgment'], main: ['6 Plains', '1 Sol Ring', '1 Goblin Chieftain', '1 Goblin Warchief', '1 Goblin Matron'] });
+  assert.equal(r.adds[0].name, 'Kindred Judgment');
+  assert.equal(r.adds[0].why[0], 'Name Goblin: it spares your 3 Goblins.');
+  assert.ok(r.adds[0].why.indexOf('It costs 7 mana, so it comes late in a game.') > 0);   // a drawback never leads
+});
+
+test('the stop line names the real reasons: a type 1 under can give a card when the add fills that type', () => {
+  // Board wipes 0 against 2, Creatures 2 against 3. Ori (a creature wipe, in the sideboard) comes in and a creature
+  // with no role makes room: Creatures end level-minus-one, no new gap. The old rule (never from a type the list
+  // started under on) refused every cut here and said no swap could close the gap, which was untrue.
+  const r = swaps({ target: 10, identity: ['R', 'W'],
+    avg: ['5 Plains', '1 Settle the Wreckage', '1 Kindred Judgment', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Felidar Guardian'],
+    main: ['5 Plains', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel'],
+    side: ['1 Ori, Plate Stacker'], keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel'] });
+  assert.deepEqual(names(r.adds), ['Ori, Plate Stacker']);
+  assert.equal(r.cuts.length, 1);
+  assert.equal(r.cuts[0].type, 'Creature');
+  // Board wipes still 1 short: the line names what really held the rest back.
+  assert.match(leftoverLines(r)[0], /^Still short: Board wipes \(1 more\)\./);
 });

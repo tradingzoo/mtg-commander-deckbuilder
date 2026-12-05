@@ -71,7 +71,7 @@ function analyze(entries, commanders) {
 // It is not awaited, so Compare and a new search show their own result first.
 function swaps() {
   showSwaps(state.mine && state.mineDeck
-    ? { data: state.commander, avg: state.avg, mine: state.mine, deck: state.mineDeck, cards: cardCache, loadCards, api }
+    ? { data: state.commander, avg: state.avg, mine: state.mine, deck: state.mineDeck, cards: cardCache, loadCards, api, note: state.themeNote || '' }
     : null);
 }
 
@@ -118,6 +118,7 @@ $('#search').addEventListener('submit', async (e) => {
     const missing = await loadCards(entries.map(x => x.name));
 
     state.commander = data;
+    state.themeNote = '';
     state.avg = analyze(entries, commandersOf(data, input));
     state.open.clear();
     state.cross = null;
@@ -138,7 +139,7 @@ $('#search').addEventListener('submit', async (e) => {
   } catch (err) {
     setStatus(status, err.message, true);
     // A direction EDHREC has no page for: stay on the one on screen, and put the picker back to it.
-    if (theme && state.commander) { state.theme = state.commander.theme || ''; swaps(); }
+    if (theme && state.commander) { state.theme = state.commander.theme || ''; state.themeNote = err.message; swaps(); }
   } finally {
     state.themeJump = false;
     $('#go').disabled = false;
@@ -336,7 +337,8 @@ function render() {
   const pips = (c.color_identity.length ? c.color_identity : ['C']).map(x => `<span class="pip ${esc(x)}">${esc(x)}</span>`).join('');
   const b0 = bracketById(data.bracket);
   const BUDGET_LABELS = { budget: 'Budget', expensive: 'Expensive' };
-  const filters = [b0 ? `Bracket ${b0.number} · ${b0.name}` : data.bracket, BUDGET_LABELS[data.budget] || data.budget].filter(Boolean).join(' · ');
+  const themeName = data.theme ? ((data.themes || []).find(t => t.slug === data.theme)?.value || data.theme) : '';
+  const filters = [b0 ? `Bracket ${b0.number} · ${b0.name}` : data.bracket, themeName ? `${themeName} decks` : '', BUDGET_LABELS[data.budget] || data.budget].filter(Boolean).join(' · ');
   $('#cmdr').innerHTML = `
     ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : ''}
     <div>
@@ -380,7 +382,7 @@ function renderFacts() {
   const { commander: data, avg } = state;
   const b = bracketById(data.bracket);
   const facts = [
-    [data.commander.num_decks ? Number(data.commander.num_decks).toLocaleString() : '?', 'decks averaged'],
+    [data.commander.num_decks ? Number(data.commander.num_decks).toLocaleString() : '?', data.theme ? `${(data.themes || []).find(t => t.slug === data.theme)?.value || data.theme} decks averaged` : 'decks averaged'],
     [fmt(avg.types.Land), 'lands'],
     [fmt(avg.spells), 'non-land spells'],
     [avg.avgCmc.toFixed(2), 'average mana value'],

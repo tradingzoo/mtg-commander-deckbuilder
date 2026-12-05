@@ -28,6 +28,14 @@ function memory() {
   return { keep: Array.isArray(m.keep) ? m.keep : [], skip: Array.isArray(m.skip) ? m.skip : [] };
 }
 
+// zac's favourites for a commander: never offered as cuts (he asked to be asked first before any is cut).
+// Keep still works for every other card.
+export const FAVOURITES = {
+  'dain-of-the-ancient-halls': ['Cloud, Midgar Mercenary', 'Mjölnir, Hammer of Thor', 'Boros Charm',
+    "Galadriel's Dismissal", 'Andúril, Narsil Reforged', 'Craterclaw Colossus'],
+};
+const favourites = () => FAVOURITES[ctx.data.slug] || [];
+
 const searchedNames = () => (ctx.data.commanders?.length ? ctx.data.commanders : [ctx.data.commander?.name])
   .filter(Boolean).flatMap(n => String(n).split(' // ')).map(n => n.trim());
 const pastedNames = () => ctx.deck.commanders.map(e => e.name);
@@ -46,12 +54,21 @@ const frame = () => frameOf({
   fallback: ctx.data.commander?.name ? ctx.data.commander.color_identity || [] : null,
 });
 
+// The direction on screen: { slug, value } from EDHREC's themes, or null for all decks.
+function theme() {
+  const d = ctx.data;
+  if (!d.theme) return null;
+  const t = (d.themes || []).find(x => x.slug === d.theme);
+  return { slug: d.theme, value: t?.value || d.theme };
+}
+
 function compute() {
   const { data, avg, mine, deck, cards } = ctx;
   const m = memory();
   return suggestSwaps({
     avg, mine, main: deck.main, side: deck.side, pool: pool?.cards || [], cards, ...frame(),
-    bracket: bracketById(data.bracket), keep: m.keep, skip: m.skip,
+    bracket: bracketById(data.bracket), keep: m.keep, skip: m.skip, always: favourites(),
+    theme: theme(), themes: Array.isArray(data.themes) ? data.themes : [],
   });
 }
 
@@ -63,7 +80,8 @@ function lede() {
   const budget = { budget: 'Budget', expensive: 'Expensive' }[data.budget];
   const filter = [b ? `Bracket ${b.number}` : 'all brackets', budget, data.commander?.num_decks ? `${Number(data.commander.num_decks).toLocaleString('en-US')} decks` : '']
     .filter(Boolean).join(', ');
-  $('#swapsLede').textContent = `Your ${mine.total} cards against the average ${data.commander?.name || data.slug} deck (${filter}).`;
+  const t = theme();
+  $('#swapsLede').textContent = `Your ${mine.total} cards against the average ${t ? `${t.value} deck for ` : ''}${data.commander?.name || data.slug}${t ? '' : ' deck'} (${filter}).`;
   // The commander's art (Scryfall's own art crop, shown at about its real size so it stays sharp), the artist named under it.
   const head = $('#swaps .head');
   const c = lookup(ctx.cards, searchedNames()[0] || '');
@@ -99,6 +117,9 @@ document.addEventListener('change', (e) => {
   const t = (ctx?.data?.themes || []).find(x => x.slug === e.target.value) || null;
   document.dispatchEvent(new CustomEvent('cdb:theme', { detail: t ? { slug: t.slug, value: t.value, count: t.count } : { slug: null } }));
 });
+
+// A direction EDHREC had no page for: said here, beside the picker, where the reader is.
+const themeNote = () => (ctx?.note ? `<p class="status error swap-theme-note" role="status">${esc(ctx.note)}</p>` : '');
 
 const tag = (tone, text) => `<span class="tag ${tone}">${esc(text)}</span>`;
 const rowId = (s) => `sw-${s.kind}-${swapKey(s.name).replace(/[^a-z0-9]+/g, '-')}`;
@@ -204,10 +225,17 @@ function list(kind, items, r) {
     </div>`).join('');
   return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
     <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
-    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? 'Your list is over size, so some have to go.' : 'Each one makes room for an add.'} Keep takes a card off.`
+    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? 'Your list is over size, so some have to go.' : 'Each one makes room for an add.'} Keep takes a card off.${favLine()}`
     : `${ctx.deck.side.length ? 'Your sideboard first. ' : ''}Skip brings the next card.`}</p>
     ${groups}
   </section>`;
+}
+
+// Names the favourites this list runs, so the page says why they never show as cuts.
+function favLine() {
+  const mine = new Set(ctx.deck.main.map(e => swapKey(e.name)));
+  const fav = favourites().filter(n => mine.has(swapKey(n)));
+  return fav.length ? ` Your favourites never show here: ${fav.map(n => n.split(',')[0]).join(', ')}.` : '';
 }
 
 function hiddenButton(r) {
@@ -215,7 +243,7 @@ function hiddenButton(r) {
   return n ? `<button type="button" class="btn small line" id="swapsBack">Bring back ${plural(n, 'hidden card')}</button>` : '';
 }
 
-const NOTE = '<p class="note swap-note">Roles come from rules text, so read a card before you swap it. EDHREC\'s numbers only set the order.</p>';
+const NOTE = '<p class="note swap-note">Roles come from rules text, so read a card before you swap it. EDHREC\'s numbers set the averages and the order; they are never the reason on their own.</p>';
 
 function draw() {
   const r = last = compute();
@@ -227,7 +255,7 @@ function draw() {
     top.push(strip(r));
     top.push(`<p class="swap-count">${esc(countLine(r))}</p>`);
     top.push(`<div class="swap-acts"><button type="button" class="btn small dark" id="swapsCopy">Copy the list</button>${hiddenButton(r)}</div>`);
-    top.push(themePicker());
+    top.push(themePicker(), themeNote());
     top.push(...leftoverLines(r).map(x => `<p class="swap-left">${esc(x)}</p>`));
   } else {
     const msg = quietLine(r);
@@ -235,13 +263,18 @@ function draw() {
       ${msg ? `<p class="swap-count">${esc(msg)}</p>` : ''}
       ${leftoverLines(r).map(x => `<p class="swap-left">${esc(x)}</p>`).join('')}
       ${hiddenButton(r) ? `<div class="swap-acts">${hiddenButton(r)}</div>` : ''}
-      ${themePicker()}
+      ${themePicker()}${themeNote()}
     </div>`);
   }
+  const ideas = r.ideas?.length ? `<section class="swap-list add swap-ideas" aria-labelledby="swaps-ideas">
+    <h3 id="swaps-ideas" tabindex="-1">Ideas <span class="swap-qty">${r.ideas.length}</span></h3>
+    <p class="swap-lead">Less played cards tied to ${esc(searchedNames()[0] || 'your commander')}${r.plan ? ` that use your ${esc(r.plan.value)} plan or` : ', each one'} answer${r.plan ? '' : 's'} other players' boards. Nothing has to go for them. Skip brings the next one.</p>
+    <ul class="swap-rows">${r.ideas.map(row).join('')}</ul>
+  </section>` : '';
   const nums = barsCard(r.gaps, r.recount, r.gaps.mv);
   const body = $('#swapsBody');
   body.innerHTML = `<div class="swap-top">${top.join('')}</div>`
-    + (nums || lists ? `<div class="swap-grid">${nums}${lists}</div>` : '')
+    + (nums || lists || ideas ? `<div class="swap-grid">${nums}${lists}${ideas}</div>` : '')
     + NOTE;
   // A picture that cannot load becomes a card-shaped tile with the card's type on it: never an empty box.
   for (const img of body.querySelectorAll('img.swap-big, img.swap-pic')) {
