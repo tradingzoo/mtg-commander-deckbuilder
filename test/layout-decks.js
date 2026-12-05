@@ -176,23 +176,27 @@ try {
 
       // The price card's "Save this deck" took us to the save box: the bar's own Save steps aside meanwhile.
       if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} the bar's "Save this deck" shows while the save box is on screen`);
-      // Phones held upright: the bottom bar has "Save this deck" while the list is not saved and no other Save is on
-      // screen; it leads to the name box, with the box fully above the bar. Too short (sideways) or wide: never.
+      // Phones (upright or sideways): the bottom bar has "Save this deck" while the list is not saved and no other Save
+      // is in sight; it leads to the name box, which ends above the bar (the whole box where the screen is tall enough).
+      // Wide screens: never.
       await p.evaluate(() => window.scrollTo(0, 0));
       await settle(p);
-      if (w < 700 && h > 500) {
+      if (w < 700) {
         if (!(await p.locator('#mbar #dkBarSave').isVisible())) fails.push(`${tag} the bottom bar has no "Save this deck" for an unsaved list`);
         else {
           await p.click('#mbar #dkBarSave');
           await settle(p);
           if (await p.evaluate(() => document.activeElement?.id) !== 'dkName') fails.push(`${tag} the bottom bar's "Save this deck" did not lead to the name box`);
-          if (await p.evaluate(() => { const r = document.querySelector('#deckSave').getBoundingClientRect(); return r.top < 0 || r.bottom > document.querySelector('#mbar').getBoundingClientRect().top; })) fails.push(`${tag} after the bar's "Save this deck" the save box is not fully above the bar`);
+          const what = h > 500 ? '#deckSave' : '#dkName';
+          if (await p.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); const top = document.querySelector('header.top').getBoundingClientRect().bottom; return r.top < top - 1 || r.bottom > document.querySelector('#mbar').getBoundingClientRect().top; }, what)) fails.push(`${tag} after the bar's "Save this deck" the ${h > 500 ? 'save box' : 'name box'} is not fully between the header and the bar`);
           if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} the bar's "Save this deck" still shows once the save box is on screen`);
+          const one = await p.evaluate(() => { const b = document.querySelector('#mbar'); return b.getBoundingClientRect().height; });
+          if (h <= 500 && one > 90) fails.push(`${tag} on a sideways phone the bar is ${Math.round(one)} px tall (its Save should sit beside Brackets)`);
         }
         await p.locator('#deckPrice [data-act="to-save"]').scrollIntoViewIfNeeded();
         await settle(p);
         if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} two "Save this deck" buttons show at once (price card and bar)`);
-      } else if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} the phone bar's "Save this deck" shows on a ${w < 700 ? 'sideways phone' : 'wide screen'}`);
+      } else if (await p.locator('#dkBarSave').isVisible()) fails.push(`${tag} the phone bar's "Save this deck" shows on a wide screen`);
 
       // Save, reload, and the deck is still there.
       if (await p.inputValue('#dkName') !== 'Krenko, Mob Boss') fails.push(`${tag} the suggested name is "${await p.inputValue('#dkName')}"`);

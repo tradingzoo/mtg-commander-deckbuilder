@@ -337,11 +337,18 @@ function renderQuick() {
     h('div', { class: 'dk-chips' }, top.map(d => h('button', {
       type: 'button', class: `dk-chip${d.id === S.openId ? ' dk-chip-open' : ''}`, 'data-act': 'quick', 'data-id': d.id,
       'aria-label': `Open ${d.name}${d.priced ? `, ${cash(d.priced.usd)}` : ''}`, title: d.name, disabled: !!S.busy,
-    }, art(d, true, 'dk-chip-art'), h('span', { class: 'dk-chip-name' }, d.name), d.priced ? cashEl('span', d.priced.usd, { class: 'dk-chip-cost' }) : null))),
+    }, art(d, true, 'dk-chip-art'), h('span', { class: 'dk-chip-name' }, d.name), h('span', { class: 'dk-chip-meta' }, chipMeta(d)),
+      d.priced ? cashEl('span', d.priced.usd, { class: 'dk-chip-cost' }) : null))),
     h('button', { type: 'button', class: 'dk-quick-all', 'data-act': 'all', 'aria-controls': 'saved', 'aria-expanded': 'false' },
       S.decks.length > 1 ? `See all ${S.decks.length} saved decks` : 'Rename or delete it'));
   el.hidden = false;
   placeSaved();
+}
+
+// A short line on each quick card, so decks with the same commander (and so the same art) still look different.
+function chipMeta(d) {
+  const b = bracketById(d.bracket);
+  return [b ? `Bracket ${b.number}` : 'All brackets', BUDGET_WORDS[d.budget] || '', plural(d.cards, 'card')].filter(Boolean).join(' · ');
 }
 
 // On the home screen the quick buttons stand in for the saved list, so the decks are not shown twice:
@@ -862,7 +869,8 @@ function renderPrice() {
 
 // Down to the save box and into its name field.
 function goSave() {
-  $('#deckSave').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
+  // a short screen (a phone held sideways) may not fit the whole box: then the name field is what must be in sight
+  (innerHeight <= 500 ? nameBox : $('#deckSave')).scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
   nameBox.focus({ preventScroll: true });
 }
 
@@ -887,12 +895,13 @@ const inView = new Set();
 let watcher = null;
 function barWatch() {
   if (!watcher && 'IntersectionObserver' in window) {
+    // the bottom 88 px (the bar's own row) do not count as on screen: a box hidden behind the bar is not in sight
     watcher = new IntersectionObserver((entries) => {
       for (const e of entries) e.isIntersecting ? inView.add(e.target) : inView.delete(e.target);
       for (const el of [...inView]) if (!el.isConnected) inView.delete(el);
       const btn = $('#dkBarSave');
       if (btn) btn.hidden = inView.size > 0;
-    });
+    }, { rootMargin: '0px 0px -88px 0px' });
   }
   if (!watcher) return;
   watcher.disconnect(); inView.clear();
