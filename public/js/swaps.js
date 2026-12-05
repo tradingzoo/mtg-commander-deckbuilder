@@ -252,16 +252,19 @@ export function suggestSwaps(input) {
   const staple = (c) => c.share != null && !c.basic && c.share - (c.synergy || 0) >= STAPLE;
   const cutOptions = () => {
     const out = [];
+    const roomOver = size.over > 0 ? 0 : 1;
     for (const c of mainCards) {
       if (cmdr.has(c.key) || keep.has(c.key) || c.type === 'Other' || c.flags.gameChanger || staple(c) || protects(c)) continue;
       if (c.cutQty >= (c.basic ? c.qty : 1)) continue;
       // Never a card with a role the list needs: one it ran at or under the average of, or is short or level on now.
-      if (c.roles.some(r => rows[r].mine <= rows[r].avg || now(r) <= 0)) continue;
+      // A role the list runs extra of keeps one extra (the player chose it; the aim is not the average list),
+      // unless the list is over size and something has to go.
+      if (c.roles.some(r => rows[r].mine <= rows[r].avg || now(r) <= roomOver)) continue;
       // Never from a card type the list ran under the average on: the adds may be filling it, and a cut would undo them.
       if (rows[c.type].diff < 0) continue;
       const spare = now(c.type);
       // A role the list ran 2 or more extra of, and still runs extra of: the plainest reason to cut.
-      const extraRole = c.roles.find(r => rows[r].diff >= GAP && now(r) >= 1) || null;
+      const extraRole = c.roles.find(r => rows[r].diff >= GAP && now(r) >= roomOver + 1) || null;
       let tier = 0;
       if (c.type === 'Land') {
         // Lands leave only for a land surplus; a basic only while the list runs more of it than the average list.

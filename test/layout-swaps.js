@@ -120,13 +120,13 @@ try {
       if (!before || !first) fails.push(`${tag}: Keep/Skip did nothing`);
       for (const b of await check(p, w)) fails.push(`${tag} after Skip: ${b}`);
       if (w === 375 || w === 1366) await p.locator('#swaps').screenshot({ path: `${out}swaps-after-skip-${tag}.png` });
-      // A direction: "Compare against" Goblins gets that theme's average and the block draws again for it, at the
+      // A direction: "Against Goblins decks" gets that theme's average and the block draws again for it, at the
       // block (not the top of the page). A direction EDHREC has no page for (Tokens here) leaves Goblins on screen.
       const pick = p.locator('#swapsTheme');
-      if (!(await pick.isVisible())) fails.push(`${tag}: no "Compare against" picker`);
+      if (!(await pick.isVisible())) fails.push(`${tag}: no "Against all decks" picker`);
       else {
         await pick.selectOption('goblins');
-        await p.waitForFunction(() => /Krenko, Mob Boss deck built for Goblins/.test(document.querySelector('#swapsLede')?.textContent || ''), null, { timeout: 8000 })
+        await p.waitForFunction(() => /9,800 decks/.test(document.querySelector('#swapsLede')?.textContent || ''), null, { timeout: 8000 })
           .catch(() => fails.push(`${tag} theme: the block never compared against Goblins`));
         await p.waitForSelector('#swaps .swap-row, #swaps .swap-quiet', { timeout: 8000 }).catch(() => fails.push(`${tag} theme: no suggestions drawn`));
         await p.waitForTimeout(700);

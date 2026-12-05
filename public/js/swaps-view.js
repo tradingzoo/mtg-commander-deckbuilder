@@ -63,10 +63,7 @@ function lede() {
   const budget = { budget: 'Budget', expensive: 'Expensive' }[data.budget];
   const filter = [b ? `Bracket ${b.number}` : 'all brackets', budget, data.commander?.num_decks ? `${Number(data.commander.num_decks).toLocaleString('en-US')} decks` : '']
     .filter(Boolean).join(', ');
-  const themes = Array.isArray(data.themes) ? data.themes : [];
-  const theme = themes.find(t => t.slug === data.theme);
-  $('#swapsLede').textContent = `Your ${mine.total} cards against the average ${data.commander?.name || data.slug} deck${theme ? ` built for ${theme.value}` : ''} (${filter}).`;
-  themePicker(themes, data.theme || '');
+  $('#swapsLede').textContent = `Your ${mine.total} cards against the average ${data.commander?.name || data.slug} deck (${filter}).`;
   // The commander's art (Scryfall's own art crop, shown at about its real size so it stays sharp), the artist named under it.
   const head = $('#swaps .head');
   const c = lookup(ctx.cards, searchedNames()[0] || '');
@@ -83,20 +80,22 @@ function lede() {
   credit.textContent = c?.art && c.artist ? `Art: ${c.artist}` : '';
 }
 
-// "Compare against": all decks, or one of EDHREC's themes for this commander (the most decks first, up to 10).
-// Picking one tells app.js through the cdb:theme event, and app.js gets that theme's average deck.
+// "Against all decks", or one of EDHREC's themes (directions) for this commander, the most decks first, up to 10.
+// It sits under Copy, so a phone's first screen still shows the swap and Copy. Picking one tells app.js through
+// the cdb:theme event, and app.js gets that theme's average deck and compares again.
 const MAX_THEMES = 10;
-function themePicker(themes, current) {
-  const wrap = $('#swapsThemeWrap');
+function themePicker() {
+  const themes = Array.isArray(ctx?.data?.themes) ? ctx.data.themes : [];
+  const current = ctx?.data?.theme || '';
   const shown = themes.slice(0, MAX_THEMES);
   if (current && !shown.some(t => t.slug === current)) { const t = themes.find(x => x.slug === current); if (t) shown.push(t); }
-  wrap.hidden = !shown.length;
-  if (!shown.length) return;
-  $('#swapsTheme').innerHTML = `<option value="">All decks</option>`
-    + shown.map(t => `<option value="${esc(t.slug)}"${t.slug === current ? ' selected' : ''}>${esc(t.value)} (${Number(t.count).toLocaleString('en-US')} decks)</option>`).join('');
-  $('#swapsTheme').value = current;
+  if (!shown.length) return '';
+  const opt = (slug, text) => `<option value="${esc(slug)}"${slug === current ? ' selected' : ''}>${esc(text)}</option>`;
+  return `<label class="swap-theme"><span class="sr">Compare your list against all decks or one direction (an EDHREC theme)</span>
+    <select id="swapsTheme">${opt('', 'Against all decks')}${shown.map(t => opt(t.slug, `Against ${t.value} decks (${Number(t.count).toLocaleString('en-US')})`)).join('')}</select></label>`;
 }
-$('#swapsTheme').addEventListener('change', (e) => {
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'swapsTheme') return;
   const t = (ctx?.data?.themes || []).find(x => x.slug === e.target.value) || null;
   document.dispatchEvent(new CustomEvent('cdb:theme', { detail: t ? { slug: t.slug, value: t.value, count: t.count } : { slug: null } }));
 });
@@ -228,6 +227,7 @@ function draw() {
     top.push(strip(r));
     top.push(`<p class="swap-count">${esc(countLine(r))}</p>`);
     top.push(`<div class="swap-acts"><button type="button" class="btn small dark" id="swapsCopy">Copy the list</button>${hiddenButton(r)}</div>`);
+    top.push(themePicker());
     top.push(...leftoverLines(r).map(x => `<p class="swap-left">${esc(x)}</p>`));
   } else {
     const msg = quietLine(r);
@@ -235,6 +235,7 @@ function draw() {
       ${msg ? `<p class="swap-count">${esc(msg)}</p>` : ''}
       ${leftoverLines(r).map(x => `<p class="swap-left">${esc(x)}</p>`).join('')}
       ${hiddenButton(r) ? `<div class="swap-acts">${hiddenButton(r)}</div>` : ''}
+      ${themePicker()}
     </div>`);
   }
   const nums = barsCard(r.gaps, r.recount, r.gaps.mv);
@@ -262,6 +263,7 @@ function drawWaiting(message, isError) {
   const gaps = findGaps(avg, mine);
   $('#swapsBody').innerHTML = `<div class="swap-top"><p class="status${isError ? ' error' : ''}" role="status">${esc(message)}</p>`
     + (isError ? '<div class="swap-acts"><button type="button" class="btn small dark" id="swapsRetry">Try again</button></div>' : '')
+    + themePicker()
     + `</div><div class="swap-grid">${barsCard(gaps, [], gaps.mv)}</div>`;
 }
 

@@ -505,3 +505,11 @@ test('adds: inside a synergy step, a card that interacts comes first, then the c
   assert.ok(bomb.why.includes('Less played: few decks run it, so opponents expect it less.'), bomb.why.join(' | '));
   assert.equal(r.find(s => s.name === 'Chaos Warp').lessPlayed, false);
 });
+
+test('cuts: a role the list runs extra of keeps one extra; the cuts do not push the list all the way to the average', () => {
+  // Tutors 2 against 0, removal 0 against 2, right size: one tutor makes room, the other stays (1 over is the player's choice).
+  const r = swaps({ target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'],
+    main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
+  assert.equal(r.cuts.filter(c => c.roles.includes('Tutors')).length, 1, names(r.cuts).join(', '));
+  assert.match(r.cuts[0].why[0], /Tutors: 2 now, 1 after the swaps, the average runs 0\./);
+});
