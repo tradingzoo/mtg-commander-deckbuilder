@@ -13,13 +13,13 @@ npm run dev      # live data   → http://localhost:3000
 npm run mock     # built-in test data, no internet needed
 npm test         # card roles, bracket signals, decklist parsing, API routes
 npm run test:layout  # layout bot: phones 320-412 px, tablet, landscape (needs Playwright)
-npm run test:pages   # plain visit at 375/975/1366 px to any page the layout bot does not open (needs Playwright)
+npm run test:pages   # plain visit to every page at 375/975/1366 px; each must open and fit the screen (needs Playwright)
 npm run walk -- <url> <outDir>  # page walk at 375/975/1366 px: pictures and a log to read (needs Playwright)
 ```
 
 ## Automatic checks
 
-Every pull request, and every change to `main`, runs three things on GitHub by itself (`.github/workflows/checks.yml`): `npm test`, the layout bot, and a plain visit to any page in `public/` that the layout bot does not open yet (`test/pages.cjs`), so a new page is never passed unseen. On a pull request, look for the line **Tests and layout checks**. Other lines there, such as Vercel's, say nothing about the tests.
+Every pull request, and every change to `main`, runs three things on GitHub by itself (`.github/workflows/checks.yml`): `npm test`, the layout bot, and a plain visit to every page in `public/` at 375, 975 and 1366 px (`test/pages.cjs`), so a new page is never passed unseen and no page may be wider than a laptop screen. On a pull request, look for the line **Tests and layout checks**. Other lines there, such as Vercel's, say nothing about the tests.
 
 - Green: all three passed.
 - Red: something failed. Do not merge until you have read why. The run's Summary page says in plain words what failed, and whether it was the change or the check's own setup. If it was the setup, run the check again ("Re-run jobs"). If it stops the same way twice, the check needs fixing and the change is still unchecked.

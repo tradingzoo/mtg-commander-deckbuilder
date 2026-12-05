@@ -1,9 +1,10 @@
-// A plain visit for every page in public/ that the layout bot (test/layout.js) does not open.
-// The check on every pull request runs this, so a page added later is never passed without being opened.
-// For each such page, on the test-data server at 375, 975 and 1366 px: it must load, every file it asks
-// this site for must arrive, it must print no script error, and it must not be wider than the screen.
-// Pages the layout bot opens are left to the layout bot, which uses them the way a person would.
-// When a new page gets its own steps in test/layout.js, it drops off this list by itself.
+// A plain visit to every page in public/, at 375, 975 and 1366 px, on the test-data server.
+// The check on every pull request runs this, so a page added later is never passed without being opened, and
+// every page is measured at laptop widths too (the layout bot, test/layout.js, may stop at a smaller width).
+// For each page at each size: it must load, every file it asks this site for must arrive, it must print no
+// script error, and it must not be wider than the screen.
+// The layout bot goes further on the pages it opens: it uses them the way a person would. This visit only
+// looks at each page as it first opens.
 //
 // Usage: npm run test:pages        prints "PAGES PASSED: ..." or "PAGES FAILED:" and its list; exits 0 or 1.
 const { chromium } = require('playwright');
@@ -14,21 +15,13 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const PORT = 3457;
 const SIZES = [[375, 812], [975, 800], [1366, 768]];
-const bot = fs.readFileSync(path.join(root, 'test', 'layout.js'), 'utf8');
 const all = fs.readdirSync(path.join(root, 'public')).filter(f => f.endsWith('.html')).sort();
-// "Opened by the layout bot" = test/layout.js names the page in an address or a quoted list, such as
-// /find.html` or 'find-sealed'. A word in a comment does not count. index.html is opened as "/".
-const opened = f => {
-  const name = f.replace(/\.html$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (new RegExp('[\'"`/]' + name + '(\\.html)?[\'"`?#]').test(bot)) return true;
-  return f === 'index.html' && /\$\{PORT\}\/[`'"?#]/.test(bot);
-};
-const todo = all.filter(f => !opened(f));
+const todo = all;
 
 (async () => {
   if (!todo.length) {
-    console.log(`PAGES PASSED: all ${all.length} pages in public/ are opened by the layout bot, so none needed a plain visit`);
-    return 0;
+    console.log('PAGES FAILED:\n  no pages found in public/');
+    return 1;
   }
   const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   await new Promise(r => setTimeout(r, 800));
@@ -60,6 +53,6 @@ const todo = all.filter(f => !opened(f));
   const uniq = [...new Set(fails)];
   console.log(uniq.length
     ? 'PAGES FAILED:\n  ' + uniq.join('\n  ')
-    : `PAGES PASSED: ${todo.length} page${todo.length > 1 ? 's' : ''} the layout bot does not open got a plain visit at ${SIZES.map(s => s[0]).join(', ')} px (${todo.join(', ')})`);
+    : `PAGES PASSED: all ${todo.length} pages opened and fit the screen at ${SIZES.map(s => s[0]).join(', ')} px (${todo.join(', ')})`);
   return uniq.length ? 1 : 0;
 })().then(code => process.exit(code), e => { console.log('PAGES FAILED:\n  the page check itself stopped: ' + (e && e.message ? e.message.split('\n')[0] : e)); process.exit(1); });

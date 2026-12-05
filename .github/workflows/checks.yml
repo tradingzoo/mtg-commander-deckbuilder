@@ -1,5 +1,5 @@
 # Runs by itself on every pull request and on every change to main: the unit tests, the layout bot, and a plain
-# visit to any page the layout bot does not open yet.
+# visit to every page at 375, 975 and 1366 px.
 # Green means all of them passed. Red means something failed: do not merge until you have read why. The run's
 # Summary page says in plain words what failed, and whether it was the change or the check's own setup.
 #
@@ -53,6 +53,9 @@ jobs:
       - name: Get the code
         id: code
         uses: actions/checkout@v7
+        with:
+          # The check only reads the code, so GitHub's access key is not left on the machine after this step.
+          persist-credentials: false
 
       - name: Set up Node
         id: node
@@ -111,7 +114,7 @@ jobs:
           # The bot must say it passed. Silence must not count as a pass.
           grep -q '^LAYOUT PASSED' test/out/layout.log
 
-      - name: Pages the layout bot does not open yet (a plain visit at 375, 975 and 1366 px)
+      - name: Every page at 375, 975 and 1366 px (a plain visit, and it must fit the screen)
         id: pages
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
@@ -152,7 +155,7 @@ jobs:
               echo "## Passed"
               echo "- Unit tests: $(grep -E '^(# |ℹ )pass ' test/out/unit.log | sed -E 's/^(# |ℹ )pass //') passed, none failed."
               echo "- Layout bot: $(grep '^LAYOUT PASSED' test/out/layout.log)."
-              echo "- Other pages: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
+              echo "- Page check: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
               if [ -f test/out/layout-first-try.log ]; then echo "- Note: the layout bot failed on its first try and passed on its second. That is a flaky check, worth a look."; fi
             else
               if [ "$verdict" = failed ]; then
@@ -202,7 +205,7 @@ jobs:
                 echo "- Layout bot did not run."
               fi
               if [ "$PAGES" = failure ]; then
-                echo "### A page the layout bot does not open failed its plain visit"
+                echo "### A page failed its plain visit (it did not open, had an error, or was wider than the screen)"
                 if [ -n "$(failed_list PAGES test/out/pages.log)" ]; then
                   echo '```'; failed_list PAGES test/out/pages.log | sed -n '1,40p'; echo '```'
                 elif [ -n "$(stopped test/out/pages.log)" ]; then
@@ -212,7 +215,7 @@ jobs:
                   echo '```'; tail -n 15 test/out/pages.log; echo '```'
                 fi
               elif [ "$PAGES" = success ]; then
-                echo "- Other pages passed: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
+                echo "- Page check passed: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
               else
                 echo "- The page check did not run."
               fi
