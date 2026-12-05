@@ -190,7 +190,12 @@ test('GET /api/sealed: a store or TCGplayer being down still returns the rest', 
 });
 
 test('Sealed/Deals pages: type groups, search and the deals cut-off', async () => {
-  const { pick, kindGroup } = await import('../public/js/find-sealed.js');
+  const { pick, kindGroup, bigGap } = await import('../public/js/find-sealed.js');
+  // A row half price or more under the US price asks the reader to check the US price (5 Dec: a sold-out kit at 67.7% under led the Deals page).
+  assert.equal(bigGap({ discountPct: 67.7 }), true);
+  assert.equal(bigGap({ discountPct: 50 }), true);
+  assert.equal(bigGap({ discountPct: 49.9 }), false);
+  assert.equal(bigGap({ discountPct: null }), false);
   assert.equal(kindGroup('collector-box'), 'box');
   assert.equal(kindGroup('play-pack'), 'pack');
   assert.equal(kindGroup('commander-deck'), 'commander');
