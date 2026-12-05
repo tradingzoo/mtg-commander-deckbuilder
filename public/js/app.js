@@ -3,7 +3,7 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
-import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, themeWord, mentions } from './directions.js';
+import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -98,7 +98,7 @@ $('#search').addEventListener('submit', async (e) => {
   // (or remembered from the last visit). A different commander starts at all decks.
   const fromChip = nextTheme !== undefined;
   const last = store.get('last');
-  const theme = fromChip ? nextTheme
+  let theme = fromChip ? nextTheme
     : themeFromInput(input) || (state.commander ? (state.commander.slug === slug ? state.theme : null)
       : (last?.theme && slugFromInput(last.input || '') === slug ? last.theme : null)) || null;
   nextTheme = undefined;
@@ -113,18 +113,33 @@ $('#search').addEventListener('submit', async (e) => {
     const params = new URLSearchParams({ slug });
     if (bracket) params.set('bracket', bracket);
     if (budget) params.set('budget', budget);
-    const themed = new URLSearchParams(params);
-    if (theme) themed.set('theme', theme);
-    // With a direction, all decks at the same filters come too: the page compares the two.
-    const [data, allData] = await Promise.all([
-      api(`/api/edhrec?${themed}`),
-      theme ? api(`/api/edhrec?${params}`).catch(() => null) : Promise.resolve(null),
-    ]);
+    // All decks first: it lists the directions EDHREC has at these filters, and the page compares against it.
+    let note = '';
+    let data = await api(`/api/edhrec?${params}`);
+    let allData = null;
+    const themeName = (t) => (data.themes || []).concat(state.commander?.themes || []).find(x => x.slug === t)?.value || t.replace(/-/g, ' ');
+    // A direction kept from another bracket or budget, or from an old link, that EDHREC has no decks for here.
+    const goBack = (t) => { note = `No ${themeName(t)} decks for these filters, so this shows all decks.`; theme = null; };
+    if (theme && !(data.themes || []).some(t => t.slug === theme)) goBack(theme);
+    if (theme) {
+      const themed = new URLSearchParams(params);
+      themed.set('theme', theme);
+      try {
+        allData = data;
+        data = await api(`/api/edhrec?${themed}`);
+      } catch (err) {
+        if (!/no ".*" decks/i.test(err.message)) throw err;
+        data = allData; allData = null; goBack(theme);
+      }
+    }
 
     const entries = parseDecklist(data.deck.join('\n'));
     const allEntries = allData ? parseDecklist(allData.deck.join('\n')) : [];
     setStatus(status, `Looking up ${new Set([...entries, ...allEntries].map(x => x.name)).size} cards on Scryfall…`);
     const missing = await loadCards([...entries, ...allEntries].map(x => x.name));
+    // Pictures for the cards that define the direction (some are not in either average deck).
+    if (allData) await loadCards(definingCards(data.cards, allData.cards, { exclude: commandersOf(data, input) }).map(c => c.name)).catch(() => []);
+    if (state.commander?.slug !== data.slug) dirAll = false;
 
     state.commander = data;
     state.lastInput = input;
@@ -143,7 +158,9 @@ $('#search').addEventListener('submit', async (e) => {
 
     render();
     if (fromChip) setStatus($('#status'), '');
-    setStatus(status, missing.length ? `Done. ${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : '');
+    setStatus(status, [note, missing.length ? `${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : ''].filter(Boolean).join(' '));
+    if (note && !fromChip) setStatus($('#dirStatus'), note);
+    else if (!fromChip) setStatus($('#dirStatus'), '');
     $('#results').hidden = false;
     $('#sectionLinks').hidden = false;   // the header links only work once the sections exist
     if (!fromChip) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -404,40 +421,53 @@ function renderDirection() {
   const themes = data.themes || [];
   const allCount = state.all ? state.all.data.commander.num_decks : data.commander.num_decks;
   const sel = state.theme;
-  $('#dirEyebrow').textContent = `Directions · ${data.commander.name || data.slug}`;
+  const c = data.commander;
+  $('#dirHead').innerHTML = `${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : ''}
+    <div><p class="eyebrow">Directions</p><h2 id="dirTitle">${esc(c.name || data.slug)}</h2>
+    <p class="muted">Pick how you want to build it. Everything below, from the land count to the curve, follows your pick.</p></div>`;
   const chip = (slug, label, count) => `<button type="button" class="chip" data-theme="${esc(slug)}" aria-pressed="${(slug || null) === sel ? 'true' : 'false'}">${esc(label)}${count ? `<small>${Number(count).toLocaleString()}</small>` : ''}</button>`;
   // The chosen direction always shows, even when it is past the first eight.
   const shown = dirAll ? themes : themes.filter((t, i) => i < DIR_SHOWN || t.slug === sel);
-  $('#dirChips').innerHTML = chip('', 'All decks', allCount) + shown.map(t => chip(t.slug, t.value, t.count)).join('');
+  $('#dirChips').innerHTML = chip('', 'All decks', allCount) + shown.map(t => chip(t.slug, t.value, t.count)).join('')
+    + (themes.length ? '' : '<p class="note">EDHREC lists no directions for this commander at these filters.</p>');
   $('#dirMore').hidden = dirAll || themes.length <= shown.length;
   $('#dirMore').textContent = `More directions (${themes.length - shown.length})`;
-  if (!themes.length) $('#dirChips').insertAdjacentHTML('beforeend', '<p class="note">EDHREC lists no directions for this commander yet.</p>');
 
   const b = bracketById(data.bracket);
   const where = [b ? `Bracket ${b.number}` : '', data.budget ? ({ budget: 'budget', expensive: 'expensive' }[data.budget]) : ''].filter(Boolean).join(', ');
   if (!sel) {
-    $('#dirInfo').innerHTML = `<p class="muted">Showing all ${allCount ? Number(allCount).toLocaleString() + ' ' : ''}decks${where ? ` (${esc(where)})` : ''}. Pick a direction to see what changes and the cards that define it.</p>`;
+    $('#dirInfo').innerHTML = `<p class="muted">Showing all ${allCount ? Number(allCount).toLocaleString() + ' ' : ''}decks${where ? ` (${esc(where)})` : ''}. Pick a direction to see what it changes and the cards that define it.</p>`;
     return;
   }
   const n = themeDecks();
-  const lines = [`<h3>${esc(themeLabel())} <small>${n ? `${Number(n).toLocaleString()} deck${n === 1 ? '' : 's'}` : ''}${where ? ` · ${esc(where)}` : ''}</small></h3>`];
+  const all = state.all;
+  const defining = all && n >= TINY_SAMPLE ? definingCards(data.cards, all.data.cards, { exclude: commandersOf(data) }) : [];
+  const lead = defining.map(d => lookup(cardCache, d.name)).find(card => card?.art);
+  const lines = [`<div class="dirtop">${lead ? `<figure><img src="${esc(lead.art)}" alt="" loading="lazy"><figcaption>${esc(lead.name)}${lead.artist ? ` · art by ${esc(lead.artist)}` : ''}</figcaption></figure>` : ''}
+    <div><h3>${esc(themeLabel())}</h3><p class="muted">${n ? `${Number(n).toLocaleString()} deck${n === 1 ? '' : 's'} built this way` : ''}${where ? ` · ${esc(where)}` : ''}${all ? ` · out of ${Number(all.data.commander.num_decks || 0).toLocaleString()}` : ''}</p></div></div>`];
   if (n && n < SMALL_SAMPLE) lines.push(`<p class="warnline">Only ${n} deck${n === 1 ? '' : 's'} built this way, so these numbers are rough.</p>`);
-  if (state.all) {
-    const a = state.all.summary, t = state.avg;
+  if (all) {
+    const a = all.summary, t = state.avg;
     const rows = metrics().filter(r => !r.group && !r.sub && !/^Bracket floor|^Cards \(/.test(r.label))
       .map(r => ({ label: r.label, a: r.get(a), b: r.get(t), mv: r.label === 'Average mana value' }));
     // The direction's own word first ("Cards about Equipment"), whenever either deck has any.
     const word = themeWord(themeLabel());
-    const about = (list) => list.reduce((n, e) => n + (commandersOf(data).includes(e.name) ? 0 : mentions(lookup(cardCache, e.name), word) ? e.qty : 0), 0);
-    const own = word ? { label: `Cards about ${themeLabel()}`, a: about(state.all.entries), b: about(state.avgEntries || []) } : null;
+    const about = (list) => list.reduce((k, e) => k + (commandersOf(data).includes(e.name) ? 0 : mentions(lookup(cardCache, e.name), word) ? e.qty : 0), 0);
+    const own = word ? { label: `Cards about ${themeLabel()}`, a: about(all.entries), b: about(state.avgEntries || []) } : null;
     const moved = [...(own && (own.a || own.b) ? [{ ...own, d: own.b - own.a }] : []), ...shifts(rows)];
-    lines.push('<h4>What this direction changes</h4>');
+    const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '±') + fmt(Math.abs(Number(d.toFixed(2))));
+    lines.push('<h4>What it changes, against all decks</h4>');
     lines.push(moved.length
-      ? `<ul class="shiftlist">${moved.map(r => `<li><span>${esc(r.label)}</span><b>${fmt(r.a)} → ${fmt(r.b)}</b><i class="${r.d > 0 ? 'up' : 'down'}">${r.d > 0 ? '+' : '−'}${fmt(Math.abs(Number(r.d.toFixed(2))))}</i></li>`).join('')}</ul>`
-      : '<p class="note">No row moves by 2 or more cards against all decks.</p>');
-    const defining = definingCards(data.cards, state.all.data.cards, { exclude: commandersOf(data) });
-    if (defining.length) {
-      lines.push(`<h4>Cards that define it</h4><ul class="defining">${defining.map(c => `<li><span>${esc(c.name)}</span><small>${pct(c.here)} of ${esc(themeLabel())} decks · ${pct(c.everywhere)} of all</small></li>`).join('')}</ul>`);
+      ? `<ul class="tiles">${moved.map(r => `<li><b>${sign(r.d)}</b><span>${esc(r.label)}</span><small>${fmt(r.a)} → ${fmt(r.b)}</small></li>`).join('')}</ul>`
+      : '<p class="note">Nothing moves by 2 or more cards against all decks.</p>');
+    if (n && n < TINY_SAMPLE) {
+      lines.push(`<p class="note">Too few decks to say which cards define it.</p>`);
+    } else if (defining.length) {
+      lines.push(`<h4>Cards that define it</h4><ul class="defgrid">${defining.map(d => {
+        const card = lookup(cardCache, d.name);
+        const img = card?.image ? `<img src="${esc(card.image)}"${card.image_normal ? ` srcset="${esc(card.image)} 146w, ${esc(card.image_normal)} 488w" sizes="(max-width: 480px) 45vw, 170px"` : ''} alt="" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>';
+        return `<li>${img}<span>${esc(d.name)}</span><small>${pct(d.here)} of these decks<br>${d.under ? 'under ' : ''}${pct(d.everywhere)} of all decks</small></li>`;
+      }).join('')}</ul>`);
     }
   } else {
     lines.push('<p class="note">All decks could not be loaded, so the changes are not shown. Try again in a minute.</p>');
@@ -451,8 +481,10 @@ function setTheme(slug) {
   slug = slug || null;
   if (!state.commander || slug === state.theme || $('#go').disabled) return false;
   nextTheme = slug;
-  // Search again for the commander on screen, even if the box now holds something else.
+  // Search again for the commander on screen, at the filters on screen, even if the form now holds something else.
   if (state.lastInput != null) $('#commander').value = state.lastInput;
+  $('#bracket').value = state.commander.bracket || '';
+  $('#budget').value = state.commander.budget || '';
   $('#search').requestSubmit();
   return true;
 }

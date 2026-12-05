@@ -24,20 +24,25 @@ test('directions: shifts keep moves of 2+ cards (0.25 mana value), biggest first
   assert.equal(shifts([{ label: 'Average mana value', a: 3, b: 3.2, mv: true }]).length, 0);
 });
 
-test('directions: defining cards are the furthest above their share in all decks', () => {
-  const all = [{ name: 'A', decks: 50, of: 100 }, { name: 'B', decks: 10, of: 100 }, { name: 'C', decks: 30, of: 100 }];
+test('directions: defining cards lead with what shows up most times more often, not with staples', () => {
+  const all = [{ name: 'Staple', decks: 65, of: 100 }, { name: 'Niche', decks: 10, of: 100 }, { name: 'Low', decks: 30, of: 100 },
+    { name: 'Small', decks: 3, of: 100 }, { name: 'Flat', decks: 52, of: 100 }];
   const theme = [
-    { name: 'A', decks: 6, of: 10 },   // 60% vs 50%: +10
-    { name: 'B', decks: 8, of: 10 },   // 80% vs 10%: +70
-    { name: 'C', decks: 2, of: 10 },   // under 25% of the direction: out
-    { name: 'D', decks: 5, of: 10 },   // not in all decks' list: +50
+    { name: 'Staple', decks: 8, of: 10 },   // 80% vs 65%: 1.2 times
+    { name: 'Niche', decks: 4, of: 10 },    // 40% vs 10%: 4 times
+    { name: 'Low', decks: 2, of: 10 },      // under 25% of the direction: out
+    { name: 'Missing', decks: 5, of: 10 },  // not on the all-decks list: under its 3% floor
+    { name: 'Flat', decks: 6, of: 10 },     // 60% vs 52%: under 10 points, out
     { name: 'Cmd', decks: 10, of: 10 },
   ];
   const out = definingCards(theme, all, { exclude: ['Cmd'] });
-  assert.deepEqual(out.map(c => c.name), ['B', 'D', 'A']);
-  assert.equal(Math.round(out[0].everywhere * 100), 10);
-  assert.equal(Math.round(out[0].here * 100), 80);
-  assert.deepEqual(definingCards([{ name: 'A', decks: 52, of: 100 }], all).map(c => c.name), [], 'a +2% move is not a defining card');
+  assert.deepEqual(out.map(c => c.name), ['Missing', 'Niche', 'Staple']);
+  assert.equal(out[0].under, true);
+  assert.equal(Math.round(out[0].everywhere * 100), 3, 'a missing card shows the list floor, not 0%');
+  assert.equal(out[1].under, false);
+  assert.equal(Math.round(out[1].here * 100), 40);
+  assert.deepEqual(definingCards(theme, [], { exclude: ['Cmd'] }).map(c => c.name).slice(0, 1), ['Staple'], 'no all-decks list: every card is "under 1%"');
+  assert.deepEqual(definingCards(null, all), []);
 });
 
 test('directions: gems are lesser-played but tied to the commander, never sorted by play count', () => {

@@ -174,3 +174,14 @@ test('edhrec: bad and unknown directions', async () => {
     assert.match(r.body.error, /no "zombies" decks for this commander with those filters\. Pick another direction, or All decks\./);
   } finally { globalThis.fetch = real; }
 });
+
+test('edhrec: a direction page with no decks at these filters (only the commander line) is a 404', async () => {
+  const real = globalThis.fetch;
+  const empty = { deck: { commander_v2: [['Krenko, Mob Boss', 1]], cards: {} }, container: { json_dict: { card: { name: 'Krenko, Mob Boss' } } } };
+  globalThis.fetch = async (url, init) => (String(url).includes('/core/goblins') ? new Response(JSON.stringify(empty), { status: 200 }) : real(url, init));
+  try {
+    const r = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&bracket=core&theme=goblins' });
+    assert.equal(r.status, 404);
+    assert.match(r.body.error, /no "goblins" decks/);
+  } finally { globalThis.fetch = real; }
+});

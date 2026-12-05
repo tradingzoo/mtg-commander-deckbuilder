@@ -305,10 +305,13 @@ footer a { color: var(--brand-2); }
 .tag.link { background: #f3e6c8; color: var(--mine); }
 .listings li > div.price { flex: none; } /* long prices ("A$1,299.95") never squeeze into the name column */
 
-/* Direction picker (EDHREC themes): chips with deck counts, what the direction changes, the cards that define it */
+/* Direction picker (EDHREC themes): the commander, chips with deck counts, the chosen direction's art and
+   numbers, and pictures of the cards that define it */
 .dirsec { padding-block: 1.25rem .25rem; }
-.dircard h2 { font-size: clamp(1.6rem, 5vw, 2.1rem); margin-bottom: .35rem; }
-.chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+.dirhead { display: flex; gap: 1rem; align-items: flex-start; }
+.dirhead img { width: 76px; flex: none; border-radius: 6px; box-shadow: 0 2px 8px rgba(31, 35, 29, .18); }
+.dirhead h2 { font-size: clamp(1.6rem, 5vw, 2.2rem); margin-bottom: .35rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
 .chip { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: .5rem .95rem; border-radius: 999px;
   border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); font: 600 .95rem/1.1 var(--f-body); cursor: pointer; }
 .chip small { font-weight: 500; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -318,19 +321,30 @@ footer a { color: var(--brand-2); }
 .chip:disabled { opacity: .6; cursor: progress; }
 .dircard #dirMore { margin-top: .25rem; }
 .dircard #dirStatus { margin-top: .4rem; }
-.dirinfo { display: flex; flex-direction: column; gap: .6rem; }
-.dirinfo h3 { font: 400 1.45rem/1.15 var(--f-display); }
-.dirinfo h3 small { font: 500 .9rem/1 var(--f-body); color: var(--muted); margin-left: .25rem; }
-.dirinfo h4 { font: 500 .74rem/1 var(--f-label); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); margin: .6rem 0 0; }
+.dirinfo { display: flex; flex-direction: column; gap: .7rem; }
+.dirtop { display: flex; flex-direction: column; gap: .8rem; }
+.dirtop figure { margin: 0; position: relative; border-radius: 10px; overflow: hidden; background: var(--surface); }
+.dirtop figure img { display: block; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; }
+.dirtop figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.2rem .8rem .5rem; font-size: .78rem; color: #fff;
+  background: linear-gradient(to top, rgba(15, 26, 22, .75), rgba(15, 26, 22, 0)); }
+.dirtop h3 { font: 400 clamp(1.7rem, 5vw, 2.2rem)/1.05 var(--f-display); }
+.dirtop p { margin-top: .2rem; }
+.dirinfo h4 { font: 500 .74rem/1 var(--f-label); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); margin: .7rem 0 0; }
 .warnline { color: var(--warn); font-weight: 600; }
-.shiftlist, .defining { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
-.shiftlist li, .defining li { display: flex; align-items: baseline; gap: .6rem; padding: .45rem 0; border-bottom: 1px solid var(--line); min-width: 0; }
-.shiftlist li:last-child, .defining li:last-child { border-bottom: 0; }
-.shiftlist span, .defining span { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.shiftlist b { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.shiftlist i { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
-.shiftlist i.up, .shiftlist i.down { color: var(--ink); } /* a change is neither good nor bad here */
-.defining small { flex: none; color: var(--muted); font-size: .85rem; text-align: right; }
-@media (max-width: 480px) { .defining li { flex-direction: column; gap: .1rem; } .defining small { text-align: left; } }
-@media (min-width: 900px) { .dirinfo .shiftlist, .dirinfo .defining { grid-template-columns: 1fr 1fr; column-gap: 2rem; } .shiftlist li:last-child, .defining li:last-child { border-bottom: 1px solid var(--line); } .defining li { flex-direction: column; gap: .1rem; } .defining small { text-align: left; } }
+.tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr)); gap: .6rem; }
+.tiles li { background: var(--hero-tint); border-radius: 10px; padding: .75rem .85rem; display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.tiles b { font: 700 1.9rem/1 var(--f-body); color: var(--brand); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.tiles span { font-weight: 600; overflow-wrap: anywhere; }
+.tiles small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.defgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem .8rem; }
+.defgrid li { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.defgrid img, .defgrid .noimg { width: 100%; height: auto; aspect-ratio: 146 / 204; border-radius: 4.75% / 3.4%; background: var(--surface); display: block; }
+.defgrid span { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.defgrid small { color: var(--muted); font-size: .82rem; line-height: 1.3; }
+@media (min-width: 700px) {
+  .dirhead img { width: 96px; }
+  .dirtop { flex-direction: row; align-items: center; gap: 1.2rem; }
+  .dirtop figure { flex: 0 0 46%; }
+  .defgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 #results { scroll-margin-top: 4.25rem; }

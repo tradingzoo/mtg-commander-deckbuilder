@@ -136,8 +136,10 @@ export default async function handler(req, res) {
     ]);
 
     const deck = deckLines(avg.body?.deck);
-    if (!deck.length) {
-      const status = avg.status === 404 || avg.status === 403 || cmd.status === 404 || cmd.status === 403 ? 404 : 502;
+    // EDHREC answers a direction it has no decks for at these filters with 200 and only the commander line.
+    const empty = deck.length <= Math.max(1, commanderNames(avg.body?.deck).length);
+    if (!deck.length || (theme && empty)) {
+      const status = (theme && empty && deck.length) || avg.status === 404 || avg.status === 403 || cmd.status === 404 || cmd.status === 403 ? 404 : 502;
       const filtered = bracket || budget ? ' with those filters' : '';
       return send(res, status, {
         error: status !== 404 ? 'EDHREC did not respond properly. Try again in a minute.'

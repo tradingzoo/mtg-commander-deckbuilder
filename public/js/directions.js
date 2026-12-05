@@ -7,6 +7,8 @@ export const GEM_RULES = { maxShare: 0.15, minSynergy: 0.03, minDecks: 3 };
 // (at 15% of 20 decks a card would have to be in 3 or fewer decks to count, so small samples find nothing).
 export const GEM_MIN_SAMPLE = 40;
 export const SMALL_SAMPLE = 10;
+// Below this many decks a direction's card list is too thin to say which cards define it.
+export const TINY_SAMPLE = 5;
 
 // The direction in an EDHREC link: .../commanders/dain-of-the-ancient-halls/upgraded/equipment -> "equipment".
 // Any path part after the commander that is not a bracket, a budget or "decks".
@@ -31,16 +33,23 @@ export function shifts(rows, limit = 6) {
     .slice(0, limit);
 }
 
-// Cards that set a direction apart: in at least 25% of its decks, and the most above their share in all decks.
-export function definingCards(themeCards, allCards, { limit = 8, minShare = 0.25, exclude = [] } = {}) {
-  const all = new Map((allCards || []).map(c => [c.name.toLowerCase(), share(c)]));
+// Cards that set a direction apart: in at least 25% of its decks, at least 10 points above their share in all
+// decks, ranked by how many times more often they show up here (so a staple everyone plays does not lead).
+// A card missing from the all-decks list is under that list's lowest share (`floor`): "under 3% of all".
+export function definingCards(themeCards, allCards, { limit = 8, minShare = 0.25, minBoost = 0.1, exclude = [] } = {}) {
+  const list = allCards || [];
+  const all = new Map(list.map(c => [c.name.toLowerCase(), share(c)]));
+  const floor = list.length ? Math.max(0.01, Math.min(...list.map(share).filter(x => x > 0))) : 0.01;
   const skip = new Set(exclude.map(n => frontFace(n).toLowerCase()));
   return (themeCards || [])
     .filter(c => share(c) >= minShare && !skip.has(frontFace(c.name).toLowerCase()))
-    .map(c => ({ ...c, here: share(c), everywhere: all.get(c.name.toLowerCase()) ?? 0 }))
-    .map(c => ({ ...c, boost: c.here - c.everywhere }))
-    .filter(c => c.boost >= 0.05)
-    .sort((x, y) => y.boost - x.boost || x.name.localeCompare(y.name))
+    .map(c => {
+      const known = all.has(c.name.toLowerCase());
+      const everywhere = known ? all.get(c.name.toLowerCase()) : floor;
+      return { ...c, here: share(c), everywhere, under: !known, times: share(c) / Math.max(everywhere, 0.01) };
+    })
+    .filter(c => c.here - c.everywhere >= minBoost)
+    .sort((x, y) => y.times - x.times || y.here - x.here || x.name.localeCompare(y.name))
     .slice(0, limit);
 }
 

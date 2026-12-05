@@ -95,12 +95,20 @@ try {
       await p.waitForFunction(() => document.querySelector('.chip[data-theme="goblins"]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.chip').disabled, null, { timeout: 5000 })
         .catch(() => fails.push(`${tag} tapping a direction did not select it`));
       const dir = await p.evaluate(() => ({ info: document.querySelector('#dirInfo').innerText, cmdr: document.querySelector('#cmdr').textContent, facts: document.querySelector('#facts').textContent, ev: window.__themes.at(-1) }));
-      if (!/What this direction changes/i.test(dir.info) || !/Cards that define it/i.test(dir.info) || !/Goblin Chieftain/.test(dir.info)) fails.push(`${tag} direction details missing: "${dir.info.replace(/\s+/g, ' ').slice(0, 120)}"`);
+      if (!/What it changes/i.test(dir.info) || !/Cards that define it/i.test(dir.info) || !/Goblin Chieftain/.test(dir.info)) fails.push(`${tag} direction details missing: "${dir.info.replace(/\s+/g, ' ').slice(0, 120)}"`);
       if (!/Direction: Goblins/.test(dir.cmdr) || !/4,100/.test(dir.facts)) fails.push(`${tag} the page does not follow the direction (commander card or facts)`);
       if (dir.ev?.slug !== 'goblins' || dir.ev?.count !== 4100) fails.push(`${tag} cdb:theme event wrong: ${JSON.stringify(dir.ev)}`);
       const dirSpill = await spill(p, w);
       if (dirSpill.length) fails.push(`${tag} direction card spills: ${dirSpill.join(', ')}`);
       await p.screenshot({ path: `${out}${tag}-direction.png`, fullPage: false });
+      // A direction kept while the bracket changes, where EDHREC has none: the page falls back to all decks and says so.
+      await p.selectOption('#bracket', 'core');
+      await p.click('#go');
+      await p.waitForFunction(() => /No Goblins decks for these filters/.test(document.querySelector('#status').textContent) && document.querySelector('.chip[data-theme=""]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5000 })
+        .catch(() => fails.push(`${tag} a direction missing at the new bracket did not fall back to all decks with a note`));
+      await p.selectOption('#bracket', '');
+      await p.click('#go');
+      await p.waitForSelector('#dirChips .chip[data-theme="burn"]', { timeout: 5000 });
       await p.click('#dirChips .chip[data-theme="burn"]');
       await p.waitForFunction(() => /rough/.test(document.querySelector('#dirInfo').textContent), null, { timeout: 5000 }).catch(() => fails.push(`${tag} a direction with 8 decks gives no small-sample warning`));
       await p.click('#dirChips .chip[data-theme=""]');
