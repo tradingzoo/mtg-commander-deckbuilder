@@ -557,15 +557,15 @@ export function suggestSwaps(input) {
   const overLeft = ROWS.filter(k => now(k) >= GAP).map(k => ({ key: k, label: LABELS[k], count: count(k), avg: rows[k].avg }));
   // Why nothing else could go, from the cards that are left: the very rules the cut search used.
   const WHY_NOT = {
-    role: 'fills a role you need',
-    plan: plan ? `fits your ${plan.value} ${plan.word}` : '',
-    tribe: tribe ? `works for your ${tribePlural}` : '',
-    engine: `gives ${cmdrShort} more attacks`,
-    type: 'keeps a card type up',
-    land: 'is a land',
-    keep: 'is a keeper (protection, a Game Changer, a staple, one most of its decks run, or Keep)',
-    favourite: 'is a favourite',
-    gap: 'would open a gap',
+    role: 'a role you need',
+    plan: plan ? `your ${plan.value} ${plan.word}` : '',
+    tribe: tribe ? `your ${tribePlural}` : '',
+    engine: `${cmdrShort}'s attack engines`,
+    type: 'a card type that is short',
+    land: 'your lands',
+    keep: 'keepers (protection, Game Changers, staples, cards most of its decks run, Keep)',
+    favourite: 'your favourites',
+    gap: 'a gap a cut would open',
   };
   const GROUP = { under: 'type', protect: 'keep', core: 'keep', kept: 'keep', lean: 'keep' };
   const open = new Set(cutOptions().map(o => o.c.key));
@@ -636,11 +636,11 @@ export function countLine(r) {
   return `${moves}: ${lands}, and no swap opens a new gap or widens one.`;
 }
 
-// "each card left fills a role you need, uses your Equipment plan or protects your board"
+// "every card left is held by a role you need, your Equipment plan or your lands"
 function whyNot(r) {
   const b = r.blocked || [];
   if (!b.length) return 'no card is left that could go';
-  return `each card left ${b.length === 1 ? b[0] : `${b.slice(0, -1).join(', ')} or ${b[b.length - 1]}`}`;
+  return `every card left is held by ${b.length === 1 ? b[0] : `${b.slice(0, -1).join(', ')} or ${b[b.length - 1]}`}`;
 }
 
 // What the suggestions could not do, said plainly.

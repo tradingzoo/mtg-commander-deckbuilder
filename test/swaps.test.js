@@ -230,7 +230,7 @@ test('over size: cuts alone, and never the commander, a Game Changer, a staple, 
   assert.equal(r.cutsShort, 2);
   assert.equal(countLine(r), '3 out, none in: that leaves you at 12 cards, 2 over, and no swap opens a new gap or widens one.');
   // The line names only the reasons that really held the other cards back.
-  assert.deepEqual(leftoverLines(r), ['Your list is still 2 over 10. Nothing else can go: each card left fills a role you need, works for your Goblins, is a land or is a keeper (protection, a Game Changer, a staple, one most of its decks run, or Keep). Pick those 2 yourself.']);
+  assert.deepEqual(leftoverLines(r), ['Your list is still 2 over 10. Nothing else can go: every card left is held by a role you need, your Goblins, your lands or keepers (protection, Game Changers, staples, cards most of its decks run, Keep). Pick those 2 yourself.']);
   assert.equal(grouped(r.cuts, r).at(-1).title, 'To get down to 10 cards');
 });
 
@@ -250,7 +250,7 @@ test('a swap that would open a new gap of 2 or more is dropped, and the block sa
   assert.equal(r.cuts.length, 0);
   assert.equal(r.stop, 'pair');
   assert.deepEqual(r.unmet.map(u => [u.key, u.left]), [['Card draw', 2]]);
-  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). Nothing else can make room: each card left is a land, is a keeper (protection, a Game Changer, a staple, one most of its decks run, or Keep) or would open a gap.']);
+  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). Nothing else can make room: every card left is held by your lands, keepers (protection, Game Changers, staples, cards most of its decks run, Keep) or a gap a cut would open.']);
   // Without the kept cards the same add goes through, swapped for a spare artifact.
   const free = swaps({ ...W4, keep: [] });
   assert.equal(free.adds[0].name, 'Skullclamp');
@@ -611,12 +611,12 @@ test('the stop line names each real cause: a card type 2 or more short, and a fa
     keep: ['Sol Ring', 'Thought Vessel', 'Loxodon Warhammer', 'Bonesplitter'] };
   const r = swaps(W);
   assert.deepEqual(names(r.cuts), ['Final Fortune']);
-  assert.match(leftoverLines(r)[0], /^Still short: Enchantments \(2 more\)\. Nothing else can make room: each card left keeps a card type up, is a land or is a keeper/);
+  assert.match(leftoverLines(r)[0], /^Still short: Enchantments \(2 more\)\. Nothing else can make room: every card left is held by a card type that is short, your lands or keepers/);
   // The same list with the artifacts set as favourites instead of kept: the line says so.
   const f = swaps({ ...W, keep: [], always: W.keep });
   assert.deepEqual(names(f.cuts), ['Final Fortune']);
-  assert.match(leftoverLines(f)[0], /is a favourite\.$/);
-  assert.ok(!/a keeper/.test(leftoverLines(f)[0]));
+  assert.match(leftoverLines(f)[0], /your favourites\.$/);
+  assert.ok(!/keepers/.test(leftoverLines(f)[0]));
 });
 
 test('the stop line names the real reasons: a type 1 under can give a card when the add fills that type', () => {
@@ -671,7 +671,7 @@ test('a commander that wins by attacking keeps its engine: an extra combat is ne
     avg: ['5 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Settle the Wreckage', '1 Kindred Judgment', '1 Wrath of God'],
     side: ['1 Settle the Wreckage', '1 Kindred Judgment'], keep: ['Sol Ring', 'Thought Vessel'] });
   assert.deepEqual(names(r.cuts), ['Final Fortune']);
-  assert.match(leftoverLines(r)[0], /gives Dáin more attacks/);
+  assert.match(leftoverLines(r)[0], /Dáin's attack engines/);
 });
 
 test('a card the commander\'s own decks lean on is never cut for a surplus: The Arkenstone for Dáin', () => {
