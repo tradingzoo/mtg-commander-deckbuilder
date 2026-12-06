@@ -548,6 +548,7 @@ function coreInputs() {
     pool: data.cards || [], allPool: state.all ? state.all.data.cards : [],
     where: label ? `${bt}${short} ${label} decks` : `${bt}${short} decks`, allWhere: `all ${bt}${short} decks`,
     loved: [...loved], gems: [...gemPicks()], defining, dirLabel: label, short,
+    gemsFromAll: Boolean(gemCandidates(data, state.all?.data)[0]?.fromAll),
     colourWord: (data.commander.color_identity || []).join('/') || 'colourless',
   };
 }

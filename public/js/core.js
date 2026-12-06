@@ -65,7 +65,7 @@ export function buildCore(input) {
   const {
     commanders = [], colours = [], size = 99, card = () => null, targets = {}, avgEntries = [],
     pool = [], allPool = [], where = 'decks', allWhere = 'decks', loved = [], gems = [], defining = [],
-    dirLabel = '', short = 'the commander', colourWord = '',
+    dirLabel = '', short = 'the commander', colourWord = '', gemsFromAll = false,
   } = input || {};
   const notes = [];
   const chosen = new Map();   // key -> { name, qty, group, reason, card, roles, type }
@@ -99,7 +99,9 @@ export function buildCore(input) {
 
   // 1-3. Your picks, then the direction's key cards.
   for (const n of loved) { const s = statOf(n); tryPick(n, 'Your picks', `You love it${s ? ` · ${say(s)}` : ''}`); }
-  for (const n of gems) { const s = statOf(n); tryPick(n, 'Your picks', `Hidden gem you picked${s ? ` · ${say(s)}` : ''}`); }
+  // A small direction's gems come from all decks' numbers (as the gem list says), so their reason uses those numbers.
+  const allStat = (n) => { const a = allPool.find(x => x.name.toLowerCase() === String(n).toLowerCase()); return a ? { ...a, where: allWhere } : null; };
+  for (const n of gems) { const s = (gemsFromAll && allStat(n)) || statOf(n); tryPick(n, 'Your picks', `Hidden gem you picked${s ? ` · ${say(s)}` : ''}`); }
   for (const d of defining) {
     tryPick(d.name, 'Defines the direction', `Defines ${dirLabel}: in ${pctText(d.here)} of these decks, ${d.atLeast ? `at least ${Math.floor(d.everywhere * 100)}%` : pctText(d.everywhere)} of ${allWhere}`);
   }

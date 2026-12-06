@@ -110,6 +110,9 @@ test('core: partners leave 98 slots; a short pool says what is short and pads wi
   const withAll = buildCore({ ...base, pool: tiny, allPool: POOL, loved: [], gems: [], defining: [] });
   assert.ok(!withAll.notes.some(n => /extra basic/.test(n)));
   assert.match(withAll.cards.find(c => c.name === 'ramp 4').reason, /of Bracket 3 decks/);
+  // A small direction's gems are told with all decks' numbers, the ones the gem list used.
+  const small = buildCore({ ...base, pool: tiny, allPool: POOL, gems: ['dwarf 2'], gemsFromAll: true, loved: [], defining: [] });
+  assert.match(small.cards.find(c => c.name === 'dwarf 2').reason, /^Hidden gem you picked · in 38% of Bracket 3 decks/);
 });
 
 test('core: banned, off-colour and unknown picks are named, and too many picks say which gave way', () => {
