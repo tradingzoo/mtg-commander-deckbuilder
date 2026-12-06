@@ -184,6 +184,17 @@ export const EDHREC = {
     container: { json_dict: { card: { name: 'Thrasios, Triton Hero // Tymna the Weaver', sanitized: 'thrasios-triton-hero-tymna-the-weaver', color_identity: ['G', 'W', 'U', 'B'], num_decks: 11615 } } },
   },
   'average-decks/krenko': { redirect: '/average-decks/krenko-mob-boss' },
+  // A second commander in three colours, for the saved-decks layout bot (test/layout-decks.js).
+  'average-decks/chulane-teller-of-tales': {
+    header: 'Average Deck for Chulane, Teller of Tales',
+    deck: ['1 Chulane, Teller of Tales', '1 Sol Ring', '1 Arcane Signet', '1 Cultivate', '1 Llanowar Elves', '1 Swords to Plowshares',
+      '1 Path to Exile', '1 Beast Within', '1 Counterspell', '1 Rhystic Study', '1 Harmonize', '1 Command Tower', '1 Toxic Deluge', '30 Mountain'],
+    container: { json_dict: { card: { name: 'Chulane, Teller of Tales', sanitized: 'chulane-teller-of-tales', color_identity: ['G', 'W', 'U'], num_decks: 15230 } } },
+  },
+  'commanders/chulane-teller-of-tales': {
+    creature: 34, instant: 8, sorcery: 7, artifact: 8, enchantment: 6, land: 36, basic: 12, nonbasic: 24,
+    container: { json_dict: { card: { name: 'Chulane, Teller of Tales', sanitized: 'chulane-teller-of-tales', color_identity: ['G', 'W', 'U'], num_decks: 15230 } } },
+  },
 };
 
 // Commander Spellbook variants (trimmed real shapes from find-my-combos, 2026-11-16).
