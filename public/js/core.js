@@ -5,7 +5,7 @@ import { primaryType, rolesOf, frontFace } from './classify.js';
 // Pure: no page, no network. Node-testable.
 
 export const FILL_ROLES = ['Ramp', 'Card draw', 'Removal', 'Board wipes'];
-export const GROUPS = ['Your picks', 'Defines the direction', 'Ramp', 'Card draw', 'Removal', 'Board wipes', 'Creatures', 'Other spells', 'Lands'];
+export const GROUPS = ['Your picks', 'Goes with your cards', 'Defines the direction', 'Ramp', 'Card draw', 'Removal', 'Board wipes', 'Creatures', 'Other spells', 'Lands'];
 const BASIC_OF = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
 const BASIC_NAMES = new Set(['plains', 'island', 'swamp', 'mountain', 'forest', 'wastes',
   'snow-covered plains', 'snow-covered island', 'snow-covered swamp', 'snow-covered mountain', 'snow-covered forest', 'snow-covered wastes']);
@@ -66,8 +66,9 @@ export function buildCore(input) {
     commanders = [], colours = [], size = 99, card = () => null, targets = {}, avgEntries = [],
     pool = [], allPool = [], where = 'decks', allWhere = 'decks', loved = [], gems = [], defining = [],
     dirLabel = '', short = 'the commander', colourWord = '', gemsFromAll = false,
+    links = [], lovedWhy = {}, sampleNote = '',
   } = input || {};
-  const notes = [];
+  const notes = sampleNote ? [sampleNote] : [];
   const chosen = new Map();   // key -> { name, qty, group, reason, card, roles, type }
   const skip = new Set(commanders.map(key));
   const statOf = (name) => {
@@ -98,12 +99,19 @@ export function buildCore(input) {
   };
 
   // 1-3. Your picks, then the direction's key cards.
-  for (const n of loved) { const s = statOf(n); tryPick(n, 'Your picks', `You love it${s ? ` · ${say(s)}` : ''}`); }
+  for (const n of loved) { const s = statOf(n); tryPick(n, 'Your picks', `You love it${lovedWhy[n] ? ` · ${lovedWhy[n]}` : ''}${s ? ` · ${say(s)}` : ''}`); }
   // A small direction's gems come from all decks' numbers (as the gem list says), so their reason uses those numbers.
   const allStat = (n) => { const a = allPool.find(x => x.name.toLowerCase() === String(n).toLowerCase()); return a ? { ...a, where: allWhere } : null; };
   for (const n of gems) { const s = (gemsFromAll && allStat(n)) || statOf(n); tryPick(n, 'Your picks', `Hidden gem you picked${s ? ` · ${say(s)}` : ''}`); }
-  for (const d of defining) {
-    tryPick(d.name, 'Defines the direction', `Defines ${dirLabel}: in ${pctText(d.here)} of these decks, ${d.atLeast ? `at least ${Math.floor(d.everywhere * 100)}%` : pctText(d.everywhere)} of ${allWhere}`);
+  // What the loved cards link to (stage 2): one-card-away combo pieces, cards played with both, cards that tie them in.
+  // Quietly skipped when they can't go in (off-colour, banned): they are suggestions, not picks.
+  for (const l of links) {
+    if (!usable(l.name)) continue;
+    add(l.name, 'Goes with your cards', l.reason);
+  }
+  // Key cards only when real decks back them: at least 3 of the direction's decks.
+  for (const d of defining.filter(x => !(Number(x.decks) < 3))) {
+    tryPick(d.name, 'Defines the direction', `Defines ${dirLabel}: in ${pctText(d.here)} of these decks${d.decks ? ` (${d.decks})` : ''}, ${d.atLeast ? (Math.floor(d.everywhere * 100) >= 1 ? `at least ${Math.floor(d.everywhere * 100)}% of ${allWhere}` : `not in EDHREC's list for ${allWhere}`) : `${pctText(d.everywhere)} of ${allWhere}`}`);
   }
   if (leftOut.length) notes.push(`Left out: ${leftOut.join(', ')}.`);
 
@@ -116,7 +124,7 @@ export function buildCore(input) {
   let over = nonlands().length - nonlandSlots;
   if (over > 0) {
     const dropped = [];
-    for (const group of ['Defines the direction', 'Your picks']) {
+    for (const group of ['Defines the direction', 'Goes with your cards', 'Your picks']) {
       const list = [...chosen.values()].filter(e => e.group === group && e.type !== 'Land').reverse();
       for (const e of list) { if (over <= 0) break; chosen.delete(key(e.name)); dropped.push(e.name); over -= 1; }
     }
@@ -181,10 +189,23 @@ export function buildCore(input) {
     add(n, 'Creatures', `Creature · ${say(s) || `fits ${short}`}`);
   }
   if (creatureCount() < wantCreatures && room() > 0) notes.push(`Creatures: ${creatureCount()} of the ${wantCreatures} the average ${dirLabel || short} deck runs; EDHREC lists no more.`);
-  for (const n of spellCands(() => true)) {
+  // The rest by fit: non-creatures first once the creature count is met, so the core keeps the direction's balance.
+  const rest = spellCands(() => true);
+  const restOrder = creatureCount() >= wantCreatures
+    ? [...rest.filter(n => (card(n).primary_type || primaryType(card(n).type_line)) !== 'Creature'), ...rest.filter(n => (card(n).primary_type || primaryType(card(n).type_line)) === 'Creature')]
+    : rest;
+  for (const n of restOrder) {
     if (room() <= 0) break;
+    if (chosen.has(key(n))) continue;
     const s = statOf(n);
-    add(n, 'Other spells', `Fits ${dirLabel || short} · ${say(s)}`);
+    const isCreature = (card(n).primary_type || primaryType(card(n).type_line)) === 'Creature';
+    add(n, isCreature ? 'Creatures' : 'Other spells', `${isCreature ? 'Creature' : `Fits ${dirLabel || short}`} · ${say(s)}`);
+  }
+  // Over the creature number: say why (picks and role cards that are creatures, such as Dwarves that make Treasure).
+  if (creatureCount() > wantCreatures + 2) {
+    const fromRoles = nonlands().filter(e => e.type === 'Creature' && FILL_ROLES.includes(e.group)).length;
+    const fromPicks = nonlands().filter(e => e.type === 'Creature' && ['Your picks', 'Goes with your cards', 'Defines the direction'].includes(e.group)).length;
+    notes.push(`Creatures: ${creatureCount()}, more than the ${wantCreatures} in the average ${dirLabel || short} deck, because ${fromRoles} of the ramp, draw, removal and wipe cards${fromPicks ? ` and ${fromPicks} of your picks and key cards` : ''} are creatures.`);
   }
 
   // Basics: to the land count, plus any slots the card lists could not fill.

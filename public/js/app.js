@@ -534,12 +534,12 @@ function coreInputs() {
   const data = state.commander;
   const label = themeLabel();
   const commanders = commandersOf(data, state.lastInput);
-  const short = shortName(data.commander.name || data.slug, { commander: true });
+  const short = commanders.map(n => shortName(n, { commander: true })).join(' + ') || shortName(data.commander.name || data.slug, { commander: true });
   const b = bracketById(data.bracket);
   const bt = b ? `Bracket ${b.number} ` : '';
   const n = themeDecks();
   const defining = label && state.all && n >= TINY_SAMPLE
-    ? definingCards(data.cards, state.all.data.cards, { exclude: commanders, allDecks: Number(state.all.data.commander.num_decks) || 0 }) : [];
+    ? definingCards(data.cards, state.all.data.cards, { exclude: commanders, allDecks: Number(state.all.data.commander.num_decks) || 0 }).filter(d => !(Number(d.decks) < 3)) : [];
   const avg = state.avg;
   return {
     commanders, colours: data.commander.color_identity || [], size: 100 - commanders.length,
@@ -549,8 +549,33 @@ function coreInputs() {
     where: label ? `${bt}${short} ${label} decks` : `${bt}${short} decks`, allWhere: `all ${bt}${short} decks`,
     loved: [...loved], gems: [...gemPicks()], defining, dirLabel: label, short,
     gemsFromAll: Boolean(gemCandidates(data, state.all?.data)[0]?.fromAll),
+    ...coreLoveParts(short, label),
+    sampleNote: label && n < 20 ? `Only ${n} ${label} deck${n === 1 ? '' : 's'}${b ? ` at Bracket ${b.number}` : ''} on EDHREC: the numbers to fill and the key cards come from few decks, so treat them as rough.` : '',
     colourWord: (data.commander.color_identity || []).join('/') || 'colourless',
   };
+}
+// The cards the "Cards you love" panels link to each loved card, as core picks with reasons:
+// a one-card-away combo piece, then up to 3 cards played with both, then up to 2 cards that tie them together.
+function coreLoveParts(short, label) {
+  const links = [];
+  const lovedWhy = {};
+  const cmd = commanderCard();
+  const avgCards = (state.avgEntries || []).map(e => ({ card: lookup(cardCache, e.name), qty: e.qty }));
+  for (const name of loved) {
+    const card = lookup(cardCache, name);
+    if (!card || offOf(name).length) continue;
+    lovedWhy[name] = reasonLine(card, cmd, { commanderShort: short, dirLabel: label, avgCards });
+    const l = loveLinks.get(name.toLowerCase());
+    if (!l) continue;
+    const ls = shortName(card.name);
+    for (const c of l.combos.slice(0, 1)) links.push({ name: c.add, reason: `Completes a combo with ${c.with.map(n => shortName(n)).join(' + ')}${c.result ? `: ${c.result}` : ''} (Commander Spellbook)` });
+    for (const p of l.picks.slice(0, 3)) {
+      const x = p.lift >= 10 ? Math.round(p.lift) : Math.round(p.lift * 10) / 10;
+      links.push({ name: p.name, reason: `Goes with ${ls}: ${p.why ? `${p.why}, ` : ''}played with it ${x}× as often as usual on EDHREC` });
+    }
+    for (const t of l.ties.slice(0, 2)) links.push({ name: t.name, reason: `Ties ${TIE_WORDS[t.words[0]].label} to ${TIE_WORDS[t.words[1]].label} for ${ls}: ${t.label}` });
+  }
+  return { links, lovedWhy };
 }
 const coreKey = (i) => JSON.stringify([state.commander.slug, state.theme, state.commander.bracket, state.commander.budget, i.loved, i.gems]);
 
@@ -561,14 +586,15 @@ function renderCore() {
   const i = coreInputs();
   const label = themeLabel();
   const lovedOk = i.loved.filter(n => !offOf(n).length).length;
+  const linked = new Set(i.links.map(l => l.name.toLowerCase())).size;
   const bits = [
-    `${i.short}`,
-    lovedOk ? `${lovedOk} card${lovedOk === 1 ? '' : 's'} you love` : '',
+    i.commanders.map(n => shortName(n, { commander: true })).join(' + '),
+    lovedOk ? `${lovedOk} card${lovedOk === 1 ? '' : 's'} you love${linked ? ` with up to ${linked} card${linked === 1 ? '' : 's'} linked to them` : ''}` : '',
     label ? (i.defining.length ? `${i.defining.length} card${i.defining.length === 1 ? '' : 's'} that define ${label}` : '') : '',
     i.gems.length ? `${i.gems.length} gem${i.gems.length === 1 ? '' : 's'} you picked` : '',
   ].filter(Boolean);
   const list = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0];
-  $('#coreLede').textContent = `Starts from ${list}, then fills lands, ramp, card draw, removal, board wipes and creatures to the average ${label ? `${label} ` : ''}deck's own numbers, best fit first.`
+  $('#coreLede').textContent = `Starts from ${list}, then fills lands, ramp, card draw, removal and board wipes to the average ${label ? `${label} ` : ''}deck's own numbers, then creatures and the rest by best fit.`
     + (label ? '' : ' Pick a direction above to add the cards that define it.')
     + (i.gems.length ? '' : ' Tap "Add to core" on a hidden gem to put it in.');
   $('#coreOut').hidden = !core;
@@ -613,7 +639,7 @@ $('#coreGo').addEventListener('click', async () => {
   try {
     const i = coreInputs();
     // Every card the core could use is looked up once (in-colour checks, roles and legality need the rules text).
-    const names = [...new Set([...i.pool, ...i.allPool].map(c => c.name).concat(i.loved, i.gems, i.defining.map(d => d.name), i.avgEntries.map(e => e.name)))];
+    const names = [...new Set([...i.pool, ...i.allPool].map(c => c.name).concat(i.loved, i.gems, i.links.map(l => l.name), i.defining.map(d => d.name), i.avgEntries.map(e => e.name)))];
     const missing = names.filter(n => !lookup(cardCache, n));
     if (missing.length) setStatus(status, `Looking up ${missing.length} cards on Scryfall…`);
     await loadCards(missing);
@@ -654,8 +680,9 @@ $('#coreMoxgate').addEventListener('click', () => {
 });
 $('#coreMoxfield').addEventListener('click', () => {
   if (!core) return;
-  const short = shortName(core.commanders[0], { commander: true });
-  copyCore(moxfieldText(core.result, core.commanders), `Copied ${core.result.total + core.commanders.length} cards, commander first. Paste them into Moxfield's import box; if ${short} isn't set as the commander there, set it in the commander slot.`);
+  const names = core.commanders.map(n => shortName(n, { commander: true }));
+  const one = names.length === 1;
+  copyCore(moxfieldText(core.result, core.commanders), `Copied ${core.result.total + core.commanders.length} cards, ${one ? 'commander' : 'commanders'} first. Paste them into Moxfield's import box; if ${names.join(' and ')} ${one ? "isn't" : "aren't"} set as ${one ? 'the commander' : 'commanders'} there, set ${one ? 'it' : 'them'} in the commander slot.`);
 });
 
 $('#coreSave').addEventListener('click', () => {
@@ -667,7 +694,7 @@ $('#coreSave').addEventListener('click', () => {
   const r0 = readDecks(storage);
   if (r0.problem === 'blocked') return setStatus(status, 'This browser is blocking storage for this site, so the core was not saved. Private browsing can do that.', true);
   const data = state.commander;
-  const name = suggestName(r0.decks, `${shortName(data.commander.name || data.slug, { commander: true })} · ${themeLabel() || 'All decks'} core`);
+  const name = suggestName(r0.decks, `${core.commanders.map(n => shortName(n, { commander: true })).join(' + ')} · ${themeLabel() || 'All decks'} core`);
   const r = saveDeck(r0.decks, { kind: 'new' }, {
     name, text: moxgateText(core.result, core.commanders), input: state.lastInput,
     commander: data.commander?.name || data.slug, colors: data.commander?.color_identity || [],
@@ -708,6 +735,9 @@ let lovedFor = null;   // the commander slug `loved` belongs to
 const loveData = new Map();   // lowercase name -> /api/love answer, { loading } before, { error } on failure
 const lovePicsAsked = new Set();
 let loveCombos = { key: '', data: null };   // Commander Spellbook answer for the in-colour loved cards
+// What the "Cards you love" panels show for each loved card, for "Build the core": lowercase name ->
+// { picks: [{ name, why, lift }], ties: [{ name, label }], combos: [{ add, with, result }] }.
+const loveLinks = new Map();
 const loveKey = (slug) => `cdb.loved.${slug}`;
 
 function commanderCard() {
@@ -837,6 +867,7 @@ function renderLove() {
   });
   // lowercase card name -> the loved card it is shown under; every pick first, so a tie row never repeats one.
   const shownPicks = new Map(pickOwner);
+  loveLinks.clear();
   $('#lovePanels').innerHTML = order.map((name) => {
     const card = lookup(cardCache, name) || { name };
     const d = loveData.get(name.toLowerCase()) || { loading: true };
@@ -857,6 +888,8 @@ function renderLove() {
     else {
       const mine = lists.find(l => l.name === name);
       const picks = mine.picks;
+      const links = { picks: picks.map(p => ({ name: p.name, why: pickReason(lookup(cardCache, p.name), card, cmd), lift: p.lift })), ties: [], combos: [] };
+      loveLinks.set(name.toLowerCase(), links);
       wantPics.push(...picks.map(p => p.name).filter(n => !lookup(cardCache, n) && !lovePicsAsked.has(n.toLowerCase())));
       if (picks.length) {
         parts.push(`<h4>Lesser-played cards that go with both</h4><p class="lsub">How much more often players run each with ${esc(lshort)}, and its share of ${esc(dir[0]?.where || short)} decks.</p><ul class="ltiles scroll">${picks.map(p => {
@@ -880,6 +913,7 @@ function renderLove() {
         const fit = labelled.filter(t => !inAvg.has(frontFace(t.name).toLowerCase()) && !(statOf(t.name) && statOf(t.name).decks / statOf(t.name).of >= PICK_MAX_SHARE));
         const ties = fit.filter(t => !shownPicks.has(t.name.toLowerCase())).slice(0, MAX_PICKS);
         ties.forEach(t => shownPicks.set(t.name.toLowerCase(), lshort));
+        links.ties = ties.map(t => ({ name: t.name, label: t.label, words: d.tieWords }));
         // Why the row is empty, truthfully: shown under another loved card, all common already, or none at all.
         const elsewhere = [...new Set(fit.map(t => shownPicks.get(t.name.toLowerCase())).filter(Boolean))];
         const [cw, lw] = d.tieWords;
@@ -899,6 +933,7 @@ function renderLove() {
       }
       // Combos with this card.
       const cs = combos ? combosFor(card.name, combos) : [];
+      links.combos = cs.filter(c => !c.complete && c.missing?.length === 1).map(c => ({ add: c.missing[0], with: c.cards.filter(n => n !== c.missing[0]), result: c.results?.[0] || '' }));
       if (cs.length) {
         parts.push(`<h4>Combos</h4><ul class="lcombos">${cs.map(c => `<li><p><b>${esc(c.cards.map(n => shortName(n)).join(' + '))}</b>${c.complete ? '' : ` <span class="lpill">add ${esc(c.missing.map(n => shortName(n)).join(', '))}</span>`}</p><p>${esc(c.results[0] || '')}${c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">How it works</a>` : ''}</p></li>`).join('')}</ul>`);
       }

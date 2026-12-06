@@ -151,3 +151,37 @@ test('core: small helpers', () => {
   assert.equal(playable(null, ['R']), false);
   assert.equal(frontFace('Bloodline Keeper // Lord of Lineage'), 'Bloodline Keeper');
 });
+
+test('core: the loved cards\' links go in with their reasons; thin key cards and tiny samples are handled', () => {
+  const links = [
+    { name: 'kill 11', reason: 'Completes a combo with Mjölnir: Infinite damage (Commander Spellbook)' },
+    { name: 'dwarf 39', reason: 'Goes with Mjölnir: A Dwarf for Dáin, played with it 3.1× as often as usual on EDHREC' },
+    { name: 'Counterspell', reason: 'Goes with Mjölnir: off colour, never added' },
+  ];
+  const core = buildCore({ ...base, loved: ['Mjölnir, Storm Hammer'], lovedWhy: { 'Mjölnir, Storm Hammer': 'Mjölnir triggers when it attacks.' }, gems: [], links,
+    defining: [{ name: 'aura 25', here: 0.5, everywhere: 0.004, atLeast: true, decks: 2 }, { name: 'aura 26', here: 0.5, everywhere: 0.004, atLeast: true, decks: 4 }],
+    sampleNote: 'Only 7 Treasure decks: rough.' });
+  assert.equal(core.total, 99);
+  assert.equal(core.cards[0].reason, 'You love it · Mjölnir triggers when it attacks.');
+  const goes = core.cards.filter(c => c.group === 'Goes with your cards');
+  assert.deepEqual(goes.map(c => c.name), ['kill 11', 'dwarf 39']);
+  assert.match(goes[1].reason, /^Goes with Mjölnir: /);
+  assert.ok(!core.cards.some(c => c.name === 'Counterspell'));
+  // A key card in under 3 decks stays out; a lower bound under 1% is never printed as "at least 0%".
+  assert.ok(!core.cards.some(c => c.name === 'aura 25'));
+  assert.equal(core.cards.find(c => c.name === 'aura 26').reason, "Defines Equipment: in 50% of these decks (4), not in EDHREC's list for Bracket 3 decks");
+  assert.equal(core.notes[0], 'Only 7 Treasure decks: rough.');
+});
+
+test('core: once the creature number is met the rest are non-creatures; going over says why', () => {
+  const core = buildCore({ ...base, loved: [], gems: [], defining: [] });
+  const s = count(core);
+  assert.equal(s.types.Creature, 28);
+  // Ramp creatures push the count over: the note says so.
+  const rampers = Array.from({ length: 12 }, (_, i) => put({ name: `ramp dwarf ${i + 1}`, type_line: 'Creature — Dwarf', oracle_text: '{T}: Add {R}.', color_identity: ['R'] }))
+    .map((name, i) => ({ name, decks: 90, of: 200, synergy: 0.5 - i * 0.01 }));
+  const over = buildCore({ ...base, pool: [...rampers, ...POOL], targets: { ...TARGETS, creatures: 5 }, loved: [], gems: [], defining: [] });
+  const n = count(over).types.Creature;
+  assert.ok(n > 7);
+  assert.ok(over.notes.includes(`Creatures: ${n}, more than the 5 in the average Equipment deck, because 10 of the ramp, draw, removal and wipe cards are creatures.`), over.notes.join(' | '));
+});
