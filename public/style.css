@@ -399,8 +399,9 @@ footer a { color: var(--brand-2); }
   @media (max-width: 699px) {
     & { padding-top: 1rem; }
     .swap-side-label { margin-bottom: .3rem; }
-    .swap-strip { gap: .4rem; }
-    .swap-card > span { font-size: .72rem; letter-spacing: -.01em; }
+    .swap-strip { gap: .3rem; }
+    .swap-card { gap: .25rem; }
+    .swap-card > span { font-size: .72rem; line-height: 1.15; letter-spacing: -.01em; }
     .swap-count { font-size: .95rem; }
     /* Phone: the side label and the rows below give the reason, so the chips go to keep Copy on the first screen. */
     .swap-chip { display: none; }
@@ -409,8 +410,9 @@ footer a { color: var(--brand-2); }
     .swap-side ul:has(li:nth-child(6)) > li:nth-child(n+4):not(.swap-more-li) { display: none; }
     .swap-more-li { display: flex; align-items: center; }
     .swap-more { display: inline-flex; align-items: center; min-height: 40px; margin-top: .1rem; font-size: .82rem; font-weight: 600; color: var(--ink); }
-    .swap-top { gap: .6rem; }
-    > .wrap > .head .eyebrow { margin-bottom: .4rem; }
+    .swap-top { gap: .45rem; }
+    /* Phone: main's bottom bar is two rows tall, so the heading says it alone (no "Suggestions" line) and Copy stays on the first screen. */
+    > .wrap > .head .eyebrow { display: none; }
   }
   .swap-left { color: var(--muted); font-size: .92rem; text-wrap: pretty; }
   .swap-acts { display: flex; flex-wrap: wrap; gap: .6rem; }

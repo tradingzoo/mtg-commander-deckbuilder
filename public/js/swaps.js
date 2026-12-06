@@ -533,7 +533,8 @@ export function suggestSwaps(input) {
   for (const s of [...adds, ...cuts]) settle(s);
 
   // ---------- the recount ----------
-  const unmet = gaps.short.filter(g => need(g.key) > 0).map(g => ({ ...g, left: need(g.key) }));
+  // Still short only when 2 or more under after the swaps: 1 under reads level on the bars ("1 under, fine").
+  const unmet = gaps.short.filter(g => need(g.key) >= GAP).map(g => ({ ...g, left: need(g.key) }));
   const recount = ROWS.filter(touched).filter(k => added[k] !== cut[k]).map(k => ({ key: k, label: LABELS[k], before: rows[k].mine, after: count(k), avg: rows[k].avg }));
   const quiet = !gaps.short.length && !gaps.over.length && size.over === 0;
   // Rows still 2 or more over after the swaps: said plainly, since cutting only for a surplus is not done.

@@ -254,6 +254,9 @@ test('a swap that would open a new gap of 2 or more is dropped, and the block sa
   // Without the kept cards the same add goes through, swapped for a spare artifact.
   const free = swaps({ ...W4, keep: [] });
   assert.equal(free.adds[0].name, 'Skullclamp');
+  // Card draw is now level: nothing is "still short".
+  assert.deepEqual(free.unmet, []);
+  assert.ok(!leftoverLines(free).some(l => /Still short/.test(l)));
   assert.equal(free.cuts[0].type, 'Artifact');
 });
 
@@ -370,7 +373,8 @@ test('brackets: no fourth Game Changer in Bracket 3, nor with "All decks" for a 
   for (const bracket of [bracketByNumber(3), null]) {
     const r = swaps({ ...W9, bracket });
     assert.deepEqual(names(r.adds), ['Goblin Matron'], String(bracket?.number));
-    assert.deepEqual(leftoverLines(r), ["Still short: Tutors (1 more). Your sideboard and EDHREC's page hold no card for it that fits your colours and bracket."]);
+    // Tutors end 1 under: the bars call that level, so no "still short" line.
+    assert.deepEqual(leftoverLines(r), []);
   }
 });
 
@@ -607,7 +611,7 @@ test('the stop line names each real cause: a card type 2 or more short, and a fa
     keep: ['Sol Ring', 'Thought Vessel', 'Loxodon Warhammer', 'Bonesplitter'] };
   const r = swaps(W);
   assert.deepEqual(names(r.cuts), ['Final Fortune']);
-  assert.match(leftoverLines(r)[0], /^Still short: Card draw \(1 more\), Enchantments \(2 more\)\. Nothing else can make room: each card left would leave its card type under the average, is a land or is a keeper/);
+  assert.match(leftoverLines(r)[0], /^Still short: Enchantments \(2 more\)\. Nothing else can make room: each card left would leave its card type under the average, is a land or is a keeper/);
   // The same list with the artifacts set as favourites instead of kept: the line says so.
   const f = swaps({ ...W, keep: [], always: W.keep });
   assert.deepEqual(names(f.cuts), ['Final Fortune']);
@@ -626,8 +630,8 @@ test('the stop line names the real reasons: a type 1 under can give a card when 
   assert.deepEqual(names(r.adds), ['Ori, Plate Stacker']);
   assert.equal(r.cuts.length, 1);
   assert.equal(r.cuts[0].type, 'Creature');
-  // Board wipes still 1 short: the line names what really held the rest back.
-  assert.match(leftoverLines(r)[0], /^Still short: Board wipes \(1 more\)\./);
+  // Board wipes end 1 under, which the bars call level: no "still short" line.
+  assert.ok(!leftoverLines(r).some(l => /Still short/.test(l)));
 });
 
 test('Dáin counts Dwarves: no Dwarf is cut; and two directions within 3 cards are both protected', () => {
@@ -662,7 +666,7 @@ test('a commander that wins by attacking keeps its engine: an extra combat is ne
   // Final Fortune, with no such text, makes room for the one wipe that fits.
   const main = ['6 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Seize the Day', '1 Final Fortune'];
   const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 10, main,
-    avg: ['6 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Settle the Wreckage', '1 Kindred Judgment'],
+    avg: ['5 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Settle the Wreckage', '1 Kindred Judgment', '1 Wrath of God'],
     side: ['1 Settle the Wreckage', '1 Kindred Judgment'], keep: ['Sol Ring', 'Thought Vessel'] });
   assert.deepEqual(names(r.cuts), ['Final Fortune']);
   assert.match(leftoverLines(r)[0], /makes Dáin's attacks count more \(an extra combat, a doubled trigger or doubled damage\)/);
