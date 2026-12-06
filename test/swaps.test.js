@@ -113,7 +113,7 @@ test('cuts: the lowest synergy goes first, never the lowest share of decks', () 
   const r = swaps(W1);
   const c = r.cuts.find(x => x.name === 'Shared Animosity');
   assert.equal(c.group, 'room');
-  assert.equal(c.why[0], 'To make room for an add. Enchantments: you run 2, the average runs 2.');
+  assert.equal(c.why[0], 'To make room for Goblin Bombardment. Enchantments: still 2 after the swaps, the average runs 2.');
   assert.ok(!names(r.cuts).includes('Impact Tremors'));
 });
 
@@ -230,7 +230,7 @@ test('over size: cuts alone, and never the commander, a Game Changer, a staple, 
   assert.equal(r.cutsShort, 2);
   assert.equal(countLine(r), '3 out, none in: that leaves you at 12 cards, 2 over, and no swap opens a new gap or widens one.');
   // The line names only the reasons that really held the other cards back.
-  assert.deepEqual(leftoverLines(r), ['Your list is still 2 over 10. Nothing else can go: each card left fills a role you need, is a Goblin (Krenko counts them), is a land or is a keeper (board protection, a Game Changer, a staple or one you tapped Keep on). Pick those 2 yourself.']);
+  assert.deepEqual(leftoverLines(r), ['Your list is still 2 over 10. Nothing else can go: each card left fills a role you need, works for your Goblins, is a land or is a keeper (protection, a Game Changer, a staple, one most of its decks run, or Keep). Pick those 2 yourself.']);
   assert.equal(grouped(r.cuts, r).at(-1).title, 'To get down to 10 cards');
 });
 
@@ -250,7 +250,7 @@ test('a swap that would open a new gap of 2 or more is dropped, and the block sa
   assert.equal(r.cuts.length, 0);
   assert.equal(r.stop, 'pair');
   assert.deepEqual(r.unmet.map(u => [u.key, u.left]), [['Card draw', 2]]);
-  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). Nothing else can make room: each card left is a land, is a keeper (board protection, a Game Changer, a staple or one you tapped Keep on) or would open or widen a gap.']);
+  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). Nothing else can make room: each card left is a land, is a keeper (protection, a Game Changer, a staple, one most of its decks run, or Keep) or would open a gap.']);
   // Without the kept cards the same add goes through, swapped for a spare artifact.
   const free = swaps({ ...W4, keep: [] });
   assert.equal(free.adds[0].name, 'Skullclamp');
@@ -524,7 +524,7 @@ test('rows still 2 or more over after the swaps are named, with why nothing is c
   const r = swaps({ ...W7, main: ['6 Mountain', '1 Sol Ring', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors', '1 Bonesplitter', '1 Loxodon Warhammer'], keep: ['Bonesplitter', 'Loxodon Warhammer'] });
   assert.ok(r.adds.length && r.cuts.length);
   assert.deepEqual(r.overLeft.map(o => [o.key, o.count, o.avg]), [['Artifact', 3, 1]]);
-  assert.ok(leftoverLines(r).includes('Still over: Artifacts (3, average 1). Running more than the average is not a fault by itself: a card only goes to make room for an add.'));
+  assert.ok(leftoverLines(r).includes('Still over: Artifacts (3, average 1). That alone is no reason to cut.'));
 });
 
 test('adds: inside a synergy step, a card that interacts comes first, then the card fewer decks play; a rare one says so', () => {
@@ -611,11 +611,11 @@ test('the stop line names each real cause: a card type 2 or more short, and a fa
     keep: ['Sol Ring', 'Thought Vessel', 'Loxodon Warhammer', 'Bonesplitter'] };
   const r = swaps(W);
   assert.deepEqual(names(r.cuts), ['Final Fortune']);
-  assert.match(leftoverLines(r)[0], /^Still short: Enchantments \(2 more\)\. Nothing else can make room: each card left would leave its card type under the average, is a land or is a keeper/);
+  assert.match(leftoverLines(r)[0], /^Still short: Enchantments \(2 more\)\. Nothing else can make room: each card left keeps a card type up, is a land or is a keeper/);
   // The same list with the artifacts set as favourites instead of kept: the line says so.
   const f = swaps({ ...W, keep: [], always: W.keep });
   assert.deepEqual(names(f.cuts), ['Final Fortune']);
-  assert.match(leftoverLines(f)[0], /is one of your favourites\.$/);
+  assert.match(leftoverLines(f)[0], /is a favourite\.$/);
   assert.ok(!/a keeper/.test(leftoverLines(f)[0]));
 });
 
@@ -658,7 +658,9 @@ test('Dáin counts Dwarves: no Dwarf is cut; and two directions within 3 cards a
   const picked = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], themes, target: 19, main,
     avg,
     side: ['1 Settle the Wreckage', '1 Kindred Judgment'], theme: { slug: 'equipment', value: 'Equipment' } });
-  assert.deepEqual(picked.plan.plans.map(p => p.slug), ['equipment']);
+  // The picked one leads, and the list's own leading directions stay protected too.
+  assert.deepEqual(picked.plan.plans.map(p => p.slug), ['equipment', 'tokens']);
+  assert.equal(picked.plan.mixed, true);
 });
 
 test('a commander that wins by attacking keeps its engine: an extra combat is never cut for a count', () => {
@@ -669,5 +671,50 @@ test('a commander that wins by attacking keeps its engine: an extra combat is ne
     avg: ['5 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Settle the Wreckage', '1 Kindred Judgment', '1 Wrath of God'],
     side: ['1 Settle the Wreckage', '1 Kindred Judgment'], keep: ['Sol Ring', 'Thought Vessel'] });
   assert.deepEqual(names(r.cuts), ['Final Fortune']);
-  assert.match(leftoverLines(r)[0], /makes Dáin's attacks count more \(an extra combat, a doubled trigger or doubled damage\)/);
+  assert.match(leftoverLines(r)[0], /gives Dáin more attacks/);
+});
+
+test('a card the commander\'s own decks lean on is never cut for a surplus: The Arkenstone for Dáin', () => {
+  // Real text: an anthem, a card each end step, and a tutor (Seek the Heart). Tutors run 2 against 0 and card draw
+  // 3 against 1, so it is the plainest cut. EDHREC (6 Dec): 74% of Dáin decks, synergy +0.67. It stays, and the
+  // spare card-draw artifact goes instead.
+  const W = { commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 10,
+    main: ['5 Plains', '1 The Arkenstone // Seek the Heart', '1 Enlightened Tutor', '1 Skullclamp', '1 Mind Stone', '1 Sol Ring'],
+    avg: ['5 Plains', '1 Sol Ring', '1 Settle the Wreckage', '1 Kindred Judgment', '1 Mind Stone', '1 Thought Vessel'],
+    side: ['1 Settle the Wreckage', '1 Kindred Judgment'] };
+  const leaned = swaps({ ...W, pool: [played('The Arkenstone // Seek the Heart', 0.74, 0.669)] });
+  assert.deepEqual(names(leaned.cuts), ['Skullclamp']);
+  // Without EDHREC's numbers for it the same card can go: the rule above is what keeps it.
+  const unknown = swaps(W);
+  assert.ok(names(unknown.cuts).includes('The Arkenstone // Seek the Heart'), names(unknown.cuts).join(', '));
+});
+
+test('a cut names the add it makes room for, and a type refilled by that add says "still N"', () => {
+  // Urza's Incubator ("choose a creature type") works for Dáin's Dwarves, so it stays; with Godo it can go.
+  const W = { identity: ['R', 'W'], target: 10,
+    main: ['6 Plains', "1 Urza's Incubator", '1 Sol Ring', '1 Thought Vessel', '1 Final Fortune'],
+    avg: ['6 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Settle the Wreckage', '1 Kindred Judgment'],
+    side: ['1 Settle the Wreckage', '1 Kindred Judgment'], keep: ['Sol Ring', 'Thought Vessel'] };
+  const godo = swaps(W);
+  const fortune = godo.cuts.find(s => s.name === 'Final Fortune');
+  assert.ok(fortune, names(godo.cuts).join(', '));
+  assert.match(fortune.why[0], /^To make room for (Settle the Wreckage|Kindred Judgment)\./);
+  const dain = swaps({ ...W, commander: 'Dáin of the Ancient Halls' });
+  assert.equal(dain.tribe, 'Dwarf');
+  assert.ok(!names(dain.cuts).includes("Urza's Incubator"), names(dain.cuts).join(', '));
+  assert.ok(names(godo.cuts).includes("Urza's Incubator") || godo.cuts.length === 1);
+});
+
+test('an add says which sideboard card it went ahead of, and why', () => {
+  // Ramp runs 2 against 4. Arcane Signet (sideboard) is ramp only; the card that could go, The Arkenstone, also
+  // draws, and without a new card-draw card its cut would take Card draw down to level, which a role needs to keep.
+  // Mind Stone (EDHREC) is ramp and a card, so it takes the place, and says why the sideboard card did not.
+  const r = swaps({ identity: ['R', 'W'], target: 10,
+    main: ['5 Plains', '1 Sol Ring', '1 Thought Vessel', '1 The Arkenstone // Seek the Heart', '1 Enlightened Tutor', '1 Skullclamp'],
+    avg: ['6 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Mind Stone', '1 Arcane Signet'],
+    side: ['1 Arcane Signet'], pool: [played('Mind Stone', 0.4, 0.1)], keep: ['Sol Ring', 'Thought Vessel', 'Skullclamp'] });
+  assert.deepEqual(names(r.adds), ['Mind Stone']);
+  assert.deepEqual(names(r.cuts), ['The Arkenstone // Seek the Heart']);
+  assert.ok(r.adds[0].why.includes('Ahead of Arcane Signet from your sideboard: no card in your list could make room for it.'), r.adds[0].why.join(' | '));
+  assert.ok(!/^Ahead of/.test(r.adds[0].why[0]), 'the first line still says why the add fits');
 });

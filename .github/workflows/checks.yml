@@ -49,6 +49,7 @@ jobs:
       INSTALL_LIMIT: 6m
       BOT_LIMIT: 4m
       PAGES_LIMIT: 3m
+      SWAPS_LIMIT: 6m
     steps:
       - name: Get the code
         id: code
@@ -127,6 +128,20 @@ jobs:
           [ "$code" = 0 ] || exit "$code"
           # It must say it passed. Silence must not count as a pass.
           grep -q '^PAGES PASSED' test/out/pages.log
+
+      - name: Cut and add block (its own layout bot, 9 sizes and 3 states)
+        id: swaps
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          mkdir -p test/out
+          code=0
+          timeout -k 10s "$SWAPS_LIMIT" npm run test:swaps 2>&1 | tee test/out/swaps.log || code=$?
+          if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+            echo "STOPPED: the cut and add bot was still running after $SWAPS_LIMIT" | tee -a test/out/swaps.log
+          fi
+          [ "$code" = 0 ] || exit "$code"
+          # It must say it passed. Silence must not count as a pass.
+          grep -q '^SWAPS LAYOUT PASSED' test/out/swaps.log
 
       - name: Say what happened, in plain words
         if: ${{ !cancelled() }}
