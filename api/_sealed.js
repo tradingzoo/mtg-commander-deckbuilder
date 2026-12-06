@@ -155,8 +155,9 @@ export function findSet(title, index) {
 }
 
 // ---------- Is it out yet? ----------
-// A pre-order is a product whose release date is after today. The date comes from the store's own title
-// ("(Pre-Order - January 29, 2027)", "Pre-Order - November 2026"), else from the set's TCGplayer release date.
+// A pre-order is a product whose release date is after today. The date is the later of the set's TCGplayer
+// release date and a date in the store's title: a title's "(Pre-Order - January 29, 2027)" is often the
+// prerelease (the set is out 5 Feb), while "Secret Lair Bundle (Pre-Order - February 26, 2027)" ships after it.
 // "pre-order" in a product's web address proves nothing: stores keep that address after the set is out.
 // With no date at all, the store's own "preorder" tag decides.
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -174,9 +175,14 @@ export function setReleaseDate(set) {
   return days[0] || null;
 }
 
-// today: 'YYYY-MM-DD'. Out on its release day.
+// 'YYYY-MM-DD' today where the stores are.
+export function localDay(timeZone, at = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+}
+
+// today: 'YYYY-MM-DD' in the region's own time zone. Out on its release day.
 export function releaseInfo({ title, set, tagPreorder }, today) {
-  const date = titleReleaseDate(title) || setReleaseDate(set);
+  const date = [setReleaseDate(set), titleReleaseDate(title)].filter(Boolean).sort().pop() || null;
   if (date) return date > today ? { preorder: true, releases: date } : { preorder: false };
   return { preorder: !!tagPreorder };
 }
@@ -511,7 +517,7 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
     setProducts.set(set.key, lists.flat());
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay(au ? 'Australia/Brisbane' : 'Asia/Bangkok');
   const offers = all.map(o => {
     const k = sealedKind(o.title);
     const rel = releaseInfo(o, today);
