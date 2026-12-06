@@ -11,18 +11,23 @@ export const MAX_PICKS = 6;
 const TYPES = {
   dwarf: 'Dwarves', dragon: 'Dragons', goblin: 'Goblins', elf: 'Elves', zombie: 'Zombies',
   vampire: 'Vampires', angel: 'Angels', wizard: 'Wizards', knight: 'Knights', soldier: 'Soldiers',
+  ninja: 'Ninjas', sliver: 'Slivers', merfolk: 'Merfolk', dinosaur: 'Dinosaurs', pirate: 'Pirates',
+  spirit: 'Spirits', faerie: 'Faeries', cat: 'Cats', rat: 'Rats', squirrel: 'Squirrels', demon: 'Demons',
+  hydra: 'Hydras', giant: 'Giants', ally: 'Allies', werewolf: 'Werewolves', wolf: 'Wolves', snake: 'Snakes',
+  rogue: 'Rogues', cleric: 'Clerics', shaman: 'Shamans', berserker: 'Berserkers', samurai: 'Samurai',
+  phyrexian: 'Phyrexians', eldrazi: 'Eldrazi', myr: 'Myr', thopter: 'Thopters', treefolk: 'Treefolk', horror: 'Horrors',
 };
-const typeRe = (t) => new RegExp(`\\b(?:${t}|${TYPES[t].toLowerCase()})\\b`, 'i');
+// "non-Human" and "non-Dragon" are not about the type.
+const typeRe = (t) => new RegExp(`(?<!non-)\\b(?:${t}|${TYPES[t].toLowerCase()})\\b`, 'i');
 function cap(x) { return x ? x[0].toUpperCase() + x.slice(1) : x; }
 
 // "a Dwarf", "Equipment", "an artifact": what a card is, in a sentence.
 export function aWord(w) {
-  if (TYPES[w]) return `a ${w[0].toUpperCase()}${w.slice(1)}`;
-  if (w === 'artifact') return 'an artifact';
-  if (w === 'vehicle') return 'a Vehicle';
-  return TIE_WORDS[w]?.label || w;
+  if (TYPES[w]) return TYPE_A(w);
+  return TIE_WORDS[w]?.a || TIE_WORDS[w]?.label || w;
 }
 const typeIn = (t) => new RegExp(`—[^/]*\\b${t}\\b`, 'i');
+const TYPE_A = (t) => `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t[0].toUpperCase()}${t.slice(1)}`;
 
 // The fixed word list. care: rules text that cares about the thing. is: the card itself is one.
 // has: a card in a deck that this word would count (for "the average deck has N ...").
@@ -49,14 +54,62 @@ export const TIE_WORDS = {
     clause: '(t:equipment or o:equipment or o:equipped)',
   },
   vehicle: {
-    label: 'Vehicles', noun: 'Vehicles',
+    label: 'Vehicles', noun: 'Vehicles', a: 'a Vehicle',
     care: /\bvehicles?\b|\bcrew\b/i, is: /\bVehicle\b/, has: (c) => /\bVehicle\b/.test(c.type_line || ''),
     clause: '(t:vehicle or o:vehicle)',
   },
   artifact: {
-    label: 'artifacts', noun: 'artifacts',
+    label: 'artifacts', noun: 'artifacts', a: 'an artifact',
     care: /\bartifacts?\b/i, is: /\bArtifact\b/, has: (c) => /\bArtifact\b/.test(c.type_line || ''),
     clause: 'o:artifact',
+  },
+  spells: {
+    label: 'instants and sorceries', noun: 'instants and sorceries', a: 'an instant or sorcery',
+    // Your own spells: an opponent's noncreature spell (Esper Sentinel's tax) is not it.
+    care: /\binstant (?:or|and) sorcery\b|\bwhenever you cast a noncreature spell\b|\bnoncreature spells? you cast\b/i, is: /\b(?:Instant|Sorcery)\b/,
+    has: (c) => /\b(?:Instant|Sorcery)\b/.test(c.type_line || ''),
+    clause: '(o:"instant or sorcery" or o:"instant and sorcery" or o:"you cast a noncreature spell")',
+  },
+  enchantment: {
+    label: 'enchantments', noun: 'enchantments', a: 'an enchantment',
+    care: /\benchantments?\b/i, is: /\bEnchantment\b/, has: (c) => /\bEnchantment\b/.test(c.type_line || ''),
+    clause: '(o:"enchantment spell" or o:"enchantments you control" or o:"enchantment card")',
+  },
+  land: {
+    label: 'lands', noun: 'lands', a: 'a land',
+    // Fetching a basic land is ramp, not caring about lands.
+    care: /\blandfall\b|\badditional lands?\b|\bplay lands?\b|\bland cards? from your graveyard\b|\blands? (?:you control )?enters?\b|\bwhenever a land\b/i,
+    is: /\bLand\b/, has: (c) => /\bLand\b/.test(c.type_line || ''),
+    clause: '(o:landfall or o:"additional land" or o:"land card" or o:"play lands")',
+  },
+  death: {
+    label: 'creatures dying and sacrifice', noun: 'cards that sacrifice or die for value', a: 'a card with its own death or sacrifice effect',
+    // Death triggers, sacrifice payoffs, and sacrifice outlets ("Sacrifice a Goblin: ...").
+    care: /\bdies\b|\bdying\b|\bwhenever (?:you|a player) sacrifices?\b|\bsacrifices? (?:another|a|an|one or more) (?:creature|permanent|artifact)\b|\bsacrifice another\b|\bsacrifice (?:a|an|another) [\w-]+(?: creature)?:/i,
+    isCard: (t) => /\bsacrifice CARDNAME\b|\bwhen(?:ever)? CARDNAME dies\b/i.test(t),
+    has: (c) => /\bsacrifice (?:this|another)\b|\bdies\b/i.test(c.oracle_text || ''),
+    clause: '(o:dies or o:"sacrifice another" or o:"whenever you sacrifice")',
+  },
+  draw: {
+    label: 'drawing cards', noun: 'cards that draw', a: 'a card that draws cards',
+    care: /\bwhenever you draw\b|\bwhenever a player draws\b/i,
+    isCard: (t, card) => rolesOf(card).has('Card draw'),
+    has: (c) => rolesOf(c).has('Card draw'),
+    clause: '(o:"whenever you draw" or o:"draw a card")',
+  },
+  mana: {
+    label: 'nonland mana sources', noun: 'mana rocks and mana creatures', a: 'a nonland mana source',
+    care: /\bnonland permanent[^.]*\bfor mana\b|\btap (?:a|an) (?:artifact|creature)[^.]*\bfor mana\b/i,
+    isCard: (t, card) => !/\bLand\b/.test(card.type_line || '') && /\{T\}(?:, [^:]*)?: Add\b/.test(t),
+    has: (c) => !/\bLand\b/.test(c.type_line || '') && /\{T\}(?:, [^:]*)?: Add\b/.test(c.oracle_text || ''),
+    clause: '(o:"for mana" t:artifact)',
+  },
+  life: {
+    label: 'gaining life', noun: 'cards that gain life', a: 'a card that gains life',
+    care: /\bwhenever you gain life\b|\bif you would gain life\b|\bwhenever you gain\b/i,
+    isCard: (t) => /\blifelink\b|\byou gain (?:\d+|x|one|two|three|that much) life\b|\bgain (?:\d+|x) life\b/i.test(t),
+    has: (c) => /\blifelink\b|\bgain \w+ life\b/i.test(c.oracle_text || ''),
+    clause: '(o:"whenever you gain life" or o:lifelink)',
   },
   token: {
     label: 'creature tokens', noun: 'cards that make creature tokens',
@@ -64,9 +117,11 @@ export const TIE_WORDS = {
     clause: 'o:"creature token"',
   },
   counters: {
-    label: '+1/+1 counters', noun: 'cards that use +1/+1 counters',
-    care: /\+1\/\+1 counters?/i, has: (c) => /\+1\/\+1 counters?/i.test(c.oracle_text || ''),
-    clause: 'o:"+1/+1 counter"',
+    label: 'counters', noun: 'cards that use counters',
+    // Not a stun or shield counter put on an opponent's creature: counters on your own things, or proliferate.
+    care: /\bproliferate\b|\+1\/\+1 counters?|\bloyalty counters?\b|\bone or more counters\b|\bcounters? on (?:each|a|target|another) (?:creature|permanent)s? you control\b|\bcounters? on permanents you control\b/i,
+    has: (c) => /\bproliferate\b|\+1\/\+1 counters?|\bone or more counters\b/i.test(c.oracle_text || ''),
+    clause: '(o:proliferate or o:"counter on" or o:"counters on")',
   },
   attack: {
     label: 'attacking', noun: 'creatures',
@@ -75,7 +130,7 @@ export const TIE_WORDS = {
   },
 };
 // Order = priority: the more specific a word, the more it says about a card.
-const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicle', 'artifact', 'token', 'counters', 'attack'];
+const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicle', 'artifact', 'spells', 'enchantment', 'land', 'death', 'mana', 'draw', 'life', 'token', 'counters', 'attack'];
 
 // Rules text without reminder text ("(It's an artifact with ...)") and without the card's own name.
 function text(card) {
@@ -90,11 +145,14 @@ function text(card) {
   return t;
 }
 
+// Destroying or exiling "target artifact or enchantment" is removal, not caring about artifacts.
+const careText = (t) => t.replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, ' ');
+
 // What a card's rules text cares about, most specific first (at most 3).
 // An Equipment's own "equipped creature" and "Equip {2}" lines are about itself, so they don't count.
 export function caresAbout(card) {
   if (!card) return [];
-  let t = text(card);
+  let t = careText(text(card));
   const ownEquipment = /\bEquipment\b/.test(card.type_line || '');
   if (ownEquipment) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
   if (/\bVehicle\b/.test(card.type_line || '')) t = t.replace(/^crew\b.*$/gim, ' ');
@@ -104,11 +162,13 @@ export function caresAbout(card) {
 // True when the card's own rules text cares about the word (no limit of three, unlike caresAbout).
 export function caresWord(card, w) {
   if (!card || !TIE_WORDS[w]) return false;
-  let t = text(card);
+  let t = careText(text(card));
   if (/\bEquipment\b/.test(card.type_line || '')) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
   return TIE_WORDS[w].care.test(t);
 }
-const isWord = (card, w) => Boolean(TIE_WORDS[w]?.is && TIE_WORDS[w].is.test(card?.type_line || ''));
+const isWord = (card, w) => Boolean(card && TIE_WORDS[w] && ((TIE_WORDS[w].is && TIE_WORDS[w].is.test(card.type_line || '')) || (TIE_WORDS[w].isCard && TIE_WORDS[w].isCard(ownText(card), card))));
+// The card's own abilities: an ability it gives other things in quotes (Goldspan's Treasures) is not what it is.
+function ownText(card) { return text(card).replace(/"[^"]*"/g, ' '); }
 
 // What a card from the tie search really has to do with the two words, in words, or '' when it does not
 // tie them (Scryfall's search also finds cards that merely are a Dwarf, or "can't be equipped").
@@ -128,8 +188,7 @@ export function tieLabel(card, [cw, lw] = []) {
 // What a card is: Equipment, an artifact, a Dwarf ...
 export function isWords(card) {
   if (!card) return [];
-  const tl = card.type_line || '';
-  return ORDER.filter(w => TIE_WORDS[w].is && TIE_WORDS[w].is.test(tl));
+  return ORDER.filter(w => isWord(card, w));
 }
 
 // The two words to search for cards that tie a loved card to the commander, or null.
@@ -141,7 +200,8 @@ export function tieWords(commander, loved) {
   if (!c) return null;
   // A creature type the loved card merely is (Cloud is a Soldier) says nothing about the pair.
   const lw = [...caresAbout(loved), ...isWords(loved).filter(w => !TYPES[w])];
-  const l = lw.find(w => w !== c && w !== 'attack');
+  // A word the commander also cares about makes the better search (Niv-Mizzet + Curiosity: drawing cards).
+  const l = lw.find(w => w !== c && w !== 'attack' && cw.includes(w)) || lw.find(w => w !== c && w !== 'attack');
   if (!l) return null;
   return [c, l];
 }
@@ -191,7 +251,8 @@ export function doesWhat(card) {
   const out = [];
   for (const [re, about, phrase] of DOES) {
     const m = t.match(re);
-    if (m) out.push({ about: about(m), phrase: phrase(m) });
+    // "makes extra Treasure" already says it makes Treasure.
+    if (m && !out.some(o => o.phrase.includes(phrase(m).replace(/^makes /, '')))) out.push({ about: about(m), phrase: phrase(m) });
     if (out.length === 2) break;
   }
   return out;
@@ -208,7 +269,7 @@ export function reasonLine(loved, commander, { commanderShort, dirLabel, avgCard
   const count = (w) => (TIE_WORDS[w] ? avgCards.reduce((k, e) => k + (e.card && e.card.name !== loved.name && TIE_WORDS[w].has(e.card) ? (e.qty || 1) : 0), 0) : 0);
   // It is the very thing the commander counts (a Dwarf for Dáin).
   const isIt = caresAbout(commander).find(w => w !== 'attack' && isWords(loved).includes(w));
-  if (isIt) return `${lshort} is ${aWord(isIt)}, and ${short} counts ${TIE_WORDS[isIt].label}${does.length ? `; it also ${does[0].phrase}` : ''}.`;
+  if (isIt) return `${lshort} is ${aWord(isIt)}, and ${short} cares about ${TIE_WORDS[isIt].label}${does.length ? `; it also ${does[0].phrase}` : ''}.`;
   if (!does.length) return whyLine(loved, commander, { commanderShort: short, dirLabel, avgCards });
   const what = does.map(d => d.phrase).join(' and ');
   const word = does.flatMap(d => d.about).find(w => w !== 'attack' && count(w) >= 3);
@@ -301,7 +362,7 @@ export function whyLine(loved, commander, { commanderShort, dirLabel, avgCards =
   if (shared) return `Like ${short}, it cares about ${TIE_WORDS[shared].label}.`;
   const main = cCares.find(w => w !== 'attack');
   if (lCares.length) return `It cares about ${TIE_WORDS[lCares[0]].label}${main ? `, a different angle from ${short}'s ${TIE_WORDS[main].label}` : ''}.`;
-  return `No clear rules-text link to ${short}; the lists below show what EDHREC players pair it with.`;
+  return `The app can't read a link to ${short} from the rules text alone; the lists below show what EDHREC players pair it with.`;
 }
 
 // Cards EDHREC players run with the loved card (lift) that also fit this commander (synergy).

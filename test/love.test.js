@@ -22,16 +22,17 @@ test('love: caresAbout and isWords read real rules text', () => {
     // An Equipment's own "equipped creature" and "Equip" lines are about itself.
     'Mjölnir, Storm Hammer': [['attack'], ['equipment', 'artifact']],
     'Cloud, Midgar Mercenary': [['equipment'], ['soldier']],
-    'Magda, Brazen Outlaw': [['dwarf', 'dragon', 'treasure'], ['dwarf']],
+    'Magda, Brazen Outlaw': [['dwarf', 'dragon', 'treasure'], ['dwarf', 'berserker']],
     // "Sacrifice this artifact" in the ability it gives Treasures is about the Treasure itself.
     'Goldspan Dragon': [['treasure', 'attack'], ['dragon']],
     'Sword of the Animist': [['attack'], ['equipment', 'artifact']],
-    'Esper Sentinel': [[], ['soldier', 'artifact']],
-    'Puresteel Paladin': [['equipment', 'artifact'], ['knight']],
+    // Draws a card off an opponent's spell: a draw card, not one that cares about your spells.
+    'Esper Sentinel': [[], ['soldier', 'artifact', 'draw']],
+    'Puresteel Paladin': [['equipment', 'artifact'], ['knight', 'draw']],
     // Reminder text ("It's an artifact with ...") does not count; the Treasure line itself does.
-    'Storm-Kiln Artist': [['treasure', 'artifact'], ['dwarf']],
+    'Storm-Kiln Artist': [['treasure', 'artifact', 'spells'], ['dwarf', 'shaman']],
     'Orthion, Hero of Lavabrink': [[], ['soldier']],
-    'Baleful Strix': [[], ['artifact']],
+    'Baleful Strix': [[], ['artifact', 'draw']],
   };
   for (const [name, [cares, is]] of Object.entries(expect)) {
     assert.deepEqual(caresAbout(C[name]), cares, `${name} cares about`);
@@ -39,9 +40,11 @@ test('love: caresAbout and isWords read real rules text', () => {
   }
   assert.deepEqual(caresAbout(KRENKO), ['goblin', 'token']);
   // "this Equipment" / "this artifact" is the card itself (current Scryfall wording), and evasion is not caring.
-  for (const name of ['Sword of Fire and Ice', 'Batterskull', 'Eldrazi Monument', 'Skirk Shaman', 'Lightning Greaves']) {
+  for (const name of ['Sword of Fire and Ice', 'Batterskull', 'Skirk Shaman', 'Lightning Greaves']) {
     assert.deepEqual(caresAbout(C[name]).filter(w => w !== 'attack'), [], `${name} cares about nothing on the list`);
   }
+  // "sacrifice this artifact" is itself; "sacrifice a creature" each upkeep is a sacrifice card (not about artifacts).
+  assert.deepEqual(caresAbout(C['Eldrazi Monument']), ['death']);
   assert.equal(pickReason(C['Lightning Greaves'], C['Sword of Fire and Ice'], DAIN), 'Equipment, like Sword of Fire and Ice');
   assert.deepEqual(caresAbout(null), []);
 });
@@ -53,7 +56,7 @@ test('love: tieWords pairs the commander word with the loved card word', () => {
   assert.deepEqual(tieWords(DAIN, C['Goldspan Dragon']), ['dwarf', 'treasure']);
   // A creature type the card merely is (Orthion is a Soldier) is no link.
   assert.equal(tieWords(DAIN, C['Orthion, Hero of Lavabrink']), null);
-  assert.deepEqual(tieWords(KRENKO, { name: 'Skullclamp', type_line: 'Artifact — Equipment', oracle_text: 'Equipped creature gets +1/-1.\nWhenever equipped creature dies, draw two cards.\nEquip {1}' }), ['goblin', 'equipment']);
+  assert.deepEqual(tieWords(KRENKO, { name: 'Skullclamp', type_line: 'Artifact — Equipment', oracle_text: 'Equipped creature gets +1/-1.\nWhenever equipped creature dies, draw two cards.\nEquip {1}' }), ['goblin', 'death']);
 });
 
 test('love: tieQuery only builds searches from the fixed word list', () => {
@@ -76,11 +79,11 @@ test('love: reasonLine reads both cards and backs it with the average deck', () 
   assert.equal(reasonLine(C['Craterclaw Colossus'], DAIN, opts), 'Craterclaw Colossus counts your artifacts, and the average Dáin Equipment deck has 19 artifacts.');
   assert.equal(reasonLine(C['Cloud, Midgar Mercenary'], DAIN, opts), 'Cloud finds you an Equipment and doubles its triggers, and the average Dáin Equipment deck has 12 Equipment.');
   assert.equal(reasonLine(C['Mjölnir, Storm Hammer'], DAIN, opts), 'Mjölnir triggers each time the equipped creature attacks, and Dáin wants to attack every turn.');
-  assert.equal(reasonLine(C['Magda, Brazen Outlaw'], DAIN, opts), 'Magda is a Dwarf, and Dáin counts Dwarves; it also makes Treasure.');
+  assert.equal(reasonLine(C['Magda, Brazen Outlaw'], DAIN, opts), 'Magda is a Dwarf, and Dáin cares about Dwarves; it also makes Treasure.');
   assert.equal(reasonLine(C['Puresteel Paladin'], DAIN, opts), 'Puresteel Paladin rewards each Equipment you play, and the average Dáin Equipment deck has 12 Equipment.');
   // No rules-text link: falls back to what the deck already runs, then to a plain line.
   assert.equal(reasonLine(C['Esper Sentinel'], DAIN, opts), 'The average Equipment deck already runs 19 artifacts like it.');
-  assert.match(reasonLine(C['Orthion, Hero of Lavabrink'], DAIN, opts), /^No clear rules-text link to Dáin/);
+  assert.match(reasonLine(C['Orthion, Hero of Lavabrink'], DAIN, opts), /^The app can't read a link to Dáin from the rules text alone/);
   assert.equal(whyLine(KRENKO, DAIN, { commanderShort: 'Dáin' }), "It cares about Goblins, a different angle from Dáin's Dwarves.");
   assert.deepEqual(doesWhat(C['Goldspan Dragon']).map(d => d.phrase), ['triggers when it attacks', 'makes Treasure']);
 });
@@ -215,7 +218,7 @@ test('love API: card page without commander or "New" lists, deduped, cached', as
 test('love API: ties search, none found, and a failed search keep the EDHREC part', async () => {
   let r = await call('/api/love?card=Skullclamp&ties=goblin,equipment&colours=R');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.ties.map(t => [t.name, t.words.join('+')]), [['Goblin Gaveleer', 'goblin+equipment'], ['Goblin Chieftain', 'goblin+equipment']]);
+  assert.deepEqual(r.body.ties.map(t => [t.name, t.words.join('+')]), [['Goblin Gaveleer', 'goblin+equipment'], ['Goblin Chieftain', 'goblin+equipment'], ['Siege-Gang Commander', 'goblin+equipment']]);
   assert.equal(r.body.ties[0].uri, 'https://scryfall.com/card/dds/36/goblin-gaveleer');
   assert.match(r.body.ties[0].oracle_text, /for each Equipment attached/);
   r = await call('/api/love?card=Skullclamp&ties=goblin,artifact&colours=R');
@@ -240,4 +243,39 @@ test('love API: no EDHREC page (403 or 404) is a note, EDHREC down is a 502, bad
   assert.equal((await call('/api/love?card=Sol%20Ring&ties=bogus')).status, 400);
   assert.equal((await call('/api/love?card=Sol%20Ring&ties=dwarf,artifact,equipment')).status, 400);
   assert.equal((await call('/api/love?card=Sol%20Ring&ties=dwarf&colours=RX')).status, 400);
+});
+
+// ---------- famous pairs: a true link, never "no link" (strict round 4) ----------
+
+test('love: famous commander + card pairs get a true link from the rules text', async () => {
+  const { LOVE_PAIRS } = await import('./love-pairs-fixtures.js');
+  const want = {
+    'Azusa, Lost but Seeking': /cares about lands/,
+    'Spore Frog': /Spore Frog is a card with its own death or sacrifice effect, and Meren cares about creatures dying/,
+    'Ponder': /Ponder is an instant or sorcery, and Talrand cares about instants and sorceries/,
+    'Mayhem Devil': /Like Korvold, it cares about creatures dying and sacrifice/,
+    'Blood Artist': /cares about creatures dying and sacrifice/,
+    'Crucible of Worlds': /cares about lands/,
+    'Basalt Monolith': /Basalt Monolith is a nonland mana source, and Kinnan cares about nonland mana sources/,
+    'Ingenious Infiltrator': /is a Ninja, and Yuriko cares about Ninjas/,
+    "Dragonlord's Servant": /cares about Dragons/,
+    'Bloodline Keeper // Lord of Lineage': /is a Vampire, and Edgar Markov cares about Vampires/,
+    'Sterling Grove': /Sterling Grove is an enchantment, and Sythis cares about enchantments/,
+    'Curiosity': /Curiosity is a card that draws cards, and Niv-Mizzet cares about drawing cards/,
+    'Gravecrawler': /Gravecrawler is a Zombie, and Wilhelt cares about Zombies/,
+    'Elvish Warmaster': /Elvish Warmaster is an Elf, and Lathril cares about Elves/,
+    'Doubling Season': /cares about counters/,
+  };
+  assert.equal(LOVE_PAIRS.length, 15);
+  for (const [cmd, card] of LOVE_PAIRS) {
+    const line = reasonLine(card, cmd, {});
+    assert.match(line, want[card.name], `${cmd.name} + ${card.name}: ${line}`);
+    assert.doesNotMatch(line, /can't read a link/);
+  }
+  // The tie search uses a word both care about when there is one (Niv-Mizzet + Curiosity: drawing cards).
+  const niv = LOVE_PAIRS.find(([c]) => /Niv-Mizzet/.test(c.name));
+  assert.deepEqual(tieWords(niv[0], niv[1]), ['spells', 'draw']);
+  // "non-Human" is not about Humans.
+  const kinnan = LOVE_PAIRS.find(([c]) => /Kinnan/.test(c.name))[0];
+  assert.deepEqual(caresAbout(kinnan), ['mana']);
 });

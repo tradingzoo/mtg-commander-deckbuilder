@@ -151,10 +151,10 @@ export function installMockFetch() {
     if (u.hostname === 'api.scryfall.com') {
       const q = u.searchParams.get('q') || '';
       if (u.pathname === '/cards/search' && (/cheapest:usd/.test(q) || / game:paper$/.test(q))) return priceSearch(u, q);
-      // "Cards you love" searches: Goblins + Equipment finds cards, Vehicles fails, anything else finds none.
+      // "Cards you love" searches: Goblins + Equipment or dying finds cards, Vehicles fails, anything else finds none.
       if (u.pathname === '/cards/search' && /legal:commander/.test(q)) {
         if (/vehicle/.test(q)) return new Response('down', { status: 500 });
-        if (/goblin/.test(q) && /equipment/.test(q)) return json(200, { object: 'list', total_cards: LOVE_TIES.length, data: LOVE_TIES });
+        if (/goblin/.test(q) && /equipment|dies/.test(q)) return json(200, { object: 'list', total_cards: LOVE_TIES.length, data: LOVE_TIES });
         return json(404, { object: 'error', code: 'not_found' });
       }
       if (u.pathname === '/cards/search' && /gimli of the glittering caves/i.test(u.searchParams.get('q') || '')) {

@@ -128,7 +128,7 @@ try {
       }));
       if (lv.head !== 'Skullclamp' || lv.why.length < 20) fails.push(`${tag} loved card panel wrong: ${JSON.stringify(lv)}`);
       if (JSON.stringify(lv.tiles[0]) !== JSON.stringify(['Disrupt Decorum', 'Vandalblast', 'Brash Taunter'])) fails.push(`${tag} played-with-both cards wrong (want lesser-played, least played first, in colour): ${JSON.stringify(lv.tiles)}`);
-      if (!(lv.tiles[1] || []).includes('Goblin Gaveleer') || (lv.tiles[1] || []).includes('Goblin Chieftain')) fails.push(`${tag} tie cards wrong: ${JSON.stringify(lv.tiles[1])}`);
+      if (!(lv.tiles[1] || []).includes('Siege-Gang Commander') || (lv.tiles[1] || []).includes('Goblin Chieftain') || (lv.tiles[1] || []).includes('Goblin Gaveleer')) fails.push(`${tag} tie cards wrong: ${JSON.stringify(lv.tiles[1])}`);
       for (const [name, want] of [['Skullclamp', /in your list already/], ['Krenko, Mob Boss', /your commander already/], ['Zzzz Not A Card', /doesn't know/]]) {
         await p.fill('#loveInput', name);
         await p.click('#loveForm button[type=submit]');

@@ -228,6 +228,8 @@ export const LOVE_TIES = [
   { object: 'card', name: 'Goblin Gaveleer', type_line: 'Creature — Goblin Warrior', color_identity: ['R'], scryfall_uri: 'https://scryfall.com/card/dds/36/goblin-gaveleer',
     oracle_text: 'Trample\nGoblin Gaveleer gets +2/+0 for each Equipment attached to it.', image_uris: { normal: null } },
   { object: 'card', name: 'Goblin Chieftain', type_line: 'Creature — Goblin', color_identity: ['R'], image_uris: { normal: null } },
+  { object: 'card', name: 'Siege-Gang Commander', type_line: 'Creature — Goblin', color_identity: ['R'], scryfall_uri: 'https://scryfall.com/card/dmr/143/siege-gang-commander',
+    oracle_text: 'When this creature enters, create three 1/1 red Goblin creature tokens.\n{1}{R}, Sacrifice a Goblin: This creature deals 2 damage to any target.', image_uris: { normal: null } },
 ];
 
 export const COMBOS = [

@@ -3,7 +3,7 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
-import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, shareOut, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE, shareLine, tieLabel } from './love.js';
+import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE, shareLine, tieLabel } from './love.js';
 import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions, gems, gemSource, interactiveTags, GEM_RULES, GEM_MIN_SAMPLE } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
@@ -604,8 +604,9 @@ function renderLove() {
   const thumb = (n) => { const c = lookup(cardCache, n); return c?.image ? `<img src="${esc(c.image)}" alt="" width="44" height="61" loading="lazy">` : ''; };
   $('#lovePairs').innerHTML = pairs.length ? `<h3>How your cards link</h3><ul>${pairs.map(p => `<li><span class="pthumbs" aria-hidden="true">${thumb(p.a)}${thumb(p.b)}</span><div><b>${esc(shortName(p.a))} + ${esc(shortName(p.b))}</b>${p.why.map(w => `<span>${esc(w)}</span>`).join('')}</div></li>`).join('')}</ul>` : '';
 
-  // Supporting cards, each shown once: under the loved card it is played with most.
-  const lists = shareOut(order.map(name => {
+  // Supporting cards, each shown once: under the first panel (newest loved card first) it goes with.
+  // A card already shown higher up is never cut silently: the empty note names where it is.
+  const cands = order.map(name => {
     const d = loveData.get(name.toLowerCase());
     if (!d?.played || offOf(name).length) return { name, picks: [] };
     let picks = playedWithBoth(d.played, dir, { exclude: [name, ...loved], limit: 40 });
@@ -613,9 +614,16 @@ function renderLove() {
     // Every pick says why it is there; a card with no reason in words is left out (unknown cards wait for their text).
     const card = lookup(cardCache, name);
     picks = lesserPicks(picks, 40).filter(p => { const pc = lookup(cardCache, p.name); return !pc || pickReason(pc, card, cmd); });
-    return { name, picks: picks.slice(0, 12) };
-  }));
-  const shownPicks = new Map();   // lowercase card name -> the loved card it is shown under
+    return { name, picks };
+  });
+  const pickOwner = new Map();   // lowercase card name -> the loved card (short name) it is shown under
+  const lists = cands.map(({ name, picks }) => {
+    const mine = picks.filter(p => !pickOwner.has(p.name.toLowerCase())).slice(0, MAX_PICKS);
+    mine.forEach(p => pickOwner.set(p.name.toLowerCase(), shortName(name)));
+    return { name, picks: mine, moved: [...new Set(picks.map(p => pickOwner.get(p.name.toLowerCase())).filter(o => o && o !== shortName(name)))] };
+  });
+  // lowercase card name -> the loved card it is shown under; every pick first, so a tie row never repeats one.
+  const shownPicks = new Map(pickOwner);
   $('#lovePanels').innerHTML = order.map((name) => {
     const card = lookup(cardCache, name) || { name };
     const d = loveData.get(name.toLowerCase()) || { loading: true };
@@ -634,8 +642,8 @@ function renderLove() {
     if (d.loading) parts.push('<p class="muted">Looking up the cards played with it…</p>');
     else if (d.error) parts.push(`<p class="status error">${esc(d.error)}</p>`);
     else {
-      const picks = lists.find(l => l.name === name).picks.slice(0, MAX_PICKS);
-      picks.forEach(p => shownPicks.set(p.name.toLowerCase(), lshort));
+      const mine = lists.find(l => l.name === name);
+      const picks = mine.picks;
       wantPics.push(...picks.map(p => p.name).filter(n => !lookup(cardCache, n) && !lovePicsAsked.has(n.toLowerCase())));
       if (picks.length) {
         parts.push(`<h4>Lesser-played cards that go with both</h4><p class="lsub">How much more often players run each with ${esc(lshort)}, and its share of ${esc(dir[0]?.where || short)} decks.</p><ul class="ltiles scroll">${picks.map(p => {
@@ -646,7 +654,8 @@ function renderLove() {
           return tileWrap(pc?.scryfall_uri, `${tileImg(pc?.image_normal || pc?.image)}<span class="tname">${esc(p.name)}</span>${why ? `<span class="twhy">${esc(why)}</span>` : ''}<span class="tlift"><b>${x}×</b> with ${esc(lshort)} · in ${share1(p.share)}${p.fromAll ? ` of all ${esc(where)}` : ''}</span>`);
         }).join('')}</ul>`);
       } else {
-        parts.push(`<p class="muted">${d.note ? esc(d.note) : `No lesser-played card stands out as played with both ${esc(lshort)} and ${esc(short)}.`}</p>`);
+        parts.push(`<p class="muted">${mine.moved.length ? `The lesser-played cards that go with both are shown in the ${esc(mine.moved.join(' and '))} panel${mine.moved.length > 1 ? 's' : ''}.`
+          : d.note ? esc(d.note) : `No lesser-played card stands out as played with both ${esc(lshort)} and ${esc(short)}.`}</p>`);
       }
       // Cards whose rules text ties the two together (Scryfall search).
       if (d.tieWords) {
@@ -668,7 +677,8 @@ function renderLove() {
           }).join('')}</ul>`);
         } else if (d.ties_error) parts.push(`<p class="status error">${esc(d.ties_error)}</p>`);
         else {
-          const why = fit.length ? `They are shown under ${elsewhere.join(' and ')} above.`
+          const others = elsewhere.filter(o => o !== lshort);
+          const why = fit.length ? (others.length ? `They are shown in the ${others.join(' and ')} panel${others.length > 1 ? 's' : ''}.` : 'They are shown in the row above.')
             : labelled.length ? `Every one of them is already common in ${short} decks.`
               : `No card in ${short}'s colours does both.`;
           parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><p class="muted">${esc(why)}</p>`);
