@@ -352,6 +352,7 @@ footer a { color: var(--brand-2); }
   .swap-side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .75rem .6rem; }
   .swap-side li { flex: 0 0 min(104px, calc((100% - 1.8rem) / 4)); min-width: 0; }
   .swap-card { display: grid; gap: .4rem; color: var(--ink); text-decoration: none; }
+  /* The front face only ("Sundering Eruption", not "… // Volcanic Fissure"): the full name is in the list below. */
   .swap-card > span { font-size: .78rem; line-height: 1.2; font-weight: 600; text-wrap: balance; overflow-wrap: break-word; hyphens: none; }
   .swap-card:hover > span { text-decoration: underline; }
   .swap-chip { justify-self: start; font: 700 .7rem/1 var(--f-body); font-style: normal; padding: .28rem .45rem; border-radius: 999px; color: #fff; white-space: nowrap; }

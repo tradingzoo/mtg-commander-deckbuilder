@@ -81,7 +81,10 @@ function lede() {
   const filter = [b ? `Bracket ${b.number}` : 'all brackets', budget, data.commander?.num_decks ? `${Number(data.commander.num_decks).toLocaleString('en-US')} decks` : '']
     .filter(Boolean).join(', ');
   const t = theme();
-  $('#swapsLede').textContent = `Your ${mine.total} cards against the average ${t ? `${t.value} deck for ` : ''}${data.commander?.name || data.slug}${t ? '' : ' deck'} (${filter}).`;
+  // With a direction picked, the commander's short name keeps the line short on a phone ("… Equipment deck for Dáin").
+  const cmdrName = data.commander?.name || data.slug;
+  const shortName = String(cmdrName).split(/[,/]/)[0].split(/ of the | of /)[0].trim() || cmdrName;
+  $('#swapsLede').textContent = `Your ${mine.total} cards against the average ${t ? `${t.value} deck for ${shortName}` : `${cmdrName} deck`} (${filter}).`;
   // The commander's art (Scryfall's own art crop, shown at about its real size so it stays sharp), the artist named under it.
   const head = $('#swaps .head');
   const c = lookup(ctx.cards, searchedNames()[0] || '');
@@ -137,7 +140,7 @@ function strip(r) {
     if (!items.length) return '';
     return `<div class="swap-side ${kind}">
       <p class="swap-side-label">${kind === 'out' ? `${qty} out` : `${qty} in`}</p>
-      <ul>${items.map(s => `<li><a href="#${rowId(s)}" class="swap-card">${pic(s.card, 'swap-big', '(min-width: 700px) 150px, 80px')}<span>${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name)}</span><em class="swap-chip">${kind === 'out' ? '−' : '+'}${s.qty} ${esc(LABELS[s.gap] || s.type)}</em></a></li>`).join('')}${
+      <ul>${items.map(s => `<li><a href="#${rowId(s)}" class="swap-card">${pic(s.card, 'swap-big', '(min-width: 700px) 150px, 80px')}<span title="${esc(s.name)}">${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name.split(' // ')[0])}</span><em class="swap-chip">${kind === 'out' ? '−' : '+'}${s.qty} ${esc(LABELS[s.gap] || s.type)}</em></a></li>`).join('')}${
         items.length > 4 ? `<li class="swap-more-li"><a class="swap-more" href="#swaps-${kind === 'out' ? 'cut' : 'add'}">+${items.length - 3} more ${kind === 'out' ? 'to cut' : 'to add'}, below</a></li>` : ''}</ul>
     </div>`;
   };
