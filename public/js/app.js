@@ -590,7 +590,7 @@ function renderCore() {
   const bits = [
     i.commanders.map(n => shortName(n, { commander: true })).join(' + '),
     lovedOk ? `${lovedOk} card${lovedOk === 1 ? '' : 's'} you love${linked ? ` with up to ${linked} card${linked === 1 ? '' : 's'} linked to them` : ''}` : '',
-    label ? (i.defining.length ? `${i.defining.length} card${i.defining.length === 1 ? '' : 's'} that define ${label}` : '') : '',
+    label ? (i.defining.length ? `${i.defining.length} card${i.defining.length === 1 ? ' that defines' : 's that define'} ${label}` : '') : '',
     i.gems.length ? `${i.gems.length} gem${i.gems.length === 1 ? '' : 's'} you picked` : '',
   ].filter(Boolean);
   const list = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0];
