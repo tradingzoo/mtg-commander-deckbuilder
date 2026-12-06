@@ -111,7 +111,7 @@ Name=Walk sample
 
 // Things a picky user would point at, found by measuring.
 const probe = (p, w) => p.evaluate((w) => {
-  const out = { spill: [], clipped: [], smallTaps: [], wide: [], docWidth: document.documentElement.scrollWidth };
+  const out = { spill: [], clipped: [], smallTaps: [], wide: [], hiddenInBox: [], docWidth: document.documentElement.scrollWidth };
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : '');
   for (const el of document.querySelectorAll('body *')) {
@@ -138,6 +138,13 @@ const probe = (p, w) => p.evaluate((w) => {
     }
   }
   out.smallTaps = [...taps.values()];
+  // A table inside a box that scrolls sideways, wider than the box: its last columns sit off the side with no sign.
+  // Its own loop, because the loop above skips everything inside a .scroll box (the box included).
+  for (const el of document.querySelectorAll('body *')) {
+    if (!vis(el) || el.closest('[hidden]') || !el.querySelector('table')) continue;
+    if (!/^(auto|scroll)$/.test(getComputedStyle(el).overflowX)) continue;
+    if (el.scrollWidth > el.clientWidth + 1) out.hiddenInBox.push([name(el), el.scrollWidth, el.clientWidth]);
+  }
   // When the page is wider than the screen and no box sticks out, it is text running out of its box: name the box.
   if (out.docWidth > w + 1) for (const el of document.querySelectorAll('body *')) {
     if (!vis(el) || el.children.length || el.closest('.scroll, [hidden]')) continue;
@@ -159,6 +166,7 @@ const KINDS = [
   ['page-wider', 'Pages wider than the screen (they scroll sideways)'],
   ['spill', 'Parts spilling off the side'],
   ['clipped', 'Cut-off text'],
+  ['hidden-in-box', 'Tables wider than their box (columns hidden off the side, no sign)'],
   ['small-tap', 'Tap areas under 40 px'],
   ['page-without-steps', 'Pages with no walk steps yet (plain visit only): add steps for them in test/walk.cjs'],
   ['live-differs', 'Public files where the site is not the same as the checkout'],
@@ -256,11 +264,12 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
     const check = async (name) => {
       const r = await probe(p, w);
       const some = (a, f) => JSON.stringify(a.slice(0, 12).map(f)) + (a.length > 12 ? ` (+${a.length - 12} more)` : '');
-      note(`[${tag}] ${name}: docWidth=${r.docWidth} spill=${some(r.spill, x => x.join(' '))} clipped=${some(r.clipped, x => x.join(': '))} smallTaps=${some(r.smallTaps, x => x.slice(0, 2).join(' '))}${r.wide.length ? ` textRunningOut=${some(r.wide, x => x.join(': '))}` : ''}`);
+      note(`[${tag}] ${name}: docWidth=${r.docWidth} spill=${some(r.spill, x => x.join(' '))} clipped=${some(r.clipped, x => x.join(': '))}${r.hiddenInBox.length ? ` hiddenInBox=${some(r.hiddenInBox, x => x.join(' '))}` : ''} smallTaps=${some(r.smallTaps, x => x.slice(0, 2).join(' '))}${r.wide.length ? ` textRunningOut=${some(r.wide, x => x.join(': '))}` : ''}`);
       // The amount of a "page wider" flag is how many px too wide it is, so a later run can tell when it got worse.
       if (r.docWidth > w + 1) flag('page-wider', name, tag, 'page', `the page is ${r.docWidth} px wide on a ${w} px screen${r.wide.length ? ` (text runs out of: ${[...new Set(r.wide.map(x => x[0]))].slice(0, 4).join(', ')})` : ''}`, r.docWidth - w);
       for (const [el, d] of r.spill) flag('spill', name, tag, el, `${el} ${d}`);
       for (const [el, d] of r.clipped) flag('clipped', name, tag, el, `${el}: "${d}"`);
+      for (const [el, sw, cw] of r.hiddenInBox) flag('hidden-in-box', name, tag, el, `${el}: a table is wider than its box: ${sw - cw} px of ${sw} hidden off the side`, sw - cw);
       // A tap area is known by its element and its words, not its size, so a later run can tell one link from another.
       for (const [el, d, label] of r.smallTaps) flag('small-tap', name, tag, `${el} "${label}"`, `${el} ${d}`);
     };
