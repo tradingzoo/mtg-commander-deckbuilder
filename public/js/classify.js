@@ -66,7 +66,7 @@ const SECTION_HEADERS = new RegExp(`^(?:${HEADER_WORDS})\\s*:?\\s*(?:\\(\\d+\\))
 // Forge writes its sections in brackets: "[Main]". Any bracketed line is a header, never a card
 // ("Conspiracy" with no brackets is a real card and stays one).
 const FORGE_HEADER = /^\[([A-Za-z ]+)\]$/;
-const SIDE_HEADER = /^\[?(?:sideboard|maybeboard|maybe|considering)\]?\s*:?\s*(?:\(\d+\))?$/i;
+const SIDE_HEADER = /^\[?(?:sideboard|maybeboard|maybe|considering|companion)\]?\s*:?\s*(?:\(\d+\))?$/i;
 const CMDR_HEADER = /^\[?commanders?\]?\s*:?\s*(?:\(\d+\))?$/i;
 // A custom Archidekt category such as "Ramp (10)": no quantity in front, a count at the end.
 const COUNTED_HEADER = /^\D.*\(\d+\)$/;
@@ -144,18 +144,25 @@ export function parseDecklist(text) {
 // ("Commander", "Sideboard", "Maybeboard", Forge's "[Main]"), "SB:" lines and Archidekt's per-line tags.
 // "side" holds everything that is listed but not in the deck: sideboard, maybeboard, considering.
 // - A commander block ends at the first blank line. One that runs on for more than two cards is a list
-//   with no blank line after the commander: the first card is the commander, the rest are the deck.
+//   with no blank line after the commander: the first card is the commander, the rest are the deck. When the
+//   searched commander is a partner pair (`known`), both of its cards at the top of that block stay commanders.
+// - Arena's "Companion" section is outside the 99, so it goes with the sideboard.
 // - Type or category headers inside a sideboard ("Sideboard", "Creatures (1)", ...) stay sideboard until a
 //   blank line; after a blank line they start the main deck again (Archidekt lists its categories that way).
 // - Forge's non-deck sections ([Planes], [Schemes], [Contraptions], ...) are left out altogether.
-export function parseDeckSections(text) {
+export function parseDeckSections(text, known = []) {
+  const isKnown = new Set((known || []).map(n => String(n).toLowerCase()));
   const out = { commanders: [], main: [], side: [] };
   let section = 'main';
   let block = [];            // cards under the current "Commander" header
   let sideBlank = false;     // a blank line was seen since the sideboard header
   let afterAbout = false;
   const closeCommanders = () => {
-    if (block.length > 2) { addEntry(out.commanders, block[0]); for (const e of block.slice(1)) addEntry(out.main, e); }
+    if (block.length > 2) {
+      const lead = block[1] && isKnown.size > 1 && isKnown.has(block[0].name.toLowerCase()) && isKnown.has(block[1].name.toLowerCase()) ? 2 : 1;
+      for (const e of block.slice(0, lead)) addEntry(out.commanders, e);
+      for (const e of block.slice(lead)) addEntry(out.main, e);
+    }
     else for (const e of block) addEntry(out.commanders, e);
     block = [];
   };

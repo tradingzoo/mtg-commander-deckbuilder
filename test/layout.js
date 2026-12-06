@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const PORT = 3456;
-const SIZES = [[320, 568], [360, 740], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360]];
+const SIZES = [[320, 568], [360, 640], [360, 740], [375, 667], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360], [568, 320]];
 
 const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
@@ -47,7 +47,7 @@ const cut = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)]
 const outMarks = (p) => p.evaluate(() => [...document.querySelectorAll('.panel.out')].map(pn => {
   const a = pn.getBoundingClientRect(), b = pn.querySelector('.outmark').getBoundingClientRect();
   const range = document.createRange(); range.selectNodeContents(pn.querySelector('.num'));
-  const n = range.getBoundingClientRect(), pad = n.height * 0.18;   // the digits fill the middle of their line box
+  const n = range.getBoundingClientRect(), pad = n.height * 0.1;   // the digits fill nearly all of their line box
   const overNum = b.left < n.right && b.right > n.left && b.top < n.bottom - pad && b.bottom > n.top + pad;
   const overBadge = [...pn.querySelectorAll('.b')].some(el => { const r = el.getBoundingClientRect(); return getComputedStyle(el).visibility !== 'hidden' && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top; });
   return { text: pn.querySelector('.outmark').textContent, inside: b.width > 0 && b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top && b.bottom <= a.bottom, overNum, overBadge };
@@ -65,7 +65,10 @@ const browser = await chromium.launch();
 try {
   for (const [w, h] of SIZES) {
     const tag = `${w}x${h}`;
-    const p = await browser.newPage({ viewport: { width: w, height: h } });
+    // Reduced motion turns off the page's smooth scrolling, which made every click wait about 2 s for the page to settle.
+    // The checks measure the page at rest, so they see the same layout; the bot then finishes well inside the
+    // automatic check's 4-minute limit (about 1 min 40 s here, against 4 min 20 s before).
+    const p = await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
     p.on('pageerror', e => fails.push(`${tag}: script error: ${e.message}`));
     try {
       await p.goto(`http://localhost:${PORT}/`);
@@ -149,6 +152,56 @@ try {
       await p.waitForSelector('#combos .combo', { timeout: 5000 });
       const ctaps = await smallTaps(p, '.combo .meta a');
       if (ctaps.length) fails.push(`${tag} combo link small tap areas: ${ctaps.join(', ')}`);
+      // Deck links (mock answers). The link box and its button are tap-sized.
+      const lr = await p.evaluate(() => ['#deckLink', '#deckLinkGo'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().height)));
+      if (lr.some(x => x < 44)) fails.push(`${tag} deck link box or Import button under 44 px tall: ${lr.join(', ')}`);
+      const deckState = () => p.evaluate(() => ({ h2: document.querySelector('#cmdr h2')?.textContent || '', cmp: document.querySelector('#compareStatus').textContent,
+        link: document.querySelector('#deckLinkStatus').textContent, card: document.querySelector('#deckCard').hidden ? '' : document.querySelector('#deckCard').innerText.replace(/\s+/g, ' ') }));
+      // A deck link in the top box whose average deck does not load (the mock has no Bracket 2 list for these
+      // partners): the page's own reason stays at the top, not a pointer to itself. The button said "Import deck".
+      await p.evaluate(() => scrollTo(0, 0));
+      await p.fill('#commander', 'https://archidekt.com/decks/1727139/tnt');
+      if ((await p.textContent('#go')).trim() !== 'Import deck') fails.push(`${tag} the top button does not say Import deck for a deck link`);
+      await p.click('#go');
+      const errShown = await p.waitForFunction(() => document.querySelector('#status.error'), null, { timeout: 8000 }).then(() => true, () => false);
+      const topMsg = await p.textContent('#status');
+      // The reason is EDHREC's own (api/edhrec.js): no average deck "with those filters".
+      if (!errShown || !/EDHREC has no average deck for .* with those filters/.test(topMsg || '')) fails.push(`${tag} a failed average load lost its reason (error shown: ${errShown}): "${topMsg}"`);
+      // a. An Archidekt link in the box for another commander: the partners' average loads, then Compare runs.
+      await p.selectOption('#bracket', '');   // the mock data has the partners' average for all decks only
+      await p.fill('#deckLink', 'https://archidekt.com/decks/1727139/tnt');
+      await p.click('#deckLinkGo');
+      await p.waitForFunction(() => /^Compared 98 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 8000 }).catch(() => {});
+      let ds = await deckState();
+      if (!/Thrasios/.test(ds.h2) || !/^Compared 98 cards \(\d+ sideboard or maybeboard cards and 2 commanders left out\)/.test(ds.cmp) || !/^Imported 98 cards from Archidekt/.test(ds.link)) fails.push(`${tag} Archidekt link import: ${JSON.stringify(ds)}`);
+      if (!/TnT cEDH/.test(ds.card) || !/Open on Archidekt/.test(ds.card)) fails.push(`${tag} Archidekt deck card: "${ds.card.slice(0, 120)}"`);
+      const dtaps = await smallTaps(p, '#deckCard a, #deckCard button');
+      if (dtaps.length) fails.push(`${tag} deck card small tap areas: ${dtaps.join(', ')}`);
+      const dsp = await spill(p, w);
+      if (dsp.length) fails.push(`${tag} deck card spills: ${dsp.join(', ')}`);
+      if (w === 320 || w === 800) await p.locator('#yours').screenshot({ path: `${out}deck-link-${tag}.png` });
+      // b. A Moxfield link pasted on its own into the list box, then Compare: Krenko loads back, no deck name made up.
+      // After an import the list folds away behind "Show and edit the list"; it opens again with one tap.
+      if (!(await p.locator('#mydeck').isHidden()) || !(await p.locator('#editList').isVisible())) fails.push(`${tag} the list did not fold away after an import`);
+      const etaps = await smallTaps(p, '#editList');
+      if (etaps.length) fails.push(`${tag} "Show and edit the list" small tap area`);
+      await p.click('#editList');
+      await p.fill('#mydeck', 'moxfield.com/decks/mockKrenko1');
+      await p.click('#compare');
+      await p.waitForFunction(() => /Krenko/.test(document.querySelector('#cmdr h2')?.textContent) && /^Compared/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 8000 }).catch(() => {});
+      ds = await deckState();
+      if (!/^Compared \d+ cards \(1 commander left out\)/.test(ds.cmp) || !/Krenko, Mob Boss/.test(ds.card) || /· Moxfield/.test(ds.card)) fails.push(`${tag} Moxfield link pasted in the list box: ${JSON.stringify(ds)}`);
+      // c. Wrong or unreadable links get a plain message where they were typed.
+      await p.fill('#deckLink', 'https://moxfield.com/users/someone');
+      await p.click('#deckLinkGo');
+      if (!/no deck in it/.test(await p.textContent('#deckLinkStatus'))) fails.push(`${tag} a link with no deck gave no message`);
+      await p.fill('#deckLink', 'moxfield.com/decks/mockBusy01');
+      await p.click('#deckLinkGo');
+      await p.waitForFunction(() => document.querySelector('#deckLinkStatus.error') && /busy/.test(document.querySelector('#deckLinkStatus').textContent), null, { timeout: 5000 }).catch(() => fails.push(`${tag} a busy site gave no message`));
+      await p.evaluate(() => scrollTo(0, 0));
+      await p.fill('#commander', 'https://archidekt.com/decks/99999/gone');
+      await p.click('#go');
+      await p.waitForFunction(() => document.querySelector('#status.error') && /private/.test(document.querySelector('#status').textContent), null, { timeout: 5000 }).catch(() => fails.push(`${tag} a missing deck in the commander box gave no message`));
       const sp = await spill(p, w);
       if (sp.length) fails.push(`${tag} results spill: ${sp.join(', ')}`);
       if (w === 390 || w === 800) await p.screenshot({ path: `${out}layout-${tag}.png`, fullPage: true });
@@ -192,6 +245,8 @@ try {
       await p.locator('#seats .cm').first().fill('Dáin of the Ancient Halls');
       await p.click('#start');
       await p.waitForSelector('.panel');
+      // Upright, long names and commanders wrap whole instead of ending in "…" (a phone held sideways keeps one line).
+      if (h >= 500) { const cutNames = await p.$$eval('.who .nm, .who .cmd', els => els.filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)); if (cutNames.length) fails.push(`${tag} tracker names cut: ${cutNames.join(', ')}`); }
       const tdk = await dark(p, ['body', '.center']);
       if (tdk.length) fails.push(`${tag} tracker dark where light mode wants light: ${tdk.join(', ')}`);
       const tsp = await spill(p, w);
@@ -204,7 +259,7 @@ try {
       const shp = await spill(p, w);
       if (shp.length) fails.push(`${tag} tracker sheet spills: ${shp.join(', ')}`);
       // 21 commander damage knocks the player out: the out mark must sit inside the player's tile.
-      for (let i = 0; i < 21; i++) await p.locator('#sheetBody [data-step][data-d="1"]').first().click();
+      await p.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('#sheetBody [data-step][data-d="1"]').click(); });
       await p.click('#sheetClose');
       const om = await outMarks(p);
       if (!om.length) fails.push(`${tag} tracker: nobody went out after 21 commander damage`);
@@ -236,7 +291,7 @@ try {
       // The same knock-out with six players: the smallest tiles (and the shortest, on a phone held sideways).
       await p.locator('.panel .badges').first().click();
       await p.waitForSelector('#sheet:not([hidden]) .step');
-      for (let i = 0; i < 21; i++) await p.locator('#sheetBody [data-step][data-d="1"]').first().click();
+      await p.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('#sheetBody [data-step][data-d="1"]').click(); });
       await p.click('#sheetClose');
       const om6 = await outMarks(p);
       if (!om6.length) fails.push(`${tag} tracker (6 players): nobody went out after 21 commander damage`);
@@ -246,6 +301,38 @@ try {
         if (o.overBadge) fails.push(`${tag} tracker (6 players) out mark "${o.text}" covers the damage badge`);
       }
       if (w === 375 || h === 360) await p.screenshot({ path: `${out}tracker-six-${tag}.png` });
+      // Real long names (one long word, a hyphenated name), a two-faced commander and two partner pairs, 2 to 6 players,
+      // player 2 knocked out: no name, commander or sheet heading is cut, and the out mark never covers the life total.
+      const LONG = [['Bartholomew Longname', 'Nicol Bolas, the Ravager // Nicol Bolas, the Arisen'], ['Alexandra Montgomery', "Kraum, Ludevic's Opus", 'Tymna the Weaver'],
+        ['Wolfeschlegelsteinhaus', "Atraxa, Praetors' Voice"], ['Montgomery-Featherstone', 'Rograkh, Son of Rohgahh', 'Ishai, Ojutai Dragonspeaker'],
+        ['Christopher', 'Minsc & Boo, Timeless Heroes'], ['Maximilian', 'Edgar Markov']];
+      // Phones only (upright and sideways): the tablet and laptop tiles have far more room, and the bot must finish
+      // inside the automatic check's time limit.
+      for (const n of (w <= 844 && h <= 932 ? [2, 3, 4, 5, 6] : [])) {
+        await p.goto(`http://localhost:${PORT}/tracker.html`); await p.evaluate(() => localStorage.clear()); await p.reload();
+        await p.click(`#countSeg [data-v="${n}"]`);
+        for (let i = 0; i < n; i++) {
+          const seat = p.locator('#seats .seat').nth(i), [nm, c1, c2] = LONG[i];
+          await seat.locator('.nm').fill(nm); await seat.locator('.cm').nth(0).fill(c1);
+          if (c2) { await seat.locator('.addp').click(); await seat.locator('.cm2').fill(c2); }
+        }
+        await p.click('#start'); await p.waitForSelector('.panel'); await p.waitForTimeout(100);
+        // Knock out the player whose name and partner pair take the most room (player 4 when there is one).
+        await p.locator(`.panel[data-pi="${n >= 4 ? 3 : 1}"] .badges`).click(); await p.waitForSelector('#sheet:not([hidden]) .step');
+        const sheetCut = await cut(p, '#sheet h2, #sheet .step-l span');
+        if (sheetCut.length) fails.push(`${tag} tracker (${n} players) damage sheet cuts: ${sheetCut.join(', ')}`);
+        await p.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('#sheetBody [data-step][data-d="1"]').click(); });
+        await p.click('#sheetClose');
+        const longCut = await p.$$eval('.who .nm, .who .cmd', els => els.filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
+        if (longCut.length) fails.push(`${tag} tracker (${n} players) long names cut: ${longCut.join(', ')}`);
+        const squeezed = await p.$$eval('.panel', ps => ps.filter(e => {
+          const rg = document.createRange(); rg.selectNodeContents(e.querySelector('.num')); const nr = rg.getBoundingClientRect(), pad = nr.height * .18;
+          const who = e.querySelector('.who').getBoundingClientRect(), flip = e.classList.contains('flip');
+          return (flip ? nr.bottom - pad > who.top : nr.top + pad < who.bottom) || parseFloat(getComputedStyle(e.querySelector('.num')).fontSize) < 28;
+        }).map(e => e.querySelector('.nm').textContent));
+        if (squeezed.length) fails.push(`${tag} tracker (${n} players) life total under the name or under 28 px: ${squeezed.join(', ')}`);
+        for (const o of await outMarks(p)) if (o.overNum || !o.inside) fails.push(`${tag} tracker (${n} players) out mark "${o.text}" ${o.overNum ? 'covers the life total' : 'is cut off by its tile'}`);
+      }
     } catch (e) {
       fails.push(`${tag}: ${e.message.split('\n')[0]}`);
     }

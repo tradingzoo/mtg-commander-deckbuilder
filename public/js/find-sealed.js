@@ -33,6 +33,11 @@ export function pick(offers, { q = '', kind = '', sort = 'price', within = 0, mo
   return list.sort(by);
 }
 
+// Half price or less against the US price: a real bargain (an out-of-print product, a store clearing stock) or a wrong match.
+// Either way the row asks the reader to open the US price before buying.
+export const BIG_GAP = 50;
+export function bigGap(o) { return o.discountPct != null && o.discountPct >= BIG_GAP; }
+
 function badge(o) {
   if (o.discountPct == null) return '';
   const pct = Math.abs(o.discountPct).toFixed(o.discountPct % 1 ? 1 : 0);
@@ -52,7 +57,7 @@ function offerHtml(o) {
   return `<li>
     <div><a href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(o.title)}</a>
       <small>${esc(o.store)}${o.area !== 'Bangkok' && o.area !== 'Brisbane' ? ` · ${esc(o.area)}` : ''} · ${esc(o.kindLabel)}</small>
-      ${ref}${badge(o)}</div>
+      ${ref}${badge(o)}${bigGap(o) ? '<small class="check">Big gap: open the US price to check it before you buy.</small>' : ''}</div>
     <div class="price">${esc(price(o.price))}${left}</div>
   </li>`;
 }

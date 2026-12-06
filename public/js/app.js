@@ -23,6 +23,10 @@ function setStatus(el, msg, isError = false) {
   el.classList.toggle('error', isError);
 }
 
+// Tells the deck tools (js/deck-tools.js: saved decks and deck prices) what has just happened on this page.
+// They only listen; nothing here waits for them.
+const announce = (name, detail = {}) => document.dispatchEvent(new CustomEvent(name, { detail }));
+
 async function api(path, init) {
   const r = await fetch(path, init);
   let body = null;
@@ -53,6 +57,11 @@ async function loadCards(names) {
 const dots = (parts) => `<span>${parts.map(x => `<span>${x}</span>`).join('<span class="sr"> · </span>')}</span>`;
 
 // The commander names of an /api/edhrec answer: two for a partner pair.
+// How the commander is named on the page: a partner pair as "A + B" (EDHREC writes "A // B", which reads like a two-faced card).
+function shownName(data) {
+  return data?.commanders?.length > 1 ? data.commanders.join(' + ') : (data?.commander?.name || data?.slug || '');
+}
+
 function commandersOf(data, fallback = '') {
   if (data?.commanders?.length) return data.commanders;
   const name = data?.commander?.name || fallback;
@@ -106,6 +115,7 @@ $('#search').addEventListener('submit', async (e) => {
   const theme = state.themeFor === slug ? state.theme : '';
   $('#go').disabled = true;
   setStatus(status, theme ? 'Getting that direction\'s average deck from EDHREC…' : 'Getting the average deck from EDHREC…');
+  let ok = false;
   try {
     const params = new URLSearchParams({ slug });
     if (bracket) params.set('bracket', bracket);
@@ -136,6 +146,8 @@ $('#search').addEventListener('submit', async (e) => {
     $('#sectionLinks').hidden = false;   // the header links only work once the sections exist
     // A new direction picked in the suggestions block keeps the reader there; a new search goes to the top of the results.
     (state.themeJump && state.mine ? $('#swaps') : $('#results')).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ok = true;
+    announce('deck:average', { data, entries, input, cards: cardCache, hasMine: !!state.mine });
   } catch (err) {
     setStatus(status, err.message, true);
     // A direction EDHREC has no page for: stay on the one on screen, and put the picker back to it.
@@ -143,6 +155,7 @@ $('#search').addEventListener('submit', async (e) => {
   } finally {
     state.themeJump = false;
     $('#go').disabled = false;
+    announce('deck:search-end', { ok });
   }
 });
 
@@ -161,7 +174,7 @@ function leftOutNote(deck, trimmed = 0) {
 $('#compare').addEventListener('click', async () => {
   const status = $('#compareStatus');
   // Only the main deck is compared: a sideboard or maybeboard is not part of the 99, and neither is the commander.
-  const deck = parseDeckSections($('#mydeck').value);
+  const deck = parseDeckSections($('#mydeck').value, commandersOf(state.commander));
   const entries = deck.main;
   if (!entries.length) {
     const other = deck.commanders.length || deck.side.length;
@@ -169,6 +182,7 @@ $('#compare').addEventListener('click', async () => {
   }
   $('#compare').disabled = true;
   setStatus(status, `Looking up ${entries.length} cards…`);
+  let ok = false;
   try {
     const missing = await loadCards(entries.map(x => x.name));
     state.mineEntries = entries;
@@ -182,10 +196,13 @@ $('#compare').addEventListener('click', async () => {
     const trimmed = entries.reduce((n, e) => n + e.qty, 0) - state.mine.total;
     setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck, trimmed)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
     $('#table').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ok = true;
+    announce('deck:compared', { deck, summary: state.mine, cards: cardCache });
   } catch (err) {
     setStatus(status, err.message, true);
   } finally {
     $('#compare').disabled = false;
+    announce('deck:compare-end', { ok });
   }
 });
 
@@ -193,7 +210,7 @@ $('#compare').addEventListener('click', async () => {
 
 $('#combosGo').addEventListener('click', async () => {
   const status = $('#combosStatus');
-  const sections = parseDeckSections($('#mydeck').value);
+  const sections = parseDeckSections($('#mydeck').value, commandersOf(state.commander));
   const deck = { commanders: sections.commanders.map(e => e.name), main: sections.main.map(e => e.name), side: sections.side.map(e => e.name) };
   const commanders = deck.commanders.length ? deck.commanders : commandersOf(state.commander);
   if (!deck.main.length) {
@@ -342,7 +359,7 @@ function render() {
   $('#cmdr').innerHTML = `
     ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : ''}
     <div>
-      <h2>${esc(c.name || data.slug)}</h2>
+      <h2>${esc(shownName(data))}</h2>
       <p><span class="pips">${pips}</span> ${c.num_decks ? `· ${Number(c.num_decks).toLocaleString()} decks on EDHREC` : ''}</p>
       <p class="dots">${dots([...(filters ? filters.split(' · ').map((f, i) => esc(i ? f : 'Filter: ' + f)) : []), `<a href="${esc(data.edhrec_url)}" target="_blank" rel="noopener">Open on EDHREC</a>`])}</p>
     </div>`;
@@ -388,7 +405,7 @@ function renderFacts() {
     [avg.avgCmc.toFixed(2), 'average mana value'],
   ];
   $('#facts').innerHTML = `<div class="wrap">${facts.map(([v, l]) => `<div><b>${esc(v)}</b><small>${esc(l)}</small></div>`).join('')}</div>`;
-  $('#mbarTitle').textContent = data.commander.name || data.slug;
+  $('#mbarTitle').textContent = shownName(data);
   // The second half stays together, so on a narrow phone the line breaks between the two facts.
   $('#mbarSub').innerHTML = `<span class="dots">${dots([...(b ? [`Bracket ${b.number}`, esc(b.name)] : ['All brackets']), `average list: Bracket ${esc(avg.signals.floor.bracket)}+`])}</span>`;
   $('#mbar').hidden = false;
@@ -498,6 +515,7 @@ function renderCross() {
     rows.push(`<tr class="${r.sub ? 'sub' : ''}"><td>${esc(r.label)}</td>${cols.map(c => `<td class="n${c.bracket.id === sel ? ' sel' : ''}">${fmt(r.get(c.summary))}</td>`).join('')}${mine ? `<td class="n mine-col">${fmt(r.get(mine))}</td>` : ''}</tr>`);
   }
   $('#cross').innerHTML = `<div class="scroll"><table class="cross"><thead><tr><th>Category</th>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${biggestShifts(cols)}`;
+  announce('deck:cross', { cross: state.cross, mine: state.mine, cards: cardCache });
 }
 
 $('#table').addEventListener('click', (e) => {
