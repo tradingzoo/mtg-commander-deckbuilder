@@ -577,7 +577,8 @@ function coreLoveParts(short, label) {
   }
   return { links, lovedWhy };
 }
-const coreKey = (i) => JSON.stringify([state.commander.slug, state.theme, state.commander.bracket, state.commander.budget, i.loved, i.gems]);
+// Also the loved cards' links: a build made before their panels finished loading is marked "Build again" once they do.
+const coreKey = (i) => JSON.stringify([state.commander.slug, state.theme, state.commander.bracket, state.commander.budget, i.loved, i.gems, i.links.map(l => l.name)]);
 
 function renderCore() {
   const data = state.commander;
@@ -589,7 +590,7 @@ function renderCore() {
   const linked = new Set(i.links.map(l => l.name.toLowerCase())).size;
   const bits = [
     i.commanders.map(n => shortName(n, { commander: true })).join(' + '),
-    lovedOk ? `${lovedOk} card${lovedOk === 1 ? '' : 's'} you love${linked ? ` with up to ${linked} card${linked === 1 ? '' : 's'} linked to them` : ''}` : '',
+    lovedOk ? `${lovedOk} card${lovedOk === 1 ? '' : 's'} you love${linked ? ` with up to ${linked} card${linked === 1 ? '' : 's'} linked to ${lovedOk === 1 ? 'it' : 'them'}` : ''}` : '',
     label ? (i.defining.length ? `${i.defining.length} card${i.defining.length === 1 ? ' that defines' : 's that define'} ${label}` : '') : '',
     i.gems.length ? `${i.gems.length} gem${i.gems.length === 1 ? '' : 's'} you picked` : '',
   ].filter(Boolean);

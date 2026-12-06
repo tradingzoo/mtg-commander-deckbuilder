@@ -29,6 +29,16 @@ export function points(synergy) {
 // How well a card fits this commander and direction: synergy first, share second. Never share alone.
 export const fit = (s) => (Number(s?.synergy) || 0) + 0.25 * share(s);
 
+// A mana rock or mana creature costing 2 or less ("{T}: Add ..."), not a land.
+export function isFastMana(card) {
+  if (!card) return false;
+  const type = card.primary_type || primaryType(card.type_line);
+  if (type === 'Land' || !(Number(card.cmc) <= 2)) return false;
+  // Its own ability: not Treasure reminder text in brackets, nor an ability it gives in quotes.
+  const own = String(card.oracle_text || '').replace(/\([^)]*\)/g, ' ').replace(/"[^"]*"/g, ' ');
+  return /\{T\}(?:, [^:]*)?: Add\b/.test(own);
+}
+
 // A card the commander can play: known, in its colours, legal in Commander (cached data without the field counts as legal).
 export function playable(card, colours) {
   if (!card) return false;
@@ -169,6 +179,16 @@ export function buildCore(input) {
   const room = () => nonlandSlots - nonlands().length;
 
   // 5. Ramp, card draw, removal and board wipes up to the direction's numbers.
+  // Ramp starts with the fast mana the direction's average deck runs (Sol Ring, Arcane Signet, Talismans):
+  // a mana rock or dork costing 2 or less. Ranking by synergy alone would push these staples out.
+  const inAvg = new Set(avgEntries.map(e => key(e.name)));
+  const fastMana = (c) => isFastMana(c) && inAvg.has(key(c.name));
+  for (const n of spellCands(fastMana).sort((a, b) => share(statOf(b)) - share(statOf(a)) || a.localeCompare(b))) {
+    if (roleCount('Ramp') >= Math.round(targets.roles?.Ramp ?? 0) || room() <= 0) break;
+    const c = card(n);
+    const s = statOf(n);
+    add(n, 'Ramp', `Ramp · fast mana, costs ${Math.round(Number(c.cmc) || 0)}, in the average deck${s ? ` · ${say(s)}` : ''}`);
+  }
   for (const r of FILL_ROLES) {
     const want = Math.round(targets.roles?.[r] ?? 0);
     for (const n of spellCands((c) => rolesOf(c).has(r))) {

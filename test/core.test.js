@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCore, splitBasics, moxgateText, moxfieldText, compareLists, playable, pctText, points, isBasic } from '../public/js/core.js';
+import { buildCore, isFastMana, splitBasics, moxgateText, moxfieldText, compareLists, playable, pctText, points, isBasic } from '../public/js/core.js';
 import { summarize, lookup, frontFace } from '../public/js/classify.js';
 
 // ---------- a fixed card pool ----------
@@ -184,4 +184,22 @@ test('core: once the creature number is met the rest are non-creatures; going ov
   const n = count(over).types.Creature;
   assert.ok(n > 7);
   assert.ok(over.notes.includes(`Creatures: ${n}, more than the 5 in the average Equipment deck, because 10 of the ramp, draw, removal and wipe cards are creatures.`), over.notes.join(' | '));
+});
+
+test('core: fast mana from the average deck goes in first, before synergy picks', () => {
+  const avg = [...AVG, { qty: 1, name: 'Sol Ring' }];
+  const core = buildCore({ ...base, avgEntries: avg, loved: [], gems: [], defining: [] });
+  const ring = core.cards.find(c => c.name === 'Sol Ring');
+  assert.equal(ring.group, 'Ramp');
+  assert.match(ring.reason, /^Ramp · fast mana, costs 1, in the average deck · in 95% of Equipment decks/);
+  assert.equal(core.cards.filter(c => c.group === 'Ramp')[0].name, 'Sol Ring');
+  // Not in the average deck: ranked by fit like any card.
+  assert.equal(buildCore({ ...base, loved: [], gems: [], defining: [] }).cards.find(c => c.group === 'Ramp').name, 'ramp 1');
+  assert.equal(isFastMana(card('Sol Ring')), true);
+  assert.equal(isFastMana(card('Clifftop Retreat')), false);
+  assert.equal(isFastMana({ name: 'Gilded Lotus', type_line: 'Artifact', oracle_text: '{T}: Add three mana of any one color.', cmc: 5 }), false);
+  // Treasure reminder text is not the card's own mana ability (Bilbo's Gambit, Diamond Pick-Axe).
+  assert.equal(isFastMana({ name: 'Diamond Pick-Axe', type_line: 'Artifact — Equipment', cmc: 1,
+    oracle_text: 'Indestructible\nEquipped creature gets +1/+1 and has "Whenever this creature attacks, create a Treasure token." (It\'s an artifact with "{T}, Sacrifice this token: Add one mana of any color.")\nEquip {1}' }), false);
+  assert.equal(isFastMana({ name: 'Llanowar Elves', type_line: 'Creature — Elf Druid', oracle_text: '{T}: Add {G}.', cmc: 1 }), true);
 });
