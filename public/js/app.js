@@ -4,6 +4,8 @@ import {
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
 import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE, shareLine, tieLabel } from './love.js';
+import { buildCore, moxgateText, moxfieldText, compareLists, GROUPS, isBasic } from './core.js';
+import { readDecks, writeDecks, saveDeck, suggestName, STORE_KEY } from './saved-decks.js';
 import { themeFromInput, shifts, definingCards, pct, SMALL_SAMPLE, TINY_SAMPLE, themeWord, mentions, gems, gemSource, interactiveTags, GEM_RULES, GEM_MIN_SAMPLE } from './directions.js';
 
 const $ = (s) => document.querySelector(s);
@@ -429,6 +431,7 @@ function render() {
   renderDirection();
   renderLove();
   renderGems();
+  renderCore();
 }
 
 // ---------- hidden gems ----------
@@ -470,14 +473,51 @@ function renderGems() {
     const img = c?.image ? `<img src="${esc(c.image)}"${c.image_normal ? ` srcset="${esc(c.image)} 146w, ${esc(c.image_normal)} 488w" sizes="(max-width: 480px) 30vw, 146px"` : ''} alt="" loading="lazy" width="146" height="204">` : '<span class="noimg" aria-hidden="true"></span>';
     const type = c?.type_line ? `<p class="type">${esc(c.type_line)}</p>` : '';
     const tags = g.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join('') + (mine.has(frontFace(g.name).toLowerCase()) ? '<span class="gtag own">In your deck</span>' : '');
+    const picked = gemPicks().some(n => n.toLowerCase() === g.name.toLowerCase());
     return `<li>${img}<div><h3>${c?.scryfall_uri ? `<a href="${esc(c.scryfall_uri)}" target="_blank" rel="noopener">${esc(g.name)}</a>` : esc(g.name)}</h3>${type}
       <p>In ${g.decks.toLocaleString()} of ${g.of.toLocaleString()} ${esc(where2)} (${share1(g.share)})</p>
-      <p class="fit">+${Math.round(g.synergy * 100)} points more often than other ${esc(colours)} decks</p>${tags ? `<p class="gtags">${tags}</p>` : ''}</div></li>`;
+      <p class="fit">+${Math.round(g.synergy * 100)} points more often than other ${esc(colours)} decks</p>${tags ? `<p class="gtags">${tags}</p>` : ''}
+      <button type="button" class="gpick" data-gem="${esc(g.name)}" aria-pressed="${picked}">${picked ? 'In the core ✓' : 'Add to core'}</button></div></li>`;
   }).join('') : `<li class="empty">${onlyInteractive ? 'None of these gems answer threats or bring the table in. Turn the switch off to see them all.' : 'No lesser-played cards stand out here yet.'}</li>`;
   const left = rows.length - shown.length;
   $('#gemsMore').hidden = left <= 0;
   $('#gemsMore').textContent = `Show ${Math.min(GEMS_STEP, left)} more`;
+  // Picks that are not on screen (another direction, further down the list, or filtered out) stay visible and removable.
+  const onScreen = new Set(shown.map(g => g.name.toLowerCase()));
+  const hidden = gemPicks().filter(n => !onScreen.has(n.toLowerCase()));
+  $('#gemsPicked').hidden = !hidden.length;
+  $('#gemsPicked').innerHTML = hidden.length ? `<p>Also picked for the core, not shown above:</p><ul class="gpicked">${hidden.map(n => `<li><span>${esc(n)}</span><button type="button" class="gpick" data-gem="${esc(n)}" aria-pressed="true">Remove</button></li>`).join('')}</ul>` : '';
 }
+
+// ---------- gems picked for the core (kept per commander in this browser) ----------
+
+let gemList = [];
+let gemListFor = null;
+const gemKey = (slug) => `cdb.gems.${slug}`;
+function gemPicks() {
+  const slug = state.commander?.slug;
+  if (!slug) return [];
+  if (gemListFor !== slug) { gemListFor = slug; gemList = (store.get(gemKey(slug)) || []).filter(n => typeof n === 'string').slice(0, 40); }
+  return gemList;
+}
+function toggleGem(name) {
+  const list = gemPicks();
+  const i = list.findIndex(n => n.toLowerCase() === name.toLowerCase());
+  if (i >= 0) list.splice(i, 1); else list.push(name);
+  store.set(gemKey(state.commander.slug), list);
+  return i < 0;
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button.gpick');
+  if (!btn || !state.commander) return;
+  const added = toggleGem(btn.dataset.gem);
+  const name = btn.dataset.gem;
+  renderGems();
+  renderCore();
+  setStatus($('#coreStatus'), added ? `${name} will go in the core.` : `${name} is out of the core.`);
+  // Keep the keyboard where it was: the same card's button, or the list.
+  ([...document.querySelectorAll('button.gpick')].find(b => b.dataset.gem === name) || $('#gemsList')).focus?.();
+});
 
 $('#gemsInteractive').addEventListener('change', () => { gemsShown = GEMS_STEP; renderGems(); });
 $('#gemsMore').addEventListener('click', () => {
@@ -485,6 +525,178 @@ $('#gemsMore').addEventListener('click', () => {
   gemsShown += GEMS_STEP;
   renderGems();
   $(`#gemsList li:nth-child(${first + 1}) a, #gemsList li:nth-child(${first + 1})`)?.focus?.();
+});
+
+// ---------- build the core ----------
+
+let core = null;   // { slug, key, result, commanders, entries }
+function coreInputs() {
+  const data = state.commander;
+  const label = themeLabel();
+  const commanders = commandersOf(data, state.lastInput);
+  const short = shortName(data.commander.name || data.slug, { commander: true });
+  const b = bracketById(data.bracket);
+  const bt = b ? `Bracket ${b.number} ` : '';
+  const n = themeDecks();
+  const defining = label && state.all && n >= TINY_SAMPLE
+    ? definingCards(data.cards, state.all.data.cards, { exclude: commanders, allDecks: Number(state.all.data.commander.num_decks) || 0 }) : [];
+  const avg = state.avg;
+  return {
+    commanders, colours: data.commander.color_identity || [], size: 100 - commanders.length,
+    targets: { lands: avg.types.Land, nonbasics: avg.nonbasics, creatures: avg.types.Creature, roles: avg.roles },
+    avgEntries: state.avgEntries || [],
+    pool: data.cards || [], allPool: state.all ? state.all.data.cards : [],
+    where: label ? `${bt}${short} ${label} decks` : `${bt}${short} decks`, allWhere: `all ${bt}${short} decks`,
+    loved: [...loved], gems: [...gemPicks()], defining, dirLabel: label, short,
+    colourWord: (data.commander.color_identity || []).join('/') || 'colourless',
+  };
+}
+const coreKey = (i) => JSON.stringify([state.commander.slug, state.theme, state.commander.bracket, state.commander.budget, i.loved, i.gems]);
+
+function renderCore() {
+  const data = state.commander;
+  if (!data || !state.avg) return;
+  if (core && core.slug !== data.slug) { core = null; setStatus($('#coreStatus'), ''); }
+  const i = coreInputs();
+  const label = themeLabel();
+  const lovedOk = i.loved.filter(n => !offOf(n).length).length;
+  const bits = [
+    `${i.short}`,
+    lovedOk ? `${lovedOk} card${lovedOk === 1 ? '' : 's'} you love` : '',
+    label ? (i.defining.length ? `${i.defining.length} card${i.defining.length === 1 ? '' : 's'} that define ${label}` : '') : '',
+    i.gems.length ? `${i.gems.length} gem${i.gems.length === 1 ? '' : 's'} you picked` : '',
+  ].filter(Boolean);
+  const list = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0];
+  $('#coreLede').textContent = `Starts from ${list}, then fills lands, ramp, card draw, removal, board wipes and creatures to the average ${label ? `${label} ` : ''}deck's own numbers, best fit first.`
+    + (label ? '' : ' Pick a direction above to add the cards that define it.')
+    + (i.gems.length ? '' : ' Tap "Add to core" on a hidden gem to put it in.');
+  $('#coreOut').hidden = !core;
+  if (core) $('#coreStale').hidden = core.key === coreKey(i);
+}
+
+function renderCoreResult() {
+  const { result, entries, summary: s } = core;
+  const t = state.avg;
+  const label = themeLabel();
+  $('#coreNotes').innerHTML = result.notes.map(n => `<li>${esc(n)}</li>`).join('');
+  const b = bracketById(state.commander.bracket);
+  const rows = [
+    ['Cards', s.total, Math.round(t.total)],
+    ['Lands', s.types.Land, t.types.Land], ['Basic lands', s.basics, t.basics],
+    ...['Ramp', 'Card draw', 'Removal', 'Board wipes'].map(r => [r, s.roles[r], t.roles[r]]),
+    ['Creatures', s.types.Creature, t.types.Creature],
+    ['Average mana value', Number(s.avgCmc.toFixed(2)), Number(t.avgCmc.toFixed(2))],
+    ['Game Changers', s.signals.counts.gameChangers, t.signals.counts.gameChangers],
+  ];
+  $('#coreCounts thead th:last-child').textContent = label ? `Average ${label}` : 'Average deck';
+  $('#coreCounts tbody').innerHTML = rows.map(([k, a, v]) => `<tr><td>${esc(k)}</td><td class="n">${fmt(a)}</td><td class="n">${fmt(v)}</td></tr>`).join('');
+  const floor = s.signals.floor.bracket;
+  if (b && floor > b.number) {
+    $('#coreNotes').insertAdjacentHTML('beforeend', `<li>These cards put the core at Bracket ${floor} or higher (${esc(s.signals.floor.reasons.filter(r => r.bracket === floor).map(r => r.why).join('; '))}), above the Bracket ${b.number} you picked.</li>`);
+  }
+  const groups = GROUPS.map(g => [g, result.cards.filter(c => c.group === g)]).filter(([, l]) => l.length);
+  const title = (g) => (g === 'Defines the direction' && label ? `Defines ${label}` : g);
+  $('#coreList').innerHTML = groups.map(([g, l]) => `<h3>${esc(title(g))} <small>${l.reduce((n, c) => n + c.qty, 0)}</small></h3><ul>${l.map(c => {
+    const card = lookup(cardCache, c.name);
+    const name = `${c.qty > 1 ? `${c.qty} ` : ''}${esc(c.name)}`;
+    return `<li>${card?.scryfall_uri ? `<a href="${esc(card.scryfall_uri)}" target="_blank" rel="noopener">${name}</a>` : `<b>${name}</b>`}<small>${esc(c.reason)}</small></li>`;
+  }).join('')}</ul>`).join('');
+  $('#love').dataset.core = String(entries.reduce((n, e) => n + e.qty, 0));   // for the layout bot
+}
+
+$('#coreGo').addEventListener('click', async () => {
+  const status = $('#coreStatus');
+  if (!state.commander || !state.avg) return setStatus(status, 'Search a commander first.', true);
+  const btn = $('#coreGo');
+  btn.disabled = true;
+  try {
+    const i = coreInputs();
+    // Every card the core could use is looked up once (in-colour checks, roles and legality need the rules text).
+    const names = [...new Set([...i.pool, ...i.allPool].map(c => c.name).concat(i.loved, i.gems, i.defining.map(d => d.name), i.avgEntries.map(e => e.name)))];
+    const missing = names.filter(n => !lookup(cardCache, n));
+    if (missing.length) setStatus(status, `Looking up ${missing.length} cards on Scryfall…`);
+    await loadCards(missing);
+    const result = buildCore({ ...i, card: (n) => lookup(cardCache, n) });
+    const entries = result.cards.map(c => ({ qty: c.qty, name: c.name }));
+    core = { slug: state.commander.slug, key: coreKey(i), result, commanders: i.commanders, entries, summary: analyze(entries, []) };
+    renderCoreResult();
+    renderCore();
+    $('#coreText').hidden = true;
+    $('#coreDiff').innerHTML = '';
+    setStatus($('#coreActStatus'), '');
+    setStatus(status, `Built ${result.total} cards${result.notes.length ? ', with notes below' : ''}.`);
+  } catch (err) {
+    setStatus(status, err.message || 'Could not build the core. Try again in a minute.', true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function copyCore(text, done) {
+  const box = $('#coreText');
+  box.value = text;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('no clipboard');
+    await navigator.clipboard.writeText(text);
+    box.hidden = true;
+    setStatus($('#coreActStatus'), done);
+  } catch {
+    box.hidden = false;
+    box.focus();
+    box.select();
+    setStatus($('#coreActStatus'), 'This browser would not copy for the page. The list is in the box below, selected: copy it from there.', true);
+  }
+}
+$('#coreMoxgate').addEventListener('click', () => {
+  if (!core) return;
+  copyCore(moxgateText(core.result, core.commanders), `Copied ${core.result.total + core.commanders.length} cards with Commander and Deck headings. Paste them into Moxgate's deck import.`);
+});
+$('#coreMoxfield').addEventListener('click', () => {
+  if (!core) return;
+  const short = shortName(core.commanders[0], { commander: true });
+  copyCore(moxfieldText(core.result, core.commanders), `Copied ${core.result.total + core.commanders.length} cards, commander first. Paste them into Moxfield's import box; if ${short} isn't set as the commander there, set it in the commander slot.`);
+});
+
+$('#coreSave').addEventListener('click', () => {
+  const status = $('#coreActStatus');
+  if (!core) return;
+  let storage = null;
+  try { storage = window.localStorage; } catch { /* blocked */ }
+  if (!storage) return setStatus(status, 'This browser is blocking storage for this site, so the core was not saved. Private browsing can do that.', true);
+  const r0 = readDecks(storage);
+  if (r0.problem === 'blocked') return setStatus(status, 'This browser is blocking storage for this site, so the core was not saved. Private browsing can do that.', true);
+  const data = state.commander;
+  const name = suggestName(r0.decks, `${shortName(data.commander.name || data.slug, { commander: true })} · ${themeLabel() || 'All decks'} core`);
+  const r = saveDeck(r0.decks, { kind: 'new' }, {
+    name, text: moxgateText(core.result, core.commanders), input: state.lastInput,
+    commander: data.commander?.name || data.slug, colors: data.commander?.color_identity || [],
+    slug: data.slug, bracket: data.bracket || '', budget: data.budget || '',
+  });
+  if (!r.ok) return setStatus(status, r.problem === 'max' ? 'That is the most decks this page keeps. Delete a saved deck first.' : 'Could not save the core.', true);
+  const w = writeDecks(storage, r.decks);
+  if (!w.ok) return setStatus(status, w.problem === 'full' ? 'This browser\'s storage for this site is full, so the core was not saved. Delete a saved deck and try again.' : 'This browser is blocking storage for this site, so the core was not saved.', true);
+  // The saved-decks list on this page redraws on a storage event, as it does for a save in another tab.
+  window.dispatchEvent(new StorageEvent('storage', { key: STORE_KEY }));
+  setStatus(status, `Saved "${name}". It is under Saved decks, at the end of this page.`);
+});
+
+$('#coreCompare').addEventListener('click', () => {
+  if (!core) return;
+  const out = $('#coreDiff');
+  // The deck in the paste box now, even if it has not been compared yet.
+  const sections = parseDeckSections($('#mydeck').value, commandersOf(state.commander));
+  if (!sections.main.length) {
+    out.innerHTML = '<p class="note">Paste your deck under <a href="#yours">Your deck</a> first, then tap Compare with your deck again.</p>';
+    return;
+  }
+  const own = new Set([...sections.commanders.map(e => e.name), ...core.commanders].map(n => frontFace(n).toLowerCase()));
+  const mine = sections.main.filter(e => !own.has(frontFace(e.name).toLowerCase()));
+  const { onlyCore, onlyMine } = compareLists(core.result.cards, mine);
+  const total = (l) => l.reduce((n, e) => n + e.qty, 0);
+  const ul = (l) => (l.length ? `<ul>${l.map(e => `<li>${e.qty > 1 || isBasic(e.name) ? `${e.qty} ` : ''}${esc(e.name)}</li>`).join('')}</ul>` : '<p class="note">None.</p>');
+  out.innerHTML = `<div class="corediff"><div><h3>In the core, not in your deck <small>${total(onlyCore)}</small></h3>${ul(onlyCore)}</div>
+    <div><h3>In your deck, not in the core <small>${total(onlyMine)}</small></h3>${ul(onlyMine)}</div></div>`;
+  out.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
 // ---------- cards you love ----------
@@ -694,6 +906,7 @@ function renderLove() {
   }).join('');
   $('#loveCredit').hidden = !loved.length;
   $('#love').dataset.combos = !playable.length || loveCombos.data ? 'done' : 'loading';   // for the layout bot
+  renderCore();
   // A direction change can bring picks whose pictures are not loaded yet: load them once, then draw again.
   if (wantPics.length) {
     wantPics.forEach(n => lovePicsAsked.add(n.toLowerCase()));

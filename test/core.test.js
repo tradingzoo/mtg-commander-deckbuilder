@@ -1,0 +1,150 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildCore, splitBasics, moxgateText, moxfieldText, compareLists, playable, pctText, points, isBasic } from '../public/js/core.js';
+import { summarize, lookup, frontFace } from '../public/js/classify.js';
+
+// ---------- a fixed card pool ----------
+// Made-up cards whose rules text gives one clear role each, plus real cards with their real Scryfall text.
+const C = new Map();
+const put = (c) => { C.set(c.name.toLowerCase(), { color_identity: [], legal: 'legal', cmc: 2, ...c }); return c.name; };
+const REAL = [
+  { name: 'Sol Ring', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}.', cmc: 1 },
+  { name: 'Swords to Plowshares', type_line: 'Instant', oracle_text: 'Exile target creature. Its controller gains life equal to its power.', color_identity: ['W'], cmc: 1 },
+  { name: 'Wrath of God', type_line: 'Sorcery', oracle_text: "Destroy all creatures. They can't be regenerated.", color_identity: ['W'], cmc: 4 },
+  // Banned in Commander since 23 Sep 2024.
+  { name: 'Dockside Extortionist', type_line: 'Creature — Goblin Pirate', oracle_text: 'When this creature enters, create X Treasure tokens, where X is the number of artifacts and enchantments your opponents control.', color_identity: ['R'], legal: 'banned', cmc: 2 },
+  { name: 'Counterspell', type_line: 'Instant', oracle_text: 'Counter target spell.', color_identity: ['U'], cmc: 2 },
+  { name: 'Mjölnir, Storm Hammer', type_line: 'Legendary Artifact — Equipment', oracle_text: 'When Mjölnir enters, attach it to target legendary creature you control.\nWhenever equipped creature attacks, tap target creature defending player controls and put a stun counter on it. Then Mjölnir deals damage to each opponent equal to the number of tapped creatures that opponent controls.\nEquip {4}', cmc: 4 },
+  { name: 'Clifftop Retreat', type_line: 'Land', oracle_text: 'This land enters tapped unless you control a Mountain or a Plains.\n{T}: Add {R} or {W}.', color_identity: ['R', 'W'], cmc: 0 },
+  { name: 'Mountain', type_line: 'Basic Land — Mountain', oracle_text: '({T}: Add {R}.)', color_identity: ['R'], cmc: 0 },
+  { name: 'Plains', type_line: 'Basic Land — Plains', oracle_text: '({T}: Add {W}.)', color_identity: ['W'], cmc: 0 },
+  { name: 'Dáin of the Ancient Halls', type_line: 'Legendary Creature — Dwarf Noble', oracle_text: 'Myriad', color_identity: ['R', 'W'], cmc: 4 },
+];
+REAL.forEach(put);
+const KINDS = {
+  ramp: { type_line: 'Artifact', oracle_text: '{T}: Add {R}.' },
+  draw: { type_line: 'Sorcery', oracle_text: 'Draw two cards.' },
+  kill: { type_line: 'Instant', oracle_text: 'Destroy target creature.' },
+  wipe: { type_line: 'Sorcery', oracle_text: 'Destroy all creatures.' },
+  dwarf: { type_line: 'Creature — Dwarf', oracle_text: 'Haste' },
+  aura: { type_line: 'Enchantment', oracle_text: 'Creatures you control get +1/+0.' },
+  land: { type_line: 'Land', oracle_text: '{T}: Add {R} or {W}.' },
+};
+// n cards of a kind, share and synergy falling with the number.
+function make(kind, n, colour = ['R']) {
+  return Array.from({ length: n }, (_, i) => put({ name: `${kind} ${i + 1}`, ...KINDS[kind], color_identity: colour }))
+    .map((name, i) => ({ name, decks: Math.max(1, 80 - i * 4), of: 200, synergy: Math.round((0.3 - i * 0.02) * 1000) / 1000 }));
+}
+const POOL = [
+  ...make('ramp', 14), ...make('draw', 12), ...make('kill', 12), ...make('wipe', 4), ...make('dwarf', 40), ...make('aura', 30), ...make('land', 16, ['R', 'W']),
+  { name: 'Sol Ring', decks: 190, of: 200, synergy: 0.01 }, { name: 'Swords to Plowshares', decks: 150, of: 200, synergy: 0.02 },
+  { name: 'Dockside Extortionist', decks: 30, of: 200, synergy: 0.2 }, { name: 'Clifftop Retreat', decks: 160, of: 200, synergy: 0.05 },
+];
+const card = (n) => lookup(C, n);
+const AVG = [{ qty: 10, name: 'Mountain' }, { qty: 14, name: 'Plains' }, { qty: 1, name: 'Clifftop Retreat' }, { qty: 1, name: 'land 3' }];
+const TARGETS = { lands: 36, nonbasics: 12, creatures: 28, roles: { Ramp: 10, 'Card draw': 9, Removal: 8, 'Board wipes': 2 } };
+const base = {
+  commanders: ['Dáin of the Ancient Halls'], colours: ['R', 'W'], size: 99, card, targets: TARGETS, avgEntries: AVG,
+  pool: POOL, allPool: [], where: 'Equipment decks', allWhere: 'Bracket 3 decks', dirLabel: 'Equipment', short: 'Dáin', colourWord: 'R/W',
+};
+const count = (core) => summarize(core.cards.map(c => ({ qty: c.qty, name: c.name })), C);
+
+test('core: 99 cards that meet the direction\'s numbers, counted the same way the page counts', () => {
+  const core = buildCore({ ...base, loved: ['Mjölnir, Storm Hammer'], gems: ['dwarf 10'], defining: [{ name: 'aura 20', here: 0.4, everywhere: 0.1, atLeast: false }] });
+  const s = count(core);
+  assert.equal(core.total, 99);
+  assert.equal(s.total, 99);
+  assert.equal(s.types.Land, 36);
+  assert.equal(s.nonbasics, 12);
+  assert.equal(s.basics, 24);
+  for (const [r, want] of Object.entries(TARGETS.roles)) assert.ok(s.roles[r] >= want, `${r}: ${s.roles[r]} of ${want}`);
+  assert.ok(s.types.Creature >= 28);
+  // No duplicates but basics, never the commander, nothing banned or off-colour.
+  const names = core.cards.filter(c => !isBasic(c.name)).map(c => c.name);
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(core.cards.every(c => c.qty === 1 || isBasic(c.name)));
+  assert.ok(!names.includes('Dáin of the Ancient Halls'));
+  assert.ok(!names.includes('Dockside Extortionist'));
+  assert.ok(core.cards.every(c => playable(card(c.name), ['R', 'W'])));
+  // Your picks first, each with its reason.
+  assert.deepEqual(core.cards.slice(0, 2).map(c => [c.name, c.group]), [['Mjölnir, Storm Hammer', 'Your picks'], ['dwarf 10', 'Your picks']]);
+  assert.match(core.cards[0].reason, /^You love it$/);
+  assert.equal(core.cards[1].reason, 'Hidden gem you picked · in 22% of Equipment decks, +12 points vs other R/W decks');
+  assert.equal(core.cards.find(c => c.name === 'aura 20').reason, 'Defines Equipment: in 40% of these decks, 10% of Bracket 3 decks');
+  assert.ok(core.cards.every(c => c.reason && c.reason.length > 8), 'every card has a reason');
+  assert.deepEqual(core.notes, []);
+});
+
+test('core: every number in a reason is the pool\'s own number', () => {
+  const core = buildCore({ ...base, loved: [], gems: [], defining: [] });
+  let checked = 0;
+  for (const c of core.cards) {
+    const m = c.reason.match(/in ([\d.]+%|under 1%) of Equipment decks, ([+−]?\d+) points/);
+    if (!m) continue;
+    const s = POOL.find(p => p.name === c.name);
+    assert.equal(m[1], pctText(s.decks / s.of), c.name);
+    assert.equal(m[2], points(s.synergy), c.name);
+    checked += 1;
+  }
+  assert.ok(checked > 50, `checked ${checked}`);
+  // Role cards name their role; the best fit comes first (synergy, then share), never the most played alone.
+  const ramp = core.cards.filter(c => c.group === 'Ramp').map(c => c.name);
+  assert.equal(ramp[0], 'ramp 1');
+  assert.ok(!ramp.includes('Sol Ring') || ramp.indexOf('Sol Ring') > 0);
+});
+
+test('core: partners leave 98 slots; a short pool says what is short and pads with basics, never made-up cards', () => {
+  const partners = buildCore({ ...base, commanders: ['Dáin of the Ancient Halls', 'Sol Ring'], size: 98, loved: [], gems: [], defining: [] });
+  assert.equal(partners.total, 98);
+  assert.ok(!partners.cards.some(c => c.name === 'Sol Ring'));
+
+  const tiny = POOL.filter(p => /^(ramp [1-3]|kill 1|dwarf [1-5])$/.test(p.name));
+  const core = buildCore({ ...base, pool: tiny, loved: [], gems: [], defining: [] });
+  assert.equal(core.total, 99);
+  assert.ok(core.cards.every(c => C.has(c.name.toLowerCase())), 'only real cards from the lists');
+  assert.ok(core.notes.some(n => /^Ramp: 3 of the 10 the average Equipment deck runs; EDHREC lists no more ramp/.test(n)), core.notes.join(' | '));
+  assert.ok(core.notes.some(n => /^Board wipes: 0 of the 2/.test(n)));
+  const extra = core.notes.find(n => /extra basic lands/.test(n));
+  assert.match(extra, /^\d+ extra basic lands: EDHREC's card lists for Dáin ran out before 99 cards\.$/);
+  // The all-decks pool is used before any padding.
+  const withAll = buildCore({ ...base, pool: tiny, allPool: POOL, loved: [], gems: [], defining: [] });
+  assert.ok(!withAll.notes.some(n => /extra basic/.test(n)));
+  assert.match(withAll.cards.find(c => c.name === 'ramp 4').reason, /of Bracket 3 decks/);
+});
+
+test('core: banned, off-colour and unknown picks are named, and too many picks say which gave way', () => {
+  const core = buildCore({ ...base, loved: ['Counterspell', 'Dockside Extortionist', 'Nope Not A Card'], gems: [], defining: [] });
+  assert.deepEqual(core.notes.slice(0, 1), ["Left out: Counterspell (outside Dáin's colours), Dockside Extortionist (not legal in Commander), Nope Not A Card (not found on Scryfall)."]);
+  const many = buildCore({ ...base, targets: { ...TARGETS, lands: 95 }, loved: ['aura 1', 'aura 2'], gems: ['aura 3'], defining: [{ name: 'aura 4', here: 0.5, everywhere: 0.1 }, { name: 'aura 5', here: 0.5, everywhere: 0.1 }] });
+  assert.equal(many.total, 99);
+  assert.match(many.notes[0], /^Your picks and the key cards take more than the 4 spell slots, so 1 left out: aura 5\.$/);
+});
+
+test('core: basics split like the average deck, and Moxgate / Moxfield text', () => {
+  assert.deepEqual(splitBasics(22, AVG), [{ name: 'Mountain', qty: 9 }, { name: 'Plains', qty: 13 }]);
+  assert.deepEqual(splitBasics(5, [], ['R', 'W']), [{ name: 'Mountain', qty: 3 }, { name: 'Plains', qty: 2 }]);
+  assert.deepEqual(splitBasics(3, [], []), [{ name: 'Wastes', qty: 3 }]);
+  const core = { cards: [{ name: 'Sol Ring', qty: 1 }, { name: 'Bloodline Keeper // Lord of Lineage', qty: 1 }, { name: 'Mountain', qty: 12 }] };
+  assert.equal(moxgateText(core, ['Dáin of the Ancient Halls']), 'Commander\n1 Dáin of the Ancient Halls\n\nDeck\n1 Sol Ring\n1 Bloodline Keeper\n12 Mountain');
+  assert.equal(moxfieldText(core, ['Dáin of the Ancient Halls']), '1 Dáin of the Ancient Halls\n1 Sol Ring\n1 Bloodline Keeper\n12 Mountain');
+});
+
+test('core: compare with your deck counts basics by number and names by front face', () => {
+  const core = [{ name: 'Sol Ring', qty: 1 }, { name: 'Mountain', qty: 12 }, { name: 'Bloodline Keeper', qty: 1 }];
+  const mine = [{ name: 'Mountain', qty: 9 }, { name: 'Mountain', qty: 1 }, { name: 'Bloodline Keeper // Lord of Lineage', qty: 1 }, { name: 'Arcane Signet', qty: 1 }];
+  assert.deepEqual(compareLists(core, mine), { onlyCore: [{ name: 'Mountain', qty: 2 }, { name: 'Sol Ring', qty: 1 }], onlyMine: [{ name: 'Arcane Signet', qty: 1 }] });
+});
+
+test('core: small helpers', () => {
+  assert.equal(pctText(0.149), '14.9%');
+  assert.equal(pctText(0.14996), '14.9%');
+  assert.equal(pctText(0.004), 'under 1%');
+  assert.equal(pctText(0.62), '62%');
+  assert.equal(points(0.12), '+12');
+  assert.equal(points(-0.031), '−3');
+  assert.equal(points(0), '0');
+  assert.equal(playable({ color_identity: ['R'], legal: 'banned' }, ['R']), false);
+  assert.equal(playable({ color_identity: ['R'] }, ['R', 'W']), true);   // cached data without the field
+  assert.equal(playable(null, ['R']), false);
+  assert.equal(frontFace('Bloodline Keeper // Lord of Lineage'), 'Bloodline Keeper');
+});

@@ -26,6 +26,8 @@ export function slim(c) {
     art: c.image_uris?.art_crop ?? faces[0]?.image_uris?.art_crop ?? null,
     artist: c.artist ?? faces[0]?.artist ?? null,
     price_usd: c.prices?.usd ?? c.prices?.usd_foil ?? null,
+    // Commander legality ('legal', 'banned', 'not_legal'): "Build the core" leaves out what can't be played.
+    legal: c.legalities?.commander ?? null,
     // Scryfall's own Game Changers flag; missing on old cached data, so brackets.js falls back to its list.
     ...(typeof c.game_changer === 'boolean' ? { game_changer: c.game_changer } : {}),
   };

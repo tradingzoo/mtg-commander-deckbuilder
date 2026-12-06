@@ -137,6 +137,34 @@
         <p id="gemsNote" class="note"></p>
         <ul id="gemsList" class="gemlist"></ul>
         <button type="button" id="gemsMore" class="btn dark small" hidden>Show more</button>
+        <div id="gemsPicked" class="note" hidden></div>
+      </div>
+    </section>
+
+    <section id="core" class="band coresec" aria-labelledby="coreTitle">
+      <div class="wrap stack">
+        <div class="head">
+          <p class="eyebrow">Build the core</p>
+          <h2 id="coreTitle">A 99 built around your picks</h2>
+          <p id="coreLede" class="muted"></p>
+        </div>
+        <button type="button" id="coreGo" class="btn">Build the core</button>
+        <p id="coreStatus" class="status" role="status"></p>
+        <div id="coreOut" hidden>
+          <p id="coreStale" class="warnline" hidden>Your picks changed. Build again to update.</p>
+          <ul id="coreNotes" class="corenotes"></ul>
+          <div class="card flush"><table id="coreCounts" class="corecounts"><thead><tr><th>Count</th><th class="n">Core</th><th class="n">Direction</th></tr></thead><tbody></tbody></table></div>
+          <div class="coreacts">
+            <button type="button" id="coreMoxgate" class="btn dark small">Copy for Moxgate</button>
+            <button type="button" id="coreMoxfield" class="btn dark small">Copy for Moxfield</button>
+            <button type="button" id="coreSave" class="btn dark small">Save</button>
+            <button type="button" id="coreCompare" class="btn dark small">Compare with your deck</button>
+          </div>
+          <p id="coreActStatus" class="status" role="status"></p>
+          <textarea id="coreText" rows="8" readonly hidden aria-label="The core as text, to copy"></textarea>
+          <div id="coreDiff"></div>
+          <div id="coreList" class="corelist"></div>
+        </div>
       </div>
     </section>
 

@@ -14,6 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const PORT = 3456;
+const CORE_SIZES = new Set(['320x568', '375x812', '975x800', '1366x768']);
 const SIZES = [[320, 568], [360, 640], [360, 740], [375, 667], [375, 812], [390, 844], [412, 915], [800, 1280], [975, 800], [1366, 768], [780, 360], [568, 320]];
 
 const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
@@ -153,6 +154,64 @@ try {
       await p.click('#loveChips .chip[data-remove="Skullclamp"]');
       if (await p.$$eval('#lovePanels > *', els => els.length) !== 0) fails.push(`${tag} removing a loved card left its panel`);
       if ((await p.evaluate(() => localStorage.getItem('cdb.loved.krenko-mob-boss'))) !== '[]') fails.push(`${tag} removing a loved card did not forget it`);
+      // Build the core: pick a gem, build, 99 cards with a reason each, notes for what the small mock lists could not fill,
+      // no spill, real tap areas; picks are kept; a change of picks marks the result stale.
+      // At four sizes only (smallest phone, phone, tablet, laptop): the bot must stay inside the automatic check's 4 minutes.
+      if (CORE_SIZES.has(tag)) {
+      await p.uncheck('#gemsInteractive');
+      const gem = await p.$eval('#gemsList button.gpick', b => b.dataset.gem);
+      await p.click(`#gemsList button.gpick[data-gem="${gem}"]`);
+      if (await p.$eval(`#gemsList button.gpick[data-gem="${gem}"]`, b => b.getAttribute('aria-pressed')) !== 'true') fails.push(`${tag} gem pick button did not press`);
+      if (!JSON.parse(await p.evaluate(() => localStorage.getItem('cdb.gems.krenko-mob-boss')) || '[]').includes(gem)) fails.push(`${tag} gem pick not kept`);
+      if (!/1 gem you picked/.test(await p.textContent('#coreLede'))) fails.push(`${tag} core lede does not count the gem`);
+      await p.click('#coreGo');
+      await p.waitForFunction(() => /^Built/.test(document.querySelector('#coreStatus').textContent) || document.querySelector('#coreStatus').classList.contains('error'), null, { timeout: 15000 })
+        .catch(() => fails.push(`${tag} the core did not build`));
+      const coreInfo = await p.evaluate(() => ({
+        status: document.querySelector('#coreStatus').textContent, total: document.querySelector('#love').dataset.core,
+        cards: [...document.querySelectorAll('#coreList li')].map(li => [li.firstElementChild?.textContent, li.querySelector('small')?.textContent || '']),
+        notes: [...document.querySelectorAll('#coreNotes li')].map(l => l.textContent),
+        first: document.querySelector('#coreList h3')?.textContent,
+      }));
+      if (coreInfo.total !== '99' || !/^Built 99 cards/.test(coreInfo.status)) fails.push(`${tag} core is not 99 cards: ${coreInfo.status} (${coreInfo.total})`);
+      if (!coreInfo.cards.some(([n]) => n === gem) || !/^Your picks/.test(coreInfo.first || '')) fails.push(`${tag} the picked gem does not lead the core`);
+      if (coreInfo.cards.some(([n, r]) => !n || r.length < 8)) fails.push(`${tag} a core card has no reason`);
+      if (coreInfo.cards.some(([n]) => /Krenko, Mob Boss/.test(n))) fails.push(`${tag} the commander is in the 99`);
+      if (!coreInfo.notes.some(n => /extra basic lands?: EDHREC's card lists for Krenko ran out/.test(n))) fails.push(`${tag} core notes do not say the lists ran out: ${JSON.stringify(coreInfo.notes)}`);
+      const coreSpill = await spill(p, w);
+      if (coreSpill.length) fails.push(`${tag} core spills: ${coreSpill.join(', ')}`);
+      const coreTaps = await smallTaps(p, '#coreGo, .coreacts button, #gemsList button.gpick');
+      if (coreTaps.length) fails.push(`${tag} core small tap areas: ${coreTaps.join(', ')}`);
+      await p.locator('#core').screenshot({ path: `${out}${tag}-core.png` });
+      if (w === 375 || w === 1366) {
+        // Copy: with the clipboard allowed the text is copied; without it the text box shows, selected.
+        if (w === 375) await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://localhost:${PORT}` });
+        await p.click('#coreMoxgate');
+        await p.waitForFunction(() => document.querySelector('#coreActStatus').textContent.length > 0, null, { timeout: 5000 });
+        const copied = w === 375 ? await p.evaluate(() => navigator.clipboard.readText()) : await p.inputValue('#coreText');
+        if (!/^Commander\n1 Krenko, Mob Boss\n\nDeck\n1 /.test(copied) || copied.split('\n').slice(4).reduce((n, l) => n + Number(l.split(' ')[0]), 0) !== 99) fails.push(`${tag} Moxgate copy wrong: ${JSON.stringify(copied.slice(0, 60))}`);
+        if (w !== 375 && (await p.isHidden('#coreText'))) fails.push(`${tag} a blocked copy did not show the text box`);
+        await p.click('#coreMoxfield');
+        const mf = w === 375 ? await p.evaluate(() => navigator.clipboard.readText()) : await p.inputValue('#coreText');
+        if (!/^1 Krenko, Mob Boss\n1 /.test(mf) || /Commander|Deck/.test(mf.split('\n')[0])) fails.push(`${tag} Moxfield copy wrong`);
+        // Compare: nothing pasted says so; a pasted deck gives both lists.
+        await p.fill('#mydeck', '');
+        await p.click('#coreCompare');
+        if (!/Paste your deck/.test(await p.textContent('#coreDiff'))) fails.push(`${tag} compare without a deck does not say to paste one`);
+        await p.fill('#mydeck', '1 Krenko, Mob Boss\n1 Sol Ring\n1 Goblin Chieftain\n30 Mountain');
+        await p.click('#coreCompare');
+        const diff = await p.textContent('#coreDiff');
+        if (!/In the core, not in your deck/.test(diff) || !/In your deck, not in the core/.test(diff)) fails.push(`${tag} compare lists missing`);
+        // Save: the core shows under Saved decks at once.
+        await p.click('#coreSave');
+        if (!/^Saved "Krenko · Goblins core"/.test(await p.textContent('#coreActStatus'))) fails.push(`${tag} core save status wrong: ${await p.textContent('#coreActStatus')}`);
+        if (!/Krenko · Goblins core/.test(await p.textContent('#saved'))) fails.push(`${tag} the saved core is not in the saved list`);
+        await p.fill('#mydeck', '');
+      }
+      // A change of picks marks the result stale; removing the gem pick shows the stale line.
+      await p.click(`#gemsList button.gpick[data-gem="${gem}"]`);
+      if (await p.isHidden('#coreStale')) fails.push(`${tag} changing a pick did not mark the core stale`);
+      }
       // A direction kept while the bracket changes, where EDHREC has none: the page falls back to all decks and says so.
       await p.selectOption('#bracket', 'core');
       await p.click('#go');
