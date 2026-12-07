@@ -841,7 +841,10 @@ export function suggestSwaps(input) {
 
   // ---------- the recount ----------
   // Still short only when 2 or more under after the swaps: 1 under reads level on the bars ("1 under, fine").
-  const unmet = gaps.short.filter(g => need(g.key) >= GAP).map(g => ({ ...g, left: need(g.key) }));
+  // Recounted from the rows after every swap, so a row an extra copy's cut left 2 short is said too (Board wipes 4 to 3
+  // against 5 with a second Mjölnir), in the same words as a row that started short.
+  const unmet = [...gaps.short.filter(g => need(g.key) >= GAP).map(g => ({ ...g, left: need(g.key) })),
+    ...ROWS.map(k => ({ ...rows[k], key: k })).filter(g => !gaps.short.some(x => x.key === g.key) && -now(g.key) >= GAP).map(g => ({ ...g, left: -now(g.key) }))];
   const recount = ROWS.filter(touched).filter(k => added[k] !== cut[k]).map(k => ({ key: k, label: LABELS[k], before: rows[k].mine, after: count(k), avg: rows[k].avg }));
   const quiet = !gaps.short.length && !gaps.over.length && size.over === 0;
   // Rows still 2 or more over after the swaps: said plainly, since cutting only for a surplus is not done.
@@ -971,8 +974,15 @@ export function suggestSwaps(input) {
     // saying what keeps each. Never a favourite, Keep, Game Changer, staple, protection, Dwarf,
     // engine, answer, planeswalker or a spell with a land on its back; never one that would leave a row 2 short.
     if (!couldGo.length) {
+      const engineInList = mainCards.some(m => m.cutQty < m.qty && isEngine(m)) || cmdrCards.some(m => ENGINE.test(m.oracle_text || ''));
+      const COPIES = /\btoken that's a copy of (?:equipped|enchanted|target|another) creature\b/i;
       couldGo = mainCards
         .filter(c => softGo(c) && heldBy(c) === 'plan' && !ofTribe(c) && !isEngine(c) && !LAND_HELP.test(textOf(c))
+          // Never a card that works with one of his engines (Helm of the Host copies a creature each combat; with
+          // Godo's extra combats that is his combo): a card that copies creatures stays while an engine is in the list.
+          && !(engineInList && COPIES.test(textOf(c)))
+          // A card that fills a role (Skullclamp draws) has a reason of its own to stay: only cards that fill none.
+          && !c.roles.length
           && c.roles.every(r => now(r) - 1 > -GAP) && (!rows[c.type] || now(c.type) - 1 > -GAP)
           && c.type !== 'Planeswalker' && !/\/\/.*\bLand\b/.test(c.card.type_line || '')
           && !c.roles.some(r => INTERACT.includes(r)))
