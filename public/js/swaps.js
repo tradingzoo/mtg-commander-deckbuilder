@@ -254,7 +254,20 @@ const byRank = (x, y) => (better(x.rank, y.rank) ? -1 : better(y.rank, x.rank) ?
 //   always        names never offered as cuts, set by the app (zac's favourites for a commander); not counted as kept
 //   theme         the direction picked: { slug, value } or null for all decks
 //   themes        EDHREC's directions for the commander, most decks first: [{ slug, value, count }]
+// Over size with no card that stood out: the top "Could go" card is cut (7 Dec 2026, the list always ends at 99;
+// Keep brings it back and the next one is named). Only from the first "Could go" list (nothing holds the card and
+// nothing ties it to the commander): the weakest-reason list stays for the player to pick from.
 export function suggestSwaps(input) {
+  let r = suggestOnce(input);
+  const forced = [];
+  for (let i = 0; i < 5 && r.stop === 'size' && r.couldGo.length && !r.couldGoSoft; i++) {
+    forced.push(r.couldGo[0].key);
+    r = suggestOnce({ ...input, forced });
+  }
+  return r;
+}
+
+function suggestOnce(input) {
   const { avg, mine, main = [], side = [], commanders = [], pool = [], cards, identity = null, bracket = null } = input;
   const keep = new Set([...(input.keep || [])].map(key));
   const skip = new Set([...(input.skip || [])].map(key));
@@ -763,6 +776,14 @@ export function suggestSwaps(input) {
       group: 'room', tier: 0, pick: true, spare: true, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
       why: [`Nothing else stood out, and cutting it leaves none of its own rows under the average. ${hold}.${own ? ` ${own}` : ''}`, backing(c, stats.size)].filter(Boolean) };
   };
+  const describeLast = (c) => {
+    const left = [...c.roles, ...(rows[c.type] ? [c.type] : [])].filter(k => rows[k])
+      .map(k => `${LABELS[k]} goes from ${count(k)} to ${count(k) - 1} (average ${rows[k].avg})`);
+    const own = ownWhy(c, c.roles[0] || null)[0];
+    return { kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card, gap: c.type, gapText: rowLine(c.type),
+      group: 'room', tier: 0, pick: true, last: true, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
+      why: [`Your list is over 99 and every other card has a reason to stay: this one is off your ${plan ? `${plan.value} ${plan.word}` : 'plan'} and nothing ties it to ${cmdrShort}.${own ? ` ${own}` : ''}${left.length ? ` Without it, ${left.join('; ')}.` : ''} Press Keep to keep it and pick another.`, backing(c, stats.size)].filter(Boolean) };
+  };
   // A second copy of the same basic land joins its row ("2 Mountain") instead of making a new one.
   const push = (list, s, k) => {
     const had = list.find(x => x.key === k && x.group === s.group);
@@ -803,7 +824,17 @@ export function suggestSwaps(input) {
         // above it; an answer too, since every row of answers stays at or above the average), the one least tied
         // to the commander. Never a card held for any reason.
         const spare = sparePicks().find(x => { if (full(cuts, x.c)) return false; applyCut(x); const bad = newGap(before); undoCut(x); return !bad; });
-        if (!spare) { stop = cuts.length >= MAX_ROWS ? 'cap' : 'size'; break; }
+        if (!spare) {
+          // Last: the list must still get to 99 (zac's choice to be confirmed, 7 Dec 2026: the app picks rather than
+          // "pick that one yourself"). The card "Could go" would name first: nothing holds it (not a favourite, Keep,
+          // plan, tribe, engine, staple, answer the list needs or role it is short of) and nothing ties it to the
+          // commander. It says what it leaves, and Keep brings it back.
+          const fk = (input.forced || []).find(k => mainCards.some(m => m.key === k && m.cutQty < 1 && !keep.has(k)));
+          const last = fk && !full(cuts, { key: fk }) ? { c: mainCards.find(m => m.key === fk), tier: 0, extraRole: null } : null;
+          if (!last) { stop = cuts.length >= MAX_ROWS ? 'cap' : 'size'; break; }
+          const lastWords = describeLast(last.c); applyCut(last); push(cuts, lastWords, last.c.key);
+          continue;
+        }
         applyCut(spare); push(cuts, describeSpare(spare.c), spare.c.key);
         continue;
       }

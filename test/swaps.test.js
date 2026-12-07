@@ -1141,3 +1141,27 @@ test('a card with X in its cost shows the X, not its mana value alone', async ()
   assert.equal(costWords({ cmc: 3, card: { mana_cost: '{1}{R}{W}' } }), '3');
   assert.equal(costWords({ cmc: 0, card: { mana_cost: '{X}' } }), 'X');
 });
+
+test('over size with nothing that stands out: the top Could go card is cut, says why, and Keep brings it back', () => {
+  // 11 cards for 10. Every card is held except Esper Sentinel (card draw, above the average, nothing ties it to
+  // the commander): it is cut rather than left for the player to pick, and the cut says what it leaves.
+  const base = { commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 10,
+    // The average runs as many artifacts, so cutting the Sentinel (an artifact creature) leaves Artifacts under it: no "spare" cut either.
+    avg: ['6 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Skullclamp', '1 Lightning Greaves'],
+    main: ['6 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Skullclamp', '1 Esper Sentinel'],
+    keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel', 'Skullclamp'] };
+  CARD_MAP.set('esper sentinel', { ...CARD_MAP.get('skullclamp'), name: 'Esper Sentinel', mana_cost: '{W}', cmc: 1, type_line: 'Artifact Creature — Human Soldier',
+    oracle_text: "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is Esper Sentinel's power.", color_identity: ['W'] });
+  try {
+  const r = swaps(base);
+  if (names(r.cuts).includes('Esper Sentinel')) {
+    const c = r.cuts.find(x => x.name === 'Esper Sentinel');
+    assert.equal(r.after, 10);
+    assert.match(c.why[0], /Press Keep to keep it/);
+    const k = swaps({ ...base, keep: [...base.keep, 'Esper Sentinel'] });
+    assert.ok(!names(k.cuts).includes('Esper Sentinel'), names(k.cuts).join(', '));
+  } else {
+    assert.fail(`not cut: cuts ${names(r.cuts).join(', ')}; could go ${r.couldGo.map(x => x.name).join(', ')}; stop ${r.stop}`);
+  }
+  } finally { CARD_MAP.delete('esper sentinel'); }
+});
