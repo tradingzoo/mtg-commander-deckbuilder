@@ -154,6 +154,39 @@ export function findSet(title, index) {
     || index.find(s => s.generic && t.includes(` ${s.key} `)) || null;
 }
 
+// ---------- Is it out yet? ----------
+// A pre-order is a product whose release date is after today. The date is the later of the set's TCGplayer
+// release date and a date in the store's title: a title's "(Pre-Order - January 29, 2027)" is often the
+// prerelease (the set is out 5 Feb), while "Secret Lair Bundle (Pre-Order - February 26, 2027)" ships after it.
+// "pre-order" in a product's web address proves nothing: stores keep that address after the set is out.
+// With no date at all, the store's own "preorder" tag decides.
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+export function titleReleaseDate(title) {
+  const m = String(title).match(/pre-?order\W{0,4}(?:(\d{1,2})(?:st|nd|rd|th)?\s+)?([a-z]{3,9})\.?\s+(?:(\d{1,2})(?:st|nd|rd|th)?,?\s+)?(20\d\d)/i);
+  if (!m) return null;
+  const mon = MONTHS.findIndex(x => x.startsWith(m[2].toLowerCase()) && m[2].length >= 3);
+  if (mon < 0) return null;
+  const day = Number(m[1] || m[3] || 1);
+  return `${m[4]}-${String(mon + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function setReleaseDate(set) {
+  const days = (set?.groups || []).map(g => String(g.publishedOn || '').slice(0, 10)).filter(d => /^\d{4}-\d\d-\d\d$/.test(d)).sort();
+  return days[0] || null;
+}
+
+// 'YYYY-MM-DD' today where the stores are.
+export function localDay(timeZone, at = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+}
+
+// today: 'YYYY-MM-DD' in the region's own time zone. Out on its release day.
+export function releaseInfo({ title, set, tagPreorder }, today) {
+  const date = [setReleaseDate(set), titleReleaseDate(title)].filter(Boolean).sort().pop() || null;
+  if (date) return date > today ? { preorder: true, releases: date } : { preorder: false };
+  return { preorder: !!tagPreorder };
+}
+
 // ---------- Pick the TCGplayer product that is the same thing ----------
 // candidates: [{ productId, name, url, market }] from the set's groups.
 const QUALIFIERS = [/special edition/, /premium/, /compleat/, /anniversary/, /\bfoil\b/, /\bretail\b/, /\bhobby\b/, /mini/];
@@ -304,7 +337,11 @@ export function parseShopifyCollection(json, base, { anyType = false } = {}) {
     const v = (p.variants || []).filter(x => x.available).sort((a, b) => money(a.price) - money(b.price))[0];
     if (!v) continue;
     const extra = v.title && !/default title/i.test(v.title) ? ` (${v.title})` : '';
-    out.push({ title: decodeEntities(p.title).replace(/\s*-\s*$/, '') + extra, price: money(v.price), qty: null, url: `${base}/products/${p.handle}`, key: p.handle });
+    // A store's own "preorder" tag (Big Bear titles its pre-orders "(New)"). Not "preOrderEnd: <date>", which some
+    // stores leave on a product after it is out.
+    const tagPreorder = (Array.isArray(p.tags) ? p.tags : String(p.tags || '').split(',')).some(t => /^\s*pre-?orders?\s*$/i.test(t));
+    out.push({ title: decodeEntities(p.title).replace(/\s*-\s*$/, '') + extra, price: money(v.price), qty: null, url: `${base}/products/${p.handle}`, key: p.handle,
+      ...(tagPreorder ? { tagPreorder: true } : {}) });
   }
   return out;
 }
@@ -480,8 +517,10 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
     setProducts.set(set.key, lists.flat());
   });
 
+  const today = localDay(au ? 'Australia/Brisbane' : 'Asia/Bangkok');
   const offers = all.map(o => {
     const k = sealedKind(o.title);
+    const rel = releaseInfo(o, today);
     const match = o.set ? matchProduct(o.title, setProducts.get(o.set.key)) : null;
     let ref = referenceFor(match);
     // A store price under a third or over 2.5x the reference usually means we matched the wrong product (a box
@@ -498,13 +537,18 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
       store: o.store.name, storeId: o.store.id, area: o.store.area || defaultArea, price: o.price, qty: o.qty, url: o.url,
       ref: ref ? { usd: ref.usd, local: refLocal, ...(au ? {} : { thb: refLocal }), source: ref.source, name: ref.name, url: ref.url } : null,
       discountPct: refLocal ? Math.round(((refLocal - o.price) / refLocal) * 1000) / 10 : null,
+      ...(rel.preorder ? { preorder: true, ...(rel.releases ? { releases: rel.releases } : {}) } : {}),
       ...(far ? { far: { usd: far.usd, local: toLocal(far.usd), source: far.source, name: far.name, url: far.url } } : {}),
     };
   });
 
   return {
     offers,
-    stores: storeResults.map(({ s, ok, items, error }) => ({ id: s.id, name: s.name, site: s.site, area: s.area || defaultArea, page: s.page, ok,
-      linkOnly: !!s.linkOnly, count: s.linkOnly ? null : items.length, error })),
+    // count: on the shelf now; preorders: listed by the store but not out yet.
+    stores: storeResults.map(({ s, ok, items, error }) => {
+      const pre = offers.filter(o => o.storeId === s.id && o.preorder).length;
+      return { id: s.id, name: s.name, site: s.site, area: s.area || defaultArea, page: s.page, ok,
+        linkOnly: !!s.linkOnly, count: s.linkOnly ? null : items.length - pre, ...(pre ? { preorders: pre } : {}), error };
+    }),
   };
 }

@@ -23,10 +23,11 @@ export function matches(o, q) {
   return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w));
 }
 
-// Deals: only offers with a US price, at most `within` % over it, biggest discount first.
+// Deals: only offers with a US price, at most `within` % over it, biggest discount first. Never a pre-order
+// (not out yet), since a deal is something you can buy and take home today.
 export function pick(offers, { q = '', kind = '', sort = 'price', within = 0, mode = 'sealed' } = {}) {
   let list = offers.filter(o => (!q || matches(o, q)) && (!kind || kindGroup(o.kind) === kind));
-  if (mode === 'deals') list = list.filter(o => o.discountPct != null && o.discountPct >= -within);
+  if (mode === 'deals') list = list.filter(o => !o.preorder && o.discountPct != null && o.discountPct >= -within);
   const by = mode === 'deals' || sort === 'discount'
     ? (a, b) => (b.discountPct ?? -1e9) - (a.discountPct ?? -1e9) || a.price - b.price
     : sort === 'name' ? (a, b) => a.title.localeCompare(b.title) || a.price - b.price : (a, b) => a.price - b.price;
@@ -47,6 +48,25 @@ function badge(o) {
   return `<span class="tag out">${pct}% over ${what}</span>`;
 }
 
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// "2027-01-29" -> "29 Jan 2027"
+export function dayText(iso) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(iso || '');
+  return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]} ${m[1]}` : '';
+}
+export function preorderTag(o) {
+  if (!o.preorder) return '';
+  return `<span class="tag mid">Pre-order${o.releases ? ` · out ${esc(dayText(o.releases))}` : ''}</span>`;
+}
+
+// The page's top line. Pre-orders are listed on Sealed but never counted as in stock.
+export function statusText(mode, list, offers) {
+  const onShelf = offers.filter(o => !o.preorder).length;
+  if (mode === 'deals') return `${list.length} ${list.length === 1 ? 'deal' : 'deals'} out of ${onShelf} in stock`;
+  const pre = list.filter(o => o.preorder).length;
+  return `${list.length - pre} of ${onShelf} sealed products in stock${pre ? `, plus ${pre} ${pre === 1 ? 'pre-order' : 'pre-orders'} (not out yet)` : ''}`;
+}
+
 function offerHtml(o) {
   const ref = o.ref
     ? `<small>US price: ${o.ref.source === 'msrp' ? 'MSRP' : 'TCGplayer market'} <a href="${esc(safeUrl(o.ref.url))}" target="_blank" rel="noopener">US$${o.ref.usd.toFixed(2)}</a>${(o.ref.local ?? o.ref.thb) ? ` ≈ ${esc(price(o.ref.local ?? o.ref.thb))}` : ''}</small>`
@@ -57,14 +77,14 @@ function offerHtml(o) {
   return `<li>
     <div><a href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(o.title)}</a>
       <small>${esc(o.store)}${o.area !== 'Bangkok' && o.area !== 'Brisbane' ? ` · ${esc(o.area)}` : ''} · ${esc(o.kindLabel)}</small>
-      ${ref}${badge(o)}${bigGap(o) ? '<small class="check">Big gap: open the US price to check it before you buy.</small>' : ''}</div>
+      ${ref}${preorderTag(o)}${badge(o)}${bigGap(o) ? '<small class="check">Big gap: open the US price to check it before you buy.</small>' : ''}</div>
     <div class="price">${esc(price(o.price))}${left}</div>
   </li>`;
 }
 
 function storesHtml(stores) {
   return stores.map(s => `<li><div><a href="${esc(safeUrl(s.page))}" target="_blank" rel="noopener">${esc(s.name)}</a><small>${esc(s.area)}</small></div>
-    <div class="price"><small>${s.linkOnly ? 'Blocks checks · tap to browse' : s.ok ? `${s.count} in stock` : esc(s.error || "Couldn't check")}</small></div></li>`).join('');
+    <div class="price"><small>${s.linkOnly ? 'Blocks checks · tap to browse' : s.ok ? `${s.count} in stock${s.preorders ? ` + ${s.preorders} pre-order${s.preorders === 1 ? '' : 's'}` : ''}` : esc(s.error || "Couldn't check")}</small></div></li>`).join('');
 }
 
 function start() {
@@ -81,12 +101,12 @@ function start() {
       : `<div class="card"><p class="note">${MODE === 'deals' ? 'No sealed product at or below the US price right now' : 'Nothing in stock matches that'}${opts.q || opts.kind ? ' with these filters' : ''}.</p></div>`;
     $('#more').hidden = list.length <= SHOW;
     $('#more').textContent = `Showing ${SHOW} of ${list.length}. Search to narrow it down.`;
-    const priced = data.offers.filter(o => o.ref).length;
+    const priced = data.offers.filter(o => o.ref && !o.preorder).length;
     const usd = data.fx.usdToLocal ?? data.fx.usdToThb;
     const rate = usd ? ` US$1 = ${cur === 'au' ? 'A$' : '฿'}${usd.toFixed(2)}.` : ' No exchange rate right now, so no US comparison.';
     $('#status').textContent = MODE === 'deals'
-      ? `${list.length} ${list.length === 1 ? 'deal' : 'deals'} out of ${data.offers.length} in stock (${priced} with a US price).${rate}`
-      : `${list.length} of ${data.offers.length} sealed products in stock.${rate}`;
+      ? `${statusText(MODE, list, data.offers)} (${priced} with a US price).${rate}`
+      : `${statusText(MODE, list, data.offers)}.${rate}`;
   }
 
   async function load() {
