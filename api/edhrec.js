@@ -8,7 +8,8 @@ export const BRACKETS = new Set(['exhibition', 'core', 'upgraded', 'optimized', 
 export const BUDGETS = new Set(['budget', 'expensive']);
 const THEME_RE = /^[a-z0-9-]{2,60}$/;
 // /api/played reads the same filters (the cut/add block's card numbers for one direction).
-export const THEME = /^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/;
+// The same rule as this route's own, so /api/played never refuses a direction this route accepts.
+export const THEME = THEME_RE;
 // EDHREC only answers in this order: {slug}[/{bracket}][/{theme}][/{budget}]. Any other order is a 403.
 export const pagePath = (slug, bracket, theme, budget) => [slug, bracket, theme, budget].filter(Boolean).join('/');
 // Reads the query every EDHREC route shares. Returns { slug, bracket, theme, budget } or { error }.

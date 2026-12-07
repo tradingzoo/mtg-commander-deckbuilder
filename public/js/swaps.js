@@ -306,7 +306,7 @@ export function suggestSwaps(input) {
     plans = [picked, ...leaders.filter(p => String(PLAN_WORDS[p.slug]) !== String(PLAN_WORDS[picked.slug]))];
   } else if (input.theme?.slug) plans = leaders;
   const plan = plans.length ? {
-    slug: plans[0].slug, value: plans.map(p => p.value).join(' and '), picked: plans.some(p => p.picked), mixed: plans.some(p => p.picked) && plans.some(p => !p.picked),
+    slug: plans[0].slug, value: plans.map(p => p.value).reduce((t, v, i, a) => (i === 0 ? v : `${t}${i === a.length - 1 ? ' and ' : ', '}${v}`), ''), picked: plans.some(p => p.picked), mixed: plans.some(p => p.picked) && plans.some(p => !p.picked),
     cards: plans[0].cards, plans, word: plans.length > 1 ? 'plans' : 'plan',
   } : null;
   const planOf = (c) => (c.card ? plans.find(p => usesPlan(c.card, p.slug)) : null) || null;
@@ -539,6 +539,9 @@ export function suggestSwaps(input) {
     if (onPlan(c)) return 'plan';
     if (ofTribe(c)) return 'tribe';
     if (isEngine(c)) return 'engine';
+    // A land fetcher (Land Tax) fills a role of its own: the player put it there for the lands. It is never cut or
+    // offered, at 99 or over size.
+    if (LAND_HELP.test(textOf(c))) return 'role';
     return '';
   };
   const heldIn = {};
@@ -698,7 +701,9 @@ export function suggestSwaps(input) {
       why: [`${off}${own ? ` ${own}` : ''}`, backing(c, stats.size)].filter(Boolean) };
   };
   const sparePicks = () => mainCards
+    // Never a spell with a land on its back (Sundering Eruption // Volcanic Fissure): the player counts it as a land.
     .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && c.type !== 'Planeswalker' && !heldBy(c)
+      && !/\/\/.*\bLand\b/.test(c.card.type_line || '')
       && c.roles.every(r => now(r) - 1 >= 0) && (!rows[c.type] || now(c.type) - 1 >= 0)
       && !(rows.Land && now('Land') < 0 && LAND_HELP.test(textOf(c))))
     // A card that does one thing first: a card of many abilities is more than the row it is counted in, and a
@@ -894,7 +899,7 @@ export function suggestSwaps(input) {
       .map(({ c }) => {
         const r = [...c.roles].sort((a, b) => (rows[b].mine - rows[b].avg) - (rows[a].mine - rows[a].avg))[0];
         const tied = '';
-        const hold = r ? `It is ${ONE[r]} (${LABELS[r]}: ${numbers(r, true)}); without it you would run ${count(r) - 1}` : LAND_HELP.test(textOf(c)) ? 'It fetches lands, and your list runs fewer lands than the average' : `It is ${ONE[c.type]} (${rowLine(c.type, true).replace(/\.$/, '')}); without it you would run ${count(c.type) - 1}`;
+        const hold = r ? `It is ${ONE[r]} (${LABELS[r]}: ${numbers(r, true)}); without it you would run ${count(r) - 1}` : LAND_HELP.test(textOf(c)) ? `It fetches lands (Lands: ${numbers('Land', true)})` : `It is ${ONE[c.type]} (${rowLine(c.type, true).replace(/\.$/, '')}); without it you would run ${count(c.type) - 1}`;
         const what = ownWhy(c, r || null)[0] || '';
         const why = [`${hold}${tied ? `, and ${tied}` : ''}.${what ? ` ${what}` : ''}`];
         const b = backing(c, stats.size); if (b) why.push(b);

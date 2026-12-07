@@ -120,18 +120,25 @@ document.addEventListener('change', (e) => {
   if (e.target.id !== 'swapsTheme') return;
   const slug = e.target.value || null;
   if (typeof window.cdbSetTheme !== 'function' || !window.cdbSetTheme(slug)) {
-    // The page is busy (a search is running) or already shows it: put the picker back to what is on screen.
+    // The page is busy (a search is running) or already shows it: put the picker back to what is on screen, and
+    // say why when it is busy.
     e.target.value = ctx?.data?.theme || '';
+    if (document.querySelector('#go')?.disabled) pickerNote(e.target, 'A search is still running. Pick again when it is done.', true);
     return;
   }
   e.target.disabled = true;
   jumpBack = true;
-  const p = document.createElement('p');
-  p.className = 'status swap-theme-note';
-  p.setAttribute('role', 'status');
-  p.textContent = slug ? 'Getting that direction\'s average deck from EDHREC…' : 'Getting the average deck for all decks from EDHREC…';
-  (e.target.closest('label') || e.target).after(p);
+  pickerNote(e.target, slug ? 'Getting that direction\'s average deck from EDHREC…' : 'Getting the average deck for all decks from EDHREC…');
 });
+
+// One line under the picker, where the reader is (the page's own status lines are far above the block).
+function pickerNote(pick, text, isError = false) {
+  const label = pick.closest('label') || pick;
+  let p = label.nextElementSibling;
+  if (!p || !p.classList.contains('swap-theme-note')) { p = document.createElement('p'); p.setAttribute('role', 'status'); label.after(p); }
+  p.className = `status swap-theme-note${isError ? ' error' : ''}`;
+  p.textContent = text;
+}
 
 // A direction EDHREC had no page for: said here, beside the picker, where the reader is.
 const themeNote = () => (ctx?.note ? `<p class="status error swap-theme-note" role="status">${esc(ctx.note)}</p>` : '');
@@ -380,8 +387,11 @@ document.addEventListener('deck:search-end', (e) => {
   if (e.detail?.ok || !jumpBack) return;
   jumpBack = false;
   const pick = document.querySelector('#swapsTheme');
-  if (pick) { pick.disabled = false; pick.value = ctx?.data?.theme || ''; }
-  pick?.closest('label')?.nextElementSibling?.classList.contains('swap-theme-note') && pick.closest('label').nextElementSibling.remove();
+  if (!pick) return;
+  pick.disabled = false;
+  pick.value = ctx?.data?.theme || '';
+  // The search failed (EDHREC did not answer): say so here; the comparison on screen is unchanged.
+  pickerNote(pick, 'EDHREC did not answer for that direction, so this still compares against the one shown. Try again in a minute.', true);
 });
 
 // ctx: { data, avg, mine, deck, cards, loadCards, api }, or null to hide the block.

@@ -964,12 +964,16 @@ test('a land fetcher has a role: Land Tax is never cut for a count at the right 
   assert.ok(!names(r.cuts).includes('Land Tax'), names(r.cuts).join(', '));
 });
 
-test('over size, a land fetcher named to go never reads "fills no role"', () => {
-  // 9 cards for 8, lands level: Land Tax is the card least tied to the commander, so it may be the one named.
-  const r = swaps({ target: 8, identity: ['R', 'W'], avg: ['6 Plains', '1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Warchief'],
-    main: ['6 Plains', '1 Land Tax', '1 Goblin Warchief', '1 Lightning Bolt'], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
-  const lines = [...r.cuts, ...r.couldGo].filter(x => x.name === 'Land Tax').map(x => x.why[0]);
-  for (const l of lines) assert.doesNotMatch(l, /fills no role/, l);
+test('over size, a land fetcher is never cut or offered, even with lands over the average (zac chose Land Tax)', () => {
+  // 9 cards for 8. Land Tax is the card least tied to the commander, but it fills a role of its own (lands), so it is
+  // never the size cut, never under "Could go", whether lands run level or over.
+  for (const plains of ['6 Plains', '7 Plains']) {
+    const r = swaps({ target: plains === '6 Plains' ? 8 : 9, identity: ['R', 'W'], avg: ['6 Plains', '1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Warchief'],
+      main: [plains, '1 Land Tax', '1 Goblin Warchief', '1 Lightning Bolt'], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
+    const named = [...names(r.cuts), ...r.couldGo.map(c => c.name)];
+    assert.ok(!named.includes('Land Tax'), `${plains}: ${named.join(', ')}`);
+    for (const l of leftoverLines(r)) assert.doesNotMatch(l, /fewer lands/, l);
+  }
 });
 
 test('a long ability is quoted from the words that give the role, after its trigger', () => {
