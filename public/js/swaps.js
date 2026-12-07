@@ -519,18 +519,23 @@ export function suggestSwaps(input) {
   // costlier one, then a card that pushes no other row over, then EDHREC's synergy, and inside one synergy step a
   // card that uses the deck's plan, then one that interacts with other players, then the card fewer decks play.
   const partWipe = (c, fills) => (fills.includes('Board wipes') && !hitsCreatures(c) ? 1 : 0);
+  // A wipe that kills the list's own tribe waits behind one that spares it (Kindred Judgment or Glóin before
+  // Blasphemous Act for Dáin's Dwarves).
+  const ownWipe = (c, fills) => (fills.includes('Board wipes') && wipesTribe(c) ? 1 : 0);
   const late = (c, fills) => (fills.some(k => rows[k].kind === 'role') && c.cmc >= LATE && !CHEAPENS.test(textOf(c)) ? 1 : 0);
-  const gapAdds = () => {
+  // `short` says how far each row is to fill: by default a row that started 2 or more short; the options under
+  // "Still short" pass the recount instead, so a row an extra copy's cut left short is offered cards too.
+  const gapAdds = (short = need) => {
     const out = [];
     for (const c of cands.values()) {
       if (c.left <= 0 || !allowed(c)) continue;
-      if (c.type === 'Land' && !(need('Land') > 0)) continue;   // a land only ever fills a land shortfall
+      if (c.type === 'Land' && !(short('Land') > 0)) continue;   // a land only ever fills a land shortfall
       // A card this commander's decks play less than other decks do (Mind Stone for Dáin) is not offered: the most
       // played card is not the better one. The sideboard and basic lands are the player's own and stay.
       if ((c.synergy || 0) < 0 && !c.side && !c.basic) continue;
-      const fills = rowsFor(c).filter(k => need(k) > 0);
+      const fills = rowsFor(c).filter(k => short(k) > 0);
       if (!fills.length) continue;
-      out.push({ c, fills, rank: [-partWipe(c, fills), fills.length, -late(c, fills), -strain(c), band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
+      out.push({ c, fills, rank: [-partWipe(c, fills), -ownWipe(c, fills), fills.length, -late(c, fills), -strain(c), band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };
@@ -672,7 +677,7 @@ export function suggestSwaps(input) {
     for (const k of fills) if (k !== primary) why.push(`Also ${ONE[k]}: ${numbers(k)}.`);
     if (c.side) why.push('In your sideboard.');
     if (!c.basic && lessPlayed(c)) why.push('Less played: few decks run it, so opponents expect it less.');
-    { const w = wipesTribe(c); if (w) why.push(w); }
+    { const w = wipesTribe(c); if (w) { if (why.length) why[0] = `${why[0]} ${w}`; else why.push(w); } }   // on the first line: seen without a click
     if (c.roles.includes('Board wipes') && !hitsCreatures(c)) why.push(/artifacts? and enchantments?/i.test(textOf(c)) ? 'It clears artifacts and enchantments, not creatures.' : 'It does not clear creatures.');
     if (c.roles.length && c.cmc >= LATE && !CHEAPENS.test(textOf(c))) why.push(`It costs ${c.cmc} mana, so it comes late in a game.`);
     if (!c.basic) { const b = backing(c, 0); if (b) why.push(b); }
@@ -901,7 +906,7 @@ export function suggestSwaps(input) {
   const ideaOf = (c, kind, row = null) => {
     const why = ownWhy(c, row);
     if (c.side) why.push('In your sideboard.');
-    { const w = wipesTribe(c); if (w) why.push(w); }
+    { const w = wipesTribe(c); if (w) { if (why.length) why[0] = `${why[0]} ${w}`; else why.push(w); } }   // on the first line: seen without a click
     const less = !c.basic && lessPlayed(c);
     if (less) why.push('Less played: few decks run it, so opponents expect it less.');
     if (c.roles.length && c.cmc >= LATE && !CHEAPENS.test(textOf(c))) why.push(`It costs ${c.cmc} mana, so it comes late in a game.`);
@@ -926,8 +931,10 @@ export function suggestSwaps(input) {
   const options = (stop === 'pair' || stop === 'size' || (stop === null && unmet.length && (adds.length || cuts.length)))
     ? (() => {
       const shown = new Set(adds.map(x => x.key));   // each card once, under the first row it fills
+      const left = (k) => unmet.find(u => u.key === k)?.left || 0;
+      const pool = gapAdds(left);
       return unmet.map(u => {
-        const items = gapAdds().filter(a => a.fills.includes(u.key) && !shown.has(a.c.key)).slice(0, 3);
+        const items = pool.filter(a => a.fills.includes(u.key) && !shown.has(a.c.key)).slice(0, 3);
         for (const a of items) shown.add(a.c.key);
         return { key: u.key, label: LABELS[u.key], left: u.left, items: items.map(a => ideaOf(a.c, 'option', u.key)) };
       }).filter(g => g.items.length);
@@ -1060,7 +1067,7 @@ export function leftoverLines(r) {
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
   const still = r.unmet.map(u => `${LABELS[u.key]} (${u.left} more)`).join(', ');
   const swapped = r.adds.length || r.cuts.length;
-  const pick = r.options?.length ? ` Cards that would fill ${r.options.length === 1 ? 'it' : 'them'} are below: you pick what goes.` : '';
+  const pick = r.options?.length ? ` Cards that would fill ${r.unmet.length === 1 ? 'it' : 'them'} are below: you pick what goes.` : '';
   const some = r.unmet.length === 1 ? 'it' : 'them';
   if (r.stop === 'cap') out.push('This is the first batch. Make these swaps, paste the new list and compare again for the rest.');
   else if (still && r.stop === 'pair') out.push(`Still short: ${still}. Nothing ${swapped ? 'else ' : ''}can make room: ${whyNot(r)}.${pick}`);

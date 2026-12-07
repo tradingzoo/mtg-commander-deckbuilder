@@ -881,6 +881,12 @@ test('a wipe that hits every creature says it hits the commander\'s counted type
     assert.match(why('Spiteful Banditry'), /It hits your own creatures too, your 3 Dwarves among them\./);
     assert.match(why('Blasphemous Act'), /It hits your own creatures too/);
     assert.doesNotMatch(why('Harsh Mercy'), /hits your own creatures/);
+    // The warning is on the first line (seen without a click), after the card's own quote.
+    const first = (n) => all.find(x => x.name === n)?.why[0] || '';
+    assert.match(first('Blasphemous Act'), /^It clears the board: .*It hits your own creatures too/);
+    // A wipe that spares the Dwarves comes before one that kills them.
+    const order = all.filter(x => x.roles.includes('Board wipes')).map(x => x.name);
+    assert.ok(order.indexOf('Harsh Mercy') < order.indexOf('Blasphemous Act') && order.indexOf('Harsh Mercy') < order.indexOf('Spiteful Banditry'), order.join(', '));
   } finally { for (const n of ['spiteful banditry', 'harsh mercy', 'hill dwarf one', 'hill dwarf two']) CARD_MAP.delete(n); }
 });
 
@@ -1109,5 +1115,21 @@ test('the line the page shows first quotes the card, and no two cards in a view 
       assert.ok(!seen.has(first), `repeated: ${first}`);
       seen.add(first);
     }
+  }
+});
+
+test('a row an extra copy\'s cut leaves 2 short is offered the same fill cards as the plain list', () => {
+  // Removal 2 against 3 with two Lightning Bolts: the extra Bolt goes, removal ends 1 against 3, and Chaos Warp is
+  // offered to fill it (the plain list, one Bolt, offers it too).
+  const base = { target: 8, identity: ['R', 'W'], avg: ['5 Mountain', '1 Lightning Bolt', '1 Chaos Warp', '1 Path to Exile'],
+    pool: [played('Chaos Warp', 0.5, 0.1), played('Path to Exile', 0.5, 0.1)] };
+  const dup = swaps({ ...base, main: ['5 Mountain', '2 Lightning Bolt', '1 Sol Ring', '1 Mind Stone'], keep: ['Sol Ring', 'Mind Stone'] });
+  assert.ok(dup.cuts.some(c => c.name === 'Lightning Bolt'), names(dup.cuts).join(', '));
+  const u = dup.unmet.find(x => x.key === 'Removal');
+  assert.ok(u, JSON.stringify(dup.unmet));
+  {
+    const offered = [...names(dup.adds), ...(dup.options || []).flatMap(o => o.items.map(i => i.name))];
+    assert.ok(offered.includes('Chaos Warp') || offered.includes('Path to Exile'), offered.join(', '));
+    assert.match(leftoverLines(dup).join(' '), /Still short: Removal \(2 more\), Instants \(2 more\)\. Cards that would fill them are below/);
   }
 });
