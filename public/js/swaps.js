@@ -135,7 +135,14 @@ const band = (c) => Math.floor(Math.max(0, c.synergy || 0) * 10 + 1e-9);
 const INTERACT = ['Removal', 'Board wipes', 'Counterspells'];
 const LAND_HELP = /\bsearch your library for [^.]*\blands?\b/i;
 // "A deck can have any number of cards named Relentless Rats." / "A deck can have up to seven cards named Seven Dwarves."
-const ANY_NUMBER = /\bA deck can have (?:any number|up to [a-z]+) (?:of )?cards named\b/i;
+const ANY_NUMBER = /\bA deck can have (?:any number|up to ([a-z]+)) (?:of )?cards named\b/i;
+const NUMBER_WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+// How many copies a deck may run: one, any number, or the number its text names ("up to seven": Seven Dwarves).
+const copiesAllowed = (text) => {
+  const m = ANY_NUMBER.exec(text || '');
+  if (!m) return 1;
+  return m[1] ? (NUMBER_WORDS[m[1].toLowerCase()] || Infinity) : Infinity;
+};
 // "This spell costs {1} less to cast for each …" (Blasphemous Act): its mana value says nothing about when it comes.
 const CHEAPENS = /\bcosts? [^.]*\bless to cast\b/i;
 const interactive = (c) => (c.roles.some(r => INTERACT.includes(r)) ? 1 : 0);
@@ -759,13 +766,13 @@ export function suggestSwaps(input) {
     // add may then fill its slot. A card whose text allows any number of copies is left alone.
     // Not a card the player kept (Keep means "leave it"), and not a name the app could not find (no card to read).
     const dup = mainCards.find(c => !cmdr.has(c.key) && !c.basic && c.type !== 'Other' && rows[c.type] && !keep.has(c.key)
-      && c.qty - c.cutQty > 1 && !ANY_NUMBER.test(textOf(c)));
+      && c.qty - c.cutQty > copiesAllowed(textOf(c)));
     if (dup && !full(cuts, dup)) {
       const o = { c: dup, tier: 9, extraRole: null };
       applyCut(o);
       push(cuts, { kind: 'cut', name: dup.name, qty: 1, type: dup.type, roles: dup.roles, cmc: dup.cmc, card: dup.card, gap: dup.type,
         gapText: rowLine(dup.type), group: 'room', tier: 9, dup: true, basic: false, share: dup.share, decks: dup.decks ?? null, of: dup.of ?? null,
-        synergy: dup.synergy ?? null, why: [`Your list has ${dup.qty} copies of ${dup.name}. A Commander deck runs one of each card (basic lands aside), so the extra copy goes first.${ownWhy(dup, null)[0] ? ` ${ownWhy(dup, null)[0]}` : ''}`] }, dup.key);
+        synergy: dup.synergy ?? null, why: [`Your list has ${dup.qty} copies of ${dup.name}. ${copiesAllowed(textOf(dup)) > 1 ? `Its text allows up to ${copiesAllowed(textOf(dup))}` : 'A Commander deck runs one of each card (basic lands aside)'}, so the extra copy goes first.${ownWhy(dup, null)[0] ? ` ${ownWhy(dup, null)[0]}` : ''}`] }, dup.key);
       continue;
     }
     if (total() > target) {
@@ -960,20 +967,20 @@ export function suggestSwaps(input) {
         return { kind: 'couldgo', soft: true, name: c.name, key: c.key, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
           share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why };
       });
-    // Still nothing: name the loosest cards kept only by the deck's plan or a short card type (Devastating Onslaught
-    // under Artifacts), saying what keeps each. Never a favourite, Keep, Game Changer, staple, protection, Dwarf,
+    // Still nothing: name the loosest cards kept only by the deck's plan (Devastating Onslaught under Artifacts),
+    // saying what keeps each. Never a favourite, Keep, Game Changer, staple, protection, Dwarf,
     // engine, answer, planeswalker or a spell with a land on its back; never one that would leave a row 2 short.
     if (!couldGo.length) {
       couldGo = mainCards
-        .filter(c => softGo(c) && ['plan', 'type'].includes(heldBy(c)) && !LAND_HELP.test(textOf(c))
+        .filter(c => softGo(c) && heldBy(c) === 'plan' && !ofTribe(c) && !isEngine(c) && !LAND_HELP.test(textOf(c))
           && c.roles.every(r => now(r) - 1 > -GAP) && (!rows[c.type] || now(c.type) - 1 > -GAP)
           && c.type !== 'Planeswalker' && !/\/\/.*\bLand\b/.test(c.card.type_line || '')
           && !c.roles.some(r => INTERACT.includes(r)))
         .map(c => ({ c, rank: [c.roles.length ? 0 : 1, untied(c) ? 1 : 0, -(c.synergy || 0)] }))
         .sort(byRank).slice(0, 3)
         .map(({ c }) => {
-          const held = heldBy(c);
-          const hold = held === 'plan' && plan ? `Only your ${plan.value} ${plan.word} keep${plan.plans && plan.plans.length > 1 ? '' : 's'} it` : `Only a short card type keeps it (${rowLine(c.type, true).replace(/\.$/, '')})`;
+          const held = 'plan';
+          const hold = plan ? `Only your ${plan.value} ${plan.word} keep${plan.plans && plan.plans.length > 1 ? '' : 's'} it` : 'Only your plan keeps it';
           const what = ownWhy(c, null)[0] || '';
           const why = [`${hold}.${what ? ` ${what}` : ''}`];
           return { kind: 'couldgo', soft: true, held, name: c.name, key: c.key, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,

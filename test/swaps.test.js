@@ -838,6 +838,29 @@ test('the stop line names the tribe once: a plan that already names Dwarves is e
   assert.equal((line.match(/Dwarves/g) || []).length, 1, line);
 });
 
+test('over size, the plan fallback in Could go never offers a card of the counted type or an attack engine', () => {
+  // Dáin, Equipment picked, 12 cards for 10. Every non-land is kept except Bonesplitter (Equipment, nothing else),
+  // Thorin, Mountain-king (a Dwarf that uses Equipment) and Genji Glove (Equipment that gives an extra combat):
+  // only Bonesplitter may be offered, and it says the plan is what keeps it.
+  const base = CARD_MAP.get('bonesplitter');
+  CARD_MAP.set('genji glove', { ...base, name: 'Genji Glove', mana_cost: '{5}', cmc: 5, type_line: 'Artifact — Equipment',
+    oracle_text: "Whenever equipped creature attacks, if it's the first combat phase of the turn, untap that creature. After this phase, there is an additional combat phase.\nEquip {3}" });
+  try {
+    const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 10, theme: { slug: 'equipment', value: 'Equipment' },
+      avg: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Skullclamp', '1 Lightning Greaves'],
+      main: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Skullclamp', '1 Bonesplitter', '1 Thorin, Mountain-king', '1 Genji Glove'],
+      keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel', 'Skullclamp'] });
+    const offered = [...r.couldGo.map(c => c.name), ...names(r.cuts)];
+    assert.ok(!offered.includes('Thorin, Mountain-king'), offered.join(', '));
+    assert.ok(!offered.includes('Genji Glove'), offered.join(', '));
+    assert.ok(r.couldGo.some(c => c.name === 'Bonesplitter') || names(r.cuts).includes('Bonesplitter'), offered.join(', '));
+    const b = r.couldGo.find(c => c.name === 'Bonesplitter');
+    if (b) assert.match(b.why[0], /^Only your Equipment plan keeps it\./);
+    // The stop line names what each hold keeps.
+    assert.match(leftoverLines(r).join(' '), /extra attacks \(Genji Glove\)|Genji Glove/);
+  } finally { CARD_MAP.delete('genji glove'); }
+});
+
 // ---------- round 7 (7 Dec 2026): own reasons for role cuts, options once each, land helpers ----------
 
 test('a role surplus alone cuts nothing tied to the commander, and never makes room for the same role', () => {
@@ -961,6 +984,11 @@ test('a card whose text allows up to N copies (Seven Dwarves) is not cut as a do
     const r = swaps({ identity: ['R'], target: 10, avg: ['6 Mountain', '1 Sol Ring', '1 Mind Stone', '1 Arcane Signet', '1 Lightning Bolt'],
       main: ['6 Mountain', '1 Sol Ring', '3 Seven Dwarves'] });
     assert.ok(!r.cuts.some(c => c.dup), names(r.cuts).join(', '));
+    // An eighth copy is one too many: it goes, and says the text allows seven.
+    const eight = swaps({ identity: ['R'], target: 10, avg: ['2 Mountain', '1 Sol Ring', '7 Seven Dwarves'], main: ['2 Mountain', '8 Seven Dwarves'] });
+    const d = eight.cuts.find(c => c.dup);
+    assert.ok(d, names(eight.cuts).join(', '));
+    assert.match(d.why[0], /Its text allows up to 7, so the extra copy goes first\./);
   } finally { CARD_MAP.delete('seven dwarves'); }
 });
 
