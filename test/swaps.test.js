@@ -839,26 +839,49 @@ test('the stop line names the tribe once: a plan that already names Dwarves is e
 });
 
 test('over size, the plan fallback in Could go never offers a card of the counted type or an attack engine', () => {
-  // Dáin, Equipment picked, 12 cards for 10. Every non-land is kept except Bonesplitter (Equipment, nothing else),
+  // Dáin, Equipment picked, 13 cards for 10 (Helm of the Host copies Dáin each combat: an engine too). Every non-land is kept except Bonesplitter (Equipment, nothing else),
   // Thorin, Mountain-king (a Dwarf that uses Equipment) and Genji Glove (Equipment that gives an extra combat):
   // only Bonesplitter may be offered, and it says the plan is what keeps it.
   const base = CARD_MAP.get('bonesplitter');
   CARD_MAP.set('genji glove', { ...base, name: 'Genji Glove', mana_cost: '{5}', cmc: 5, type_line: 'Artifact — Equipment',
     oracle_text: "Whenever equipped creature attacks, if it's the first combat phase of the turn, untap that creature. After this phase, there is an additional combat phase.\nEquip {3}" });
+  CARD_MAP.set('helm of the host', { ...base, name: 'Helm of the Host', mana_cost: '{4}', cmc: 4, type_line: 'Legendary Artifact — Equipment',
+    oracle_text: "At the beginning of combat on your turn, create a token that's a copy of equipped creature, except the token isn't legendary. That token gains haste.\nEquip {5}" });
   try {
     const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 10, theme: { slug: 'equipment', value: 'Equipment' },
       avg: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Skullclamp', '1 Lightning Greaves'],
-      main: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Skullclamp', '1 Bonesplitter', '1 Thorin, Mountain-king', '1 Genji Glove'],
+      main: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Skullclamp', '1 Bonesplitter', '1 Thorin, Mountain-king', '1 Genji Glove', '1 Helm of the Host'],
       keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel', 'Skullclamp'] });
     const offered = [...r.couldGo.map(c => c.name), ...names(r.cuts)];
     assert.ok(!offered.includes('Thorin, Mountain-king'), offered.join(', '));
     assert.ok(!offered.includes('Genji Glove'), offered.join(', '));
+    assert.ok(!offered.includes('Helm of the Host'), offered.join(', '));
     assert.ok(r.couldGo.some(c => c.name === 'Bonesplitter') || names(r.cuts).includes('Bonesplitter'), offered.join(', '));
     const b = r.couldGo.find(c => c.name === 'Bonesplitter');
     if (b) assert.match(b.why[0], /^Only your Equipment plan keeps it\./);
     // The stop line names what each hold keeps.
     assert.match(leftoverLines(r).join(' '), /extra attacks \(Genji Glove\)|Genji Glove/);
-  } finally { CARD_MAP.delete('genji glove'); }
+  } finally { CARD_MAP.delete('genji glove'); CARD_MAP.delete('helm of the host'); }
+});
+
+test('a wipe that hits every creature says it hits the commander\'s counted type too, judged on its damage sentence', () => {
+  const base = CARD_MAP.get('blasphemous act');
+  const add = (name, text) => CARD_MAP.set(name.toLowerCase(), { ...base, name, oracle_text: text, mana_cost: '{X}{R}{R}', cmc: 2 });
+  add('Spiteful Banditry', "When Spiteful Banditry enters, it deals X damage to each creature.\nWhenever one or more creatures your opponents control die, you create a Treasure token. This ability triggers only once each turn.");
+  add('Harsh Mercy', "Each player chooses a creature type. Destroy all creatures that aren't of a type chosen this way. They can't be regenerated.");
+  for (const n of ['Hill Dwarf One', 'Hill Dwarf Two']) CARD_MAP.set(n.toLowerCase(), { ...base, name: n, type_line: 'Creature — Dwarf', mana_cost: '{1}{R}', cmc: 2, oracle_text: 'Haste' });
+  try {
+    const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 12,
+      avg: ['6 Plains', '1 Sol Ring', '1 Blasphemous Act', '1 Spiteful Banditry', '1 Harsh Mercy', '1 Mind Stone', '1 Thought Vessel'],
+      main: ['6 Plains', '1 Sol Ring', '1 Thorin, Mountain-king', '1 Hill Dwarf One', '1 Hill Dwarf Two', '1 Skullclamp'],
+      pool: [played('Blasphemous Act', 0.5, 0.1), played('Spiteful Banditry', 0.4, 0.1), played('Harsh Mercy', 0.3, 0.1)] });
+    const all = [...r.adds, ...(r.options || []).flatMap(o => o.items)];
+    const why = (n) => (all.find(x => x.name === n)?.why || []).join(' ');
+    assert.ok(all.some(x => x.name === 'Spiteful Banditry'), all.map(x => x.name).join(', '));
+    assert.match(why('Spiteful Banditry'), /It hits your own creatures too, your 3 Dwarves among them\./);
+    assert.match(why('Blasphemous Act'), /It hits your own creatures too/);
+    assert.doesNotMatch(why('Harsh Mercy'), /hits your own creatures/);
+  } finally { for (const n of ['spiteful banditry', 'harsh mercy', 'hill dwarf one', 'hill dwarf two']) CARD_MAP.delete(n); }
 });
 
 // ---------- round 7 (7 Dec 2026): own reasons for role cuts, options once each, land helpers ----------

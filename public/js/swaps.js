@@ -356,14 +356,21 @@ export function suggestSwaps(input) {
   // trigger count more (an extra combat, a trigger that triggers an additional time, doubled damage) is its engine,
   // and is never cut for a count.
   const attacker = cmdrCards.some(c => /\bwhenever [^.]*\battacks\b/i.test(c.oracle_text || ''));
-  const ENGINE = /\badditional combat\b|\btriggers an additional time\b|\bdouble all damage\b|\bdeals double that damage\b/i;
+  // Helm of the Host's hasty copy of the equipped creature each combat counts too: a copy of the commander's
+  // creature attacks with its trigger, and with an extra-combat card (Godo) the combats never end.
+  const ENGINE = /\badditional combat\b|\btriggers an additional time\b|\bdouble all damage\b|\bdeals double that damage\b|\bcreate a token that's a copy of equipped creature\b/i;
   const isEngine = (c) => attacker && !!c.card && ENGINE.test(textOf(c));
   // A wipe that hits every creature, yours too, said plainly when the commander counts its own type (Blasphemous
   // Act kills the Dwarves Dáin counts); a one-sided wipe or one that names a type says nothing here.
   const ONE_SIDED = /\byou don't control\b|\byour opponents control\b|\ban opponent controls\b|\bopponents? controls?\b/i;
+  // Judged on the sentence that does the damage or destroying (Spiteful Banditry's "each creature" sentence, not its
+  // Treasure line about creatures your opponents control). A wipe where a type or a creature is chosen to spare
+  // (Harsh Mercy, Winnowing) says nothing.
+  const SPARES_TYPE = /\bchooses? a creature type\b|\bshare a creature type\b|\bof the chosen (?:creature )?type\b/i;
   const wipesTribe = (c) => {
-    if (!tribe || !c.roles.includes('Board wipes') || !hitsCreatures(c) || ONE_SIDED.test(textOf(c)) || CHOSEN_TYPE.test(textOf(c))) return '';
-    if (!/\b(?:each|all) creatures?\b|\beach creature\b/i.test(textOf(c))) return '';
+    if (!tribe || !c.roles.includes('Board wipes') || !hitsCreatures(c) || SPARES_TYPE.test(textOf(c))) return '';
+    const hits = textOf(c).split(/(?<=\.)\s+|\n/).filter(t => /\b(?:each|all) creatures?\b|\beach creature\b/i.test(t));
+    if (!hits.length || hits.every(t => ONE_SIDED.test(t))) return '';
     return tribeCount >= 3 ? `It hits your own creatures too, your ${tribeCount} ${tribePlural} among them.` : '';
   };
   const spares = (c) => {
@@ -933,7 +940,7 @@ export function suggestSwaps(input) {
   const softGo = (c) => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other';
   let couldGo = total() > target
     ? mainCards
-      .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && !blockedBy(c, 0) && untied(c))
+      .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && c.type !== 'Planeswalker' && !blockedBy(c, 0) && untied(c))
       .map(c => ({ c, rank: [c.roles.length ? 0 : 1, untied(c) ? 1 : 0, -(c.synergy || 0)] }))
       .sort(byRank).slice(0, 3)
       .map(({ c }) => {
@@ -1034,7 +1041,7 @@ export function countLine(r) {
   const lands = r.after === t ? (r.size.total === t ? `you stay at ${t} cards` : `that brings you to ${t} cards`)
     : r.after > t ? `that leaves you at ${r.after} cards, ${r.after - t} over` : `that leaves you at ${r.after} cards, ${t - r.after} under`;
   const w = r.widened || [];
-  if (w.length) return `${moves}: ${lands}. ${w.map(x => `${x.label} goes from ${x.before} to ${x.after} (average ${x.avg})`).join('; ')}: ${r.cuts.some(c => c.dup) ? 'the extra copy had to go' : `the list had to get down to ${t}`}.`;
+  if (w.length) return `${moves}: ${lands}. ${w.map(x => `${x.label} goes from ${x.before} to ${x.after} (average ${x.avg})`).join('; ')}: ${r.cuts.some(c => c.dup) ? 'the extra copy had to go' : r.size.total > t ? `the list had to get down to ${t}` : 'a swap left it there'}.`;
   return `${moves}: ${lands}, and no swap opens a new gap or widens one.`;
 }
 
