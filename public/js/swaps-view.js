@@ -205,7 +205,7 @@ function fresh(line, seen) {
 const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 function leftLine(x) {
   // Over size with nothing that can go: the cause list folds the same way.
-  const o = x.match(/^(Your list is still \d+ over \d+\.) Nothing (else )?can go: ([^]*?\.) (Pick [^]*)$/);
+  const o = x.match(/^(Your list is still \d+ over \d+\.) Nothing (else )?can go: ([^]*?\.) (Pick (?:that one|those \d+) yourself[^]*)$/);
   if (o) return `<p class="swap-left">${esc(`${o[1]} ${o[4]}`)}</p><details class="swap-text swap-why-not"><summary>Why nothing ${o[2] || ''}can go</summary><p class="swap-back">${esc(cap1(o[3]))}</p></details>`;
   const m = x.match(/^(Still short: [^.]*\.) (Nothing (?:else )?can make room: [^]*?\.)( Cards that would fill [^]*)$/);
   if (!m) return `<p class="swap-left">${esc(x)}</p>`;
@@ -214,7 +214,7 @@ function leftLine(x) {
 
 function row(s, seen = null) {
   const c = s.card || {};
-  const act = s.kind === 'cut' ? 'keep' : 'skip';
+  const act = s.kind === 'cut' || s.kind === 'couldgo' ? 'keep' : 'skip';
   // A spell that costs less as the game goes on (Blasphemous Act) says so beside its mana value.
   const cheaper = /\bcosts? [^.]*\bless to cast\b/i.test(s.card?.oracle_text || '');
   const meta = [s.type, s.type === 'Land' ? '' : `${s.cmc} mana${cheaper ? ', costs less' : ''}`, ...s.roles.map(r => ROLE_ONE[r] || r)].filter(Boolean);
@@ -309,11 +309,17 @@ function draw() {
       <ul class="swap-rows">${o.items.map(x => row(x)).join('')}</ul>
     </div>`).join('')}
   </section>` : '';
+  // Over size and nothing stood out: a few cards that could go, for the player to pick.
+  const couldGo = r.couldGo?.length ? `<section class="swap-list cut swap-could-go" aria-labelledby="swaps-could-go">
+    <h3 id="swaps-could-go" tabindex="-1">Could go <span class="swap-qty">${r.couldGo.length}</span></h3>
+    <p class="swap-lead">Your list is over ${r.size.target}, and no card stood out to go. These are off your plan${r.tribe ? ` and are not ${esc(r.tribePlural)}` : ''}: pick one, or any card you like. Keep takes a card off.</p>
+    <ul class="swap-rows">${r.couldGo.map(x => row(x)).join('')}</ul>
+  </section>` : '';
   const nums = barsCard(r.gaps, r.recount, r.gaps.mv);
   const body = $('#swapsBody');
   body.innerHTML = `<div class="swap-top">${top.join('')}</div>`
     // With no swap at all, the cards that could come in lead (on a phone they would sit below the bars otherwise).
-    + (nums || lists || ideas || options ? `<div class="swap-grid">${lists ? `${nums}${lists}${options}` : `${options}${nums}`}${ideas}</div>` : '')
+    + (nums || lists || ideas || options || couldGo ? `<div class="swap-grid">${lists ? `${nums}${lists}${couldGo}${options}` : `${couldGo}${options}${nums}`}${ideas}</div>` : '')
     + NOTE;
   // A picture that cannot load becomes a card-shaped tile with the card's type on it: never an empty box.
   for (const img of body.querySelectorAll('img.swap-big, img.swap-pic')) {

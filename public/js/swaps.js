@@ -77,6 +77,10 @@ const protects = (c) => !c.roles.length && PROTECTS.test(c.card?.oracle_text || 
 // The card's rules text, both faces.
 const textOf = (c) => c.card?.oracle_text || (c.card?.card_faces || []).map(f => f.oracle_text || '').join('\n');
 // A wipe that touches creatures (Kindred Judgment), not only artifacts and enchantments (Ori, Plate Stacker).
+// The card's first ability in its own words: reminder text, bare keyword lines and Equip costs left out.
+// Keyword lines ("Flying, haste", "Gift a Treasure") and "This enchantment enters with …" say little on their own.
+const firstAbility = (c) => textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim())
+  .find(l => l && /[.:]/.test(l) && !/^Equip\b/.test(l) && !/^(?:This \w+|[^.]{0,40}) enters with\b/.test(l)) || '';
 const hitsCreatures = (c) => /\bcreatures?\b/i.test(textOf(c));
 
 // ---------- the deck's plan (a direction) ----------
@@ -143,16 +147,26 @@ const ROLE_DOES = {
   Tutors: 'It is a tutor: it finds the card you need from your library.',
 };
 // What a role does, as a verb for the card's own sentence ("It draws cards: "...").
+const ROLE_PREFER = ['Removal', 'Board wipes', 'Counterspells', 'Tutors', 'Card draw', 'Ramp'];
 const ROLE_VERB = {
   Removal: 'It answers a threat', 'Board wipes': 'It clears the board', Counterspells: 'It counters a spell',
   Ramp: 'It makes mana', 'Card draw': 'It draws cards', Tutors: 'It finds a card',
 };
 // A quote of at most 140 characters, cut at a word.
 const quoteOf = (t) => (t.length > 140 ? t.slice(0, 137).replace(/\s+\S*$/, '') + '…' : t);
+// A role quote too long to show whole keeps its end, where the effect is ("… create that many Treasure tokens."),
+// after its trigger when it has one.
+const quoteRole = (t) => {
+  if (t.length <= 140) return t;
+  const m = /^(.*?, … )(.*)$/.exec(t);
+  const head = m ? m[1] : '…';
+  const rest = m ? m[2] : t;
+  return head + rest.slice(-(139 - head.length)).replace(/^\S*\s+/, '');
+};
 // The ability of a card's own rules text that gives it a role (reminder text left out), or ''. Each ability is
 // classified on its own, so the quote is the line that does the work ("Whenever equipped creature deals combat
 // damage to a player, draw two cards.") and not the card's first line.
-function roleSentence(card, role) {
+export function roleSentence(card, role) {
   if (!card) return '';
   const text = (card.oracle_text || (card.card_faces || []).map(f => f.oracle_text || '').join('\n')).replace(/\s*\([^)]*\)/g, '');
   const lines = text.split('\n');
@@ -161,9 +175,25 @@ function roleSentence(card, role) {
     let line = lines[i].trim();
     if (/—$/.test(line)) { let j = i + 1; while (j < lines.length && /^•/.test(lines[j].trim())) line += ' ' + lines[j++].trim(); }
     if (/^•/.test(line)) continue;
-    if (rolesOf({ ...card, oracle_text: line, card_faces: undefined }).has(role)) return line;
+    if (rolesOf({ ...card, oracle_text: line, card_faces: undefined }).has(role)) return focus(card, line, role);
   }
   return '';
+}
+// A long ability is cut down to the sentences that give the role, after its trigger ("Whenever equipped creature
+// deals combat damage to a player, … You may play an additional land this turn."), so a quote never stops before
+// the words that show the role.
+function focus(card, line, role) {
+  if (line.length <= 140) return line;
+  const parts = line.split(/(?<=\.)\s+/);
+  const has = (t) => rolesOf({ ...card, oracle_text: t, card_faces: undefined }).has(role);
+  let i = parts.findIndex((_, k) => has(parts.slice(0, k + 1).join(' ')));
+  if (i < 0) i = parts.length - 1;
+  let j = i;
+  while (j > 0 && !has(parts.slice(j, i + 1).join(' '))) j--;
+  const body = parts.slice(j, i + 1).join(' ');
+  if (j === 0) return body;
+  const trigger = /^(?:When|Whenever|At)\b[^,]*,/.exec(parts[0]);
+  return trigger ? `${trigger[0]} … ${body.charAt(0).toUpperCase()}${body.slice(1)}` : body;
 }
 // What the card itself does for a role, in its own words; the plain role line only when its text cannot be read.
 const doesLine = (c, role) => {
@@ -174,7 +204,7 @@ const doesLine = (c, role) => {
     const first = text.split('\n')[0].replace(/\btarget\b/g, 'each');
     return `${ROLE_VERB[role]} when overloaded: "${quoteOf(first)}"`;
   }
-  return said ? `${ROLE_VERB[role]}: "${quoteOf(said)}"` : ROLE_DOES[role];
+  return said ? `${ROLE_VERB[role]}: "${quoteRole(said)}"` : ROLE_DOES[role];
 };
 export const LESS_PLAYED = 0.25;   // under this share of the commander's decks, an add is marked "less played"
 // Fewer decks first; a card EDHREC does not list (a basic land, or no numbers) comes after every listed one.
@@ -279,8 +309,8 @@ export function suggestSwaps(input) {
   const planLine = (c, saidAlready = []) => {
     const p = planOf(c) || plans[0];
     const said = c?.card ? planSentence(c.card, p.slug) : '';
-    // A sentence the card's reason already quotes is not quoted twice.
-    const quote = said && !saidAlready.some(w => w.includes(quoteOf(said).replace(/…$/, ''))) ? ` Its text: "${said.length > 140 ? said.slice(0, 137).replace(/\s+\S*$/, '') + '…' : said}"` : '';
+    // A card whose reason already quotes its own text is not quoted twice.
+    const quote = said && !saidAlready.length ? ` Its text: "${said.length > 140 ? said.slice(0, 137).replace(/\s+\S*$/, '') + '…' : said}"` : '';
     return `It fits your ${p.value} plan, like ${p.cards} card${p.cards === 1 ? '' : 's'} in your list${p.picked ? ' (the direction you picked)' : ''}.${quote}`;
   };
   // A wipe that lets you name a creature type spares the commander's own type: "Name Dwarf: it spares your 14 Dwarves."
@@ -339,24 +369,30 @@ export function suggestSwaps(input) {
   //   a type row   that it is that type, and what else it does (a land that draws: Minas Tirith)
   // then the creature type it spares or works for, its place in the plan, or its tie to the tribe or the attacks.
   const ownWhy = (c, row, fallback = true) => {
-    const why = [];
     const spare = spares(c);
+    // Its other role, answers first and ramp last (Mana Drain is a counterspell before it is ramp).
+    const other = ROLE_PREFER.find(r => c.roles.includes(r) && r !== row && roleSentence(c.card, r));
+    // What the card does for the row it is listed under, in its own words; with no row (an idea), its main role.
+    let does = '';
+    if (!row && other) does = doesLine(c, other);
+    if (row && ROLE_VERB[row]) { if (!spare) does = doesLine(c, row); }
+    else if (row && rows[row]?.kind === 'type' && other) does = `${cap(ONE[row])} that ${ROLE_VERB[other].replace(/^It /, '')}: "${quoteRole(roleSentence(c.card, other))}"`;
+    // Its place in his deck first (the creature type it spares, the plan it uses), then what it does.
+    const why = [];
     if (spare) why.push(spare);
-    const other = c.roles.find(r => r !== row && ROLE_VERB[r] && roleSentence(c.card, r));
-    if (row && ROLE_VERB[row]) { if (!spare) why.push(doesLine(c, row)); }
-    else if (row && rows[row]?.kind === 'type' && other) why.push(`${cap(ONE[row])} that ${ROLE_VERB[other].replace(/^It /, '')}: "${quoteOf(roleSentence(c.card, other))}"`);
-    if (onPlan(c)) why.push(planLine(c, why));
+    if (onPlan(c)) why.push(planLine(c, does ? [does] : []));
+    if (does) why.push(does);
     const own = ownLine(c);
-    if (own && !(c.type === 'Land' && why.length)) why.push(own);
-    // Nothing yet: what its role does, in its own words, or for a card type row that it is of that type.
+    if (own && !(spare && CHOSEN_TYPE.test(textOf(c))) && !(c.type === 'Land' && why.length)) why.push(own);
     if (!why.length && other) why.push(doesLine(c, other));
-    // A card type row and nothing else to say: what the card does, in its own words (Flowering of the White Tree).
     if (!why.length && row && rows[row]?.kind === 'type') {
-      const first = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim()).find(l => l && !/^[A-Z][a-z]+(?:,\s*[a-z]+)*$/.test(l) && !/^Equip\b/.test(l));
+      const first = firstAbility(c);
       if (first) why.push(`${cap(ONE[row])}: "${quoteOf(first)}"`);
       else if (fallback) why.push(`${cap(ONE[row])} for your ${LABELS[row]} row.`);
     }
     if (!why.length) { const r = c.roles.find(x => ROLE_DOES[x]); if (r) why.push(ROLE_DOES[r]); }
+    // Every card says what it does in its own words: a Dwarf or an engine with no quote yet quotes its first ability.
+    if (!why.some(w => w.includes('"'))) { const first = firstAbility(c); if (first) why.push(`What it does: "${quoteOf(first)}"`); }
     return why;
   };
 
@@ -516,6 +552,9 @@ export function suggestSwaps(input) {
   // A card of the average list is always tied.
   // With no EDHREC numbers at all (offline), only the card's role and the average list can speak.
   const untied = (c) => !inAvg.has(c.key) && (c.share != null ? (c.synergy || 0) <= 0 : !stats.size || sample >= TIE_SAMPLE);
+  // Why nothing ties a card to this commander, in words ('' when that cannot be said).
+  const tiedText = (c) => (!untied(c) ? '' : c.share != null ? `${cmdrShort}'s decks run it no more than other decks do`
+    : stats.size && sample >= TIE_SAMPLE ? `EDHREC does not list it among ${cmdrShort}'s cards` : '');
   // forSize: the list is over size right now and a card has to go for that alone (not for a pair).
   const cutOptions = (forSize = false) => {
     const out = [];
@@ -541,7 +580,8 @@ export function suggestSwaps(input) {
       else if (!forSize && (c.roles.length || LAND_HELP.test(textOf(c)) || !untied(c))) tier = 0;
       // Over size: a card with no role and no tie to the commander goes before one of a role the list runs extra of.
       else if (forSize && !c.roles.length && !LAND_HELP.test(textOf(c)) && untied(c)) tier = 5;
-      else if (forSize && extraRole && untied(c)) tier = 4;
+      // A card with a role never goes by itself, even over size: it is offered under "Could go" for the player to pick.
+      else if (forSize && c.roles.length) tier = 0;
       // Over size, too, a card goes only with a reason of its own: nothing ties it to this commander. A card a small
       // sample cannot judge (Ragavan on a 20-deck page) stays, and the player picks the cut.
       else if (!untied(c)) tier = 0;
@@ -575,7 +615,8 @@ export function suggestSwaps(input) {
     const { c, fills } = o;
     // Listed under the biggest gap it closes (a role before a type on a tie).
     const primary = slot ? fills[0] : [...fills].sort((a, b) => (need(b) - need(a)) || (rows[a].kind === 'role' ? -1 : 1))[0];
-    const why = slot ? [`Your list has ${size.total} cards, so this needs no cut. ${rowLine(primary)}`, ...ownWhy(c, primary, false)] : ownWhy(c, primary);
+    const why = ownWhy(c, primary, !slot);
+    if (slot) why.push(`Your list has ${size.total} cards, so this needs no cut. ${rowLine(primary)}`);
     if (c.basicGap) why.push(`The average list runs ${c.basicGap.avg} ${c.name}; you run ${c.basicGap.mine}.`);
     // The counts only follow the card's own reason.
     for (const k of fills) if (k !== primary) why.push(`Also ${ONE[k]}: ${numbers(k)}.`);
@@ -601,8 +642,7 @@ export function suggestSwaps(input) {
     const lead = !forAdd ? `Your list is over ${target} cards, so one has to go.` : `To make room for ${forAdd}.`;
     // Its own reason first: how little this commander's decks use it, and, for a card with no role, that it does
     // nothing for the list's rows or plan. A count only follows, to say which row it comes from.
-    const tied = c.share != null ? `${cmdrShort}'s decks run it no more than other decks do`
-      : stats.size && !inAvg.has(c.key) && sample >= TIE_SAMPLE ? `EDHREC does not list it among ${cmdrShort}'s cards` : '';
+    const tied = tiedText(c);
     if (extraRole) {
       why.push(`${lead ? `${lead} ` : ''}It is ${ONE[extraRole]} you can spare${tied ? `, and ${tied}` : ''}.`);
       why.push(rowLine(extraRole));
@@ -762,8 +802,27 @@ export function suggestSwaps(input) {
       }).filter(g => g.items.length);
     })()
     : [];
+  // Still over size and no card stood out to go: up to 3 cards that could, for the player to pick. Only cards nothing
+  // holds (off the plan, not of the tribe, not an engine, a favourite, a Keep or a card the commander's decks lean
+  // on), and never a land. First a card with no role, then one with no tie to the commander. Nothing is cut for them.
+  const couldGo = total() > target
+    ? mainCards
+      .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && !blockedBy(c, 0) && untied(c))
+      .map(c => ({ c, rank: [c.roles.length ? 0 : 1, untied(c) ? 1 : 0, -(c.synergy || 0)] }))
+      .sort(byRank).slice(0, 3)
+      .map(({ c }) => {
+        const r = ROLE_PREFER.find(x => c.roles.includes(x));
+        const off = plan ? `Off your ${plan.value} ${plan.word}` : 'Off your plan';
+        const what = r ? doesLine(c, r) : (firstAbility(c) ? `What it does: "${quoteOf(firstAbility(c))}"` : '');
+        const tied = tiedText(c);
+        const why = [`${off}${c.roles.length ? '' : ', and it fills no role'}${tied ? `, and ${tied}` : ''}.`, ...(what ? [what] : [])];
+        const b = backing(c, stats.size); if (b) why.push(b);
+        return { kind: 'couldgo', name: c.name, key: c.key, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
+          share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why };
+      })
+    : [];
   return {
-    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount,
+    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo,
     cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
     after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
     quiet, tribe, tribePlural, cmdrShort, kept: keep.size, skipped: skip.size, overLeft, blocked, unforced, plan, ideas, options,
@@ -817,7 +876,7 @@ export function leftoverLines(r) {
   else if (still && r.stop === 'size') out.push(`Still short: ${still}. Your list is over ${r.size.target}, so nothing comes in until a card goes.${pick}`);
   else if (still && pick) out.push(`Still short: ${still}.${pick}`);
   else if (still) out.push(`Still short: ${still}. Your sideboard and EDHREC's page hold no card for ${some} that fits your colours and bracket.`);
-  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing ${r.cuts.length ? 'else ' : ''}can go: ${whyNot(r)}. Pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself.`);
+  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing ${r.cuts.length ? 'else ' : ''}can go: ${whyNot(r)}. Pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself${r.couldGo?.length ? ': a few that could go are below' : ''}.`);
   const over = (r.overLeft || []).map(o => `${o.label} (${o.count}, average ${o.avg})`).join(', ');
   if (over && r.stop !== 'cap' && (r.adds.length || r.cuts.length)) out.push(`Still over: ${over}. That alone is no reason to cut.`);
   if (r.slotsLeft > 0 && r.stop !== 'cap') out.push(`${plural(r.slotsLeft, 'slot')} still open: no card in your sideboard or on EDHREC's page fills a row you are under on.`);
