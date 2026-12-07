@@ -419,7 +419,7 @@ export function suggestSwaps(input) {
       return `${lead}, the average runs ${rows[k].avg}${level === '1' && end === rows[k].avg && end !== mine ? ', level with it' : ''}`;
     });
     s.why = s.why.map(words);
-    s.gapText = words(s.gapText);
+    if (s.gapText) s.gapText = words(s.gapText);
   };
   // How far a row that started 2 or more short still is from the average.
   const need = (k) => (rows[k].diff <= -GAP ? Math.max(0, -now(k)) : 0);
@@ -641,7 +641,8 @@ export function suggestSwaps(input) {
   const describeCut = (o, forAdd = null) => {
     const { c, tier, extraRole } = o;
     const why = [];
-    const lead = !forAdd ? `Your list is over ${target} cards, so one has to go.` : `To make room for ${forAdd}.`;
+    // Over size, the Cut heading already says one has to go: the row starts with its own reason.
+    const lead = !forAdd ? '' : `To make room for ${forAdd}.`;
     // Its own reason first: how little this commander's decks use it, and, for a card with no role, that it does
     // nothing for the list's rows or plan. A count only follows, to say which row it comes from.
     const tied = tiedText(c);
@@ -649,14 +650,14 @@ export function suggestSwaps(input) {
       why.push(`${lead ? `${lead} ` : ''}It is ${ONE[extraRole]} you can spare${tied ? `, and ${tied}` : ''}.`);
       why.push(rowLine(extraRole));
     } else if (!c.basic && !c.roles.length && c.type !== 'Land') {
-      const not = `It fills no role${plan ? `${tied ? ',' : ' and'} is not part of your ${plan.value} ${plan.word}` : ''}`;
+      const not = `${LAND_HELP.test(textOf(c)) ? `It fetches lands, and your list runs ${count('Land') < rows.Land.avg ? 'fewer' : 'no fewer'} lands than the average` : 'It fills no role'}${plan ? `${tied ? ',' : ' and'} is not part of your ${plan.value} ${plan.word}` : ''}`;
       const what = firstAbility(c);
       why.push(`${lead ? `${lead} ` : ''}${tied ? `${not}, and ${tied}` : not}.${what ? ` What it does: "${quoteOf(what)}"` : ''}`);
-    } else if (c.basic) why.push(`${lead} You run ${c.qty - c.cutQty} ${c.name} and ${count('Land')} lands; the average list runs ${avgLands.get(c.key)?.qty || 0} ${c.name} and ${rows.Land.avg} lands.`);
+    } else if (c.basic) why.push(`${lead ? `${lead} ` : ''}You run ${c.qty - c.cutQty} ${c.name} and ${count('Land')} lands; the average list runs ${avgLands.get(c.key)?.qty || 0} ${c.name} and ${rows.Land.avg} lands.`);
     else {
       // A card with a role that goes for size: which role, and how little ties it to this commander.
       const r = c.roles[0];
-      why.push(`${lead} ${r ? `It is ${ONE[r]} (${LABELS[r]}: ${numbers(r, true)})` : `It is ${ONE[c.type]}`}${tied ? `, and ${tied}` : ''}.`);
+      why.push(`${lead ? `${lead} ` : ''}${r ? `It is ${ONE[r]} (${LABELS[r]}: ${numbers(r, true)})` : `It is ${ONE[c.type]}`}${tied ? `, and ${tied}` : ''}.`);
     }
     if (!extraRole && c.type !== 'Land') why.push(tier >= 3 ? rowLine(c.type) : rowLine(c.type, true));
     if (!c.basic) {
@@ -674,11 +675,13 @@ export function suggestSwaps(input) {
   // Over size with no card that has a reason of its own to go: the cards nothing holds (nor a role the list needs,
   // its answers or a short card type), a card with no role first, then the one least tied to the commander.
   const sizePicks = () => mainCards
-    .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && !blockedBy(c, 0))
-    .map(c => ({ c, rank: [c.roles.length ? 0 : 1, untied(c) ? 1 : 0, -(c.synergy || 0)] }))
+    // A card with a role (or a land fetcher) is never cut by itself: it is offered under "Could go" instead.
+    .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && !blockedBy(c, 0)
+      && !c.roles.length && !LAND_HELP.test(textOf(c)))
+    .map(c => ({ c, rank: [untied(c) ? 1 : 0, -(c.synergy || 0)] }))
     .sort(byRank);
   const describePick = (c) => {
-    const off = `Your list is over ${target} cards, so one has to go. Nothing else stood out: it is off your ${plan ? `${plan.value} ${plan.word}` : 'plan'}${c.roles.length ? '' : ' and fills no role'}.`;
+    const off = `Nothing else stood out: it is off your ${plan ? `${plan.value} ${plan.word}` : 'plan'} and fills no role.`;
     const own = ownWhy(c, null)[0];
     return { kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card, gap: c.type, gapText: rowLine(c.type),
       group: 'room', tier: 0, pick: true, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
@@ -829,7 +832,9 @@ export function suggestSwaps(input) {
   // Still over size and no card stood out to go: up to 3 cards that could, for the player to pick. Only cards nothing
   // holds (off the plan, not of the tribe, not an engine, a favourite, a Keep or a card the commander's decks lean
   // on), and never a land. First a card with no role, then one with no tie to the commander. Nothing is cut for them.
-  const couldGo = total() > target
+  const fillsRole = (c) => c.roles.length > 0 || LAND_HELP.test(textOf(c));
+  const softGo = (c) => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other';
+  let couldGo = total() > target
     ? mainCards
       .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && !blockedBy(c, 0) && untied(c))
       .map(c => ({ c, rank: [c.roles.length ? 0 : 1, untied(c) ? 1 : 0, -(c.synergy || 0)] }))
@@ -837,14 +842,39 @@ export function suggestSwaps(input) {
       .map(({ c }) => {
         const off = plan ? `Off your ${plan.value} ${plan.word}` : 'Off your plan';
         const what = ownWhy(c, null)[0] || '';
-        const why = [`${off}${c.roles.length ? '' : ', and it fills no role'}.${what ? ` ${what}` : ''}`];
+        const why = [`${off}${fillsRole(c) ? '' : ', and it fills no role'}.${what ? ` ${what}` : ''}`];
         const b = backing(c, stats.size); if (b) why.push(b);
         return { kind: 'couldgo', name: c.name, key: c.key, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
           share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why };
       })
     : [];
+  // Still over size and every card left has a reason to stay (v16.9 plus one): name the 3 whose reason is weakest,
+  // a role or a short count and nothing more (never a favourite, Keep, Game Changer, plan, tribe or engine card),
+  // first one nothing ties to the commander, then the role the list runs most extra of. Each says what it would
+  // leave short, so the player weighs it.
+  let couldGoSoft = false;
+  if (total() > target && !couldGo.length) {
+    const surplus = (c) => Math.max(-99, ...c.roles.map(r => rows[r].mine - rows[r].avg));
+    couldGo = mainCards
+      // Never a card whose going would leave a role or its card type 2 short (Sol Ring as the only ramp).
+      .filter(c => softGo(c) && !heldBy(c) && c.roles.every(r => now(r) - 1 > -GAP) && (!rows[c.type] || now(c.type) - 1 > -GAP))
+      .map(c => ({ c, rank: [untied(c) ? 1 : 0, surplus(c), -(c.synergy || 0)] }))
+      .sort(byRank).slice(0, 3)
+      .map(({ c }) => {
+        const r = [...c.roles].sort((a, b) => (rows[b].mine - rows[b].avg) - (rows[a].mine - rows[a].avg))[0];
+        const tied = tiedText(c);
+        const hold = r ? `It is ${ONE[r]} (${LABELS[r]}: ${numbers(r, true)}); without it you would run ${count(r) - 1}` : LAND_HELP.test(textOf(c)) ? 'It fetches lands, and your list runs fewer lands than the average' : `It is ${ONE[c.type]} (${rowLine(c.type, true).replace(/\.$/, '')}); without it you would run ${count(c.type) - 1}`;
+        const what = ownWhy(c, r || null)[0] || '';
+        const why = [`${hold}${tied ? `, and ${tied}` : ''}.${what ? ` ${what}` : ''}`];
+        const b = backing(c, stats.size); if (b) why.push(b);
+        return { kind: 'couldgo', soft: true, name: c.name, key: c.key, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
+          share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why };
+      });
+    couldGoSoft = couldGo.length > 0;
+    for (const x of couldGo) settle(x);
+  }
   return {
-    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo,
+    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo, couldGoSoft,
     cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
     after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
     quiet, tribe, tribePlural, cmdrShort, kept: keep.size, skipped: skip.size, overLeft, blocked, unforced, plan, ideas, options,
@@ -898,7 +928,7 @@ export function leftoverLines(r) {
   else if (still && r.stop === 'size') out.push(`Still short: ${still}. Your list is over ${r.size.target}, so nothing comes in until a card goes.${pick}`);
   else if (still && pick) out.push(`Still short: ${still}.${pick}`);
   else if (still) out.push(`Still short: ${still}. Your sideboard and EDHREC's page hold no card for ${some} that fits your colours and bracket.`);
-  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing ${r.cuts.length ? 'else ' : ''}can go: ${whyNot(r)}. Pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself${r.couldGo?.length ? ': a few that could go are below' : ''}.`);
+  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing ${r.cuts.length ? 'else ' : ''}can go: ${whyNot(r)}. Pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself${!r.couldGo?.length ? '' : r.couldGoSoft ? `: ${r.couldGo.length === 1 ? 'the card' : 'the cards'} with the weakest reason to stay ${r.couldGo.length === 1 ? 'is' : 'are'} below` : `: ${r.couldGo.length === 1 ? 'one that could go is' : `${r.couldGo.length} that could go are`} below`}.`);
   const over = (r.overLeft || []).map(o => `${o.label} (${o.count}, average ${o.avg})`).join(', ');
   if (over && r.stop !== 'cap' && (r.adds.length || r.cuts.length)) out.push(`Still over: ${over}. That alone is no reason to cut.`);
   if (r.slotsLeft > 0 && r.stop !== 'cap') out.push(`${plural(r.slotsLeft, 'slot')} still open: no card in your sideboard or on EDHREC's page fills a row you are under on.`);

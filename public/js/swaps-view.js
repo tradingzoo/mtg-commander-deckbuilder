@@ -206,7 +206,7 @@ const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 function leftLine(x) {
   // Over size with nothing that can go: the cause list folds the same way.
   const o = x.match(/^(Your list is still \d+ over \d+\.) Nothing (else )?can go: ([^]*?\.) (Pick (?:that one|those \d+) yourself[^]*)$/);
-  if (o) return `<p class="swap-left">${esc(`${o[1]} ${o[4]}`)}</p><details class="swap-text swap-why-not"><summary>Why nothing ${o[2] || ''}can go</summary><p class="swap-back">${esc(cap1(o[3]))}</p></details>`;
+  if (o) return `<p class="swap-left">${esc(`${o[1]} ${o[4]}`)}</p><details class="swap-text swap-why-not"><summary>What holds the ${o[2] ? 'other ' : ''}cards</summary><p class="swap-back">${esc(cap1(o[3]))}</p></details>`;
   const m = x.match(/^(Still short: [^.]*\.) (Nothing (?:else )?can make room: [^]*?\.)( Cards that would fill [^]*)$/);
   if (!m) return `<p class="swap-left">${esc(x)}</p>`;
   return `<p class="swap-left">${esc(m[1] + m[3])}</p><details class="swap-text swap-why-not"><summary>Why nothing ${/else/.test(m[2]) ? 'else ' : ''}can go</summary><p class="swap-back">${esc(m[2])}</p></details>`;
@@ -312,7 +312,9 @@ function draw() {
   // Over size and nothing stood out: a few cards that could go, for the player to pick.
   const couldGo = r.couldGo?.length ? `<section class="swap-list cut swap-could-go" aria-labelledby="swaps-could-go">
     <h3 id="swaps-could-go" tabindex="-1">Could go <span class="swap-qty">${r.couldGo.length}</span></h3>
-    <p class="swap-lead">Your list is over ${r.size.target}, and no card stood out to go. ${r.couldGo.length === 1 ? `This one is off your plan${r.tribe ? ` and is not a ${esc(r.tribe)}` : ''}: pick it, or any card you like.` : `These are off your plan${r.tribe ? ` and are not ${esc(r.tribePlural)}` : ''}: pick one, or any card you like.`} Keep takes a card off.</p>
+    <p class="swap-lead">${r.couldGoSoft
+      ? `Your list is still over ${r.size.target}, and every card left has a reason to stay. ${r.couldGo.length === 1 ? 'This one has the weakest' : 'These have the weakest'}: each says what it would leave short. Pick one, or any card you like.`
+      : `Your list is still over ${r.size.target}, and no ${r.cuts.length ? 'other ' : ''}card stood out to go. ${r.couldGo.length === 1 ? `This one is off your plan${r.tribe ? ` and is not a ${esc(r.tribe)}` : ''}: pick it, or any card you like.` : `These are off your plan${r.tribe ? ` and are not ${esc(r.tribePlural)}` : ''}: pick one, or any card you like.`}`} Keep takes a card off.</p>
     <ul class="swap-rows">${r.couldGo.map(x => row(x)).join('')}</ul>
   </section>` : '';
   const nums = barsCard(r.gaps, r.recount, r.gaps.mv);

@@ -244,7 +244,7 @@ test('over size: cuts alone, and never the commander, a Game Changer, a staple, 
   }
   for (const c of r.cuts.slice(1)) {
     assert.equal(c.pick, true);
-    assert.match(c.why[0], /^Your list is over 10 cards, so one has to go\. Nothing else stood out: it is off your plan.*"/, c.why[0]);
+    assert.match(c.why[0], /^Nothing else stood out: it is off your plan.*"/, c.why[0]);
   }
   assert.equal(r.cutsShort + r.cuts.length, 5);
   if (r.cutsShort) assert.match(leftoverLines(r).join(' '), /Pick (?:that one|those \d) yourself/);
@@ -453,13 +453,15 @@ test('wipes: a creature wipe beats Ori even when Ori, a creature, also fills a c
   assert.equal(r.adds[0].name, 'Settle the Wreckage', names(r.adds).join(', '));
 });
 
-test('over size, when no card has a reason of its own, the least tied card is named with what it does', () => {
+test('over size, when no card has a reason of its own, the least tied cards are offered with what they do', () => {
   // Tutors 2 against 0, two over: nothing is cut for the tutor count, but the list has to get to size, so the cards
   // nothing holds are named: each says nothing else stood out, and what it does in its own words.
   const r = swaps({ target: 5, identity: ['R', 'W'], avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Siege-Gang Commander', '1 Goblin Matron', "1 Steelshaper's Gift"] });
-  assert.equal(r.cuts.length, 2, names(r.cuts).join(', '));
-  for (const c of r.cuts) assert.match(c.why[0], /Nothing else stood out: it is off your plan.*"/, c.why[0]);
-  assert.ok(!r.cuts.some(c => /You run|now, \d+ after/.test(c.why[0])), r.cuts.map(c => c.why[0]).join(' | '));
+  // Both are tutors: a card with a role is never cut by itself, so both are offered under "Could go" instead.
+  assert.deepEqual(names(r.cuts), []);
+  assert.equal(r.couldGo.length, 2, r.couldGo.map(c => c.name).join(', '));
+  for (const c of r.couldGo) assert.match(c.why[0], /^Off your plan\. It finds a card: ".*"/, c.why[0]);
+  assert.ok(!r.couldGo.some(c => /You run|now, \d+ after/.test(c.why[0])), r.couldGo.map(c => c.why[0]).join(' | '));
 });
 
 test('cuts: never from a card type the list runs under the average on (the adds may be filling it)', () => {
@@ -500,8 +502,8 @@ test('lands: a land leaves only when the list runs 2 or more lands over, and a b
   // Over size, a basic the list runs more of than the average list may go for size, down to that count.
   const over = swaps({ ...W12, main: ['8 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt'] });
   assert.deepEqual(names(over.cuts), ['Mountain']);
-  // Its own reason leads with the land counts, so a land cut never says only "one has to go".
-  assert.equal(over.cuts[0].why[0], 'Your list is over 10 cards, so one has to go. You run 8 Mountain and 9 lands; the average list runs 5 Mountain and 6 lands.');
+  // Its own reason leads with the land counts (the Cut heading says one has to go, the row does not repeat it).
+  assert.equal(over.cuts[0].why[0], 'You run 8 Mountain and 9 lands; the average list runs 5 Mountain and 6 lands.');
   // One land over is not enough to cut one.
   const one = swaps({ ...W12, main: ['6 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt', '1 Bonesplitter'] });
   assert.ok(!one.cuts.some(s => s.type === 'Land'));
@@ -579,13 +581,11 @@ test('cuts: a role surplus is a count, so no card of it is cut, at the right siz
   assert.deepEqual(names(r.cuts), []);
   assert.deepEqual(r.options.map(o => o.key), ['Removal']);
   assert.deepEqual(r.couldGo, []);
-  // One over: a card has to go. Not for the tutor count: it is named as the one nothing else outranks. The list is
-  // then at size, so nothing more is offered.
+  // One over: a card has to go, but never for the tutor count and never a card with a role by itself: the tutors
+  // are offered under "Could go" for the player to pick.
   const over = swaps({ ...base, target: 5 });
-  assert.equal(over.cuts.length, 1);
-  assert.equal(over.cuts[0].pick, true);
-  assert.match(over.cuts[0].why[0], /Nothing else stood out/);
-  assert.deepEqual(over.couldGo, []);
+  assert.deepEqual(names(over.cuts), []);
+  assert.deepEqual(over.couldGo.map(c => c.name).sort(), ['Goblin Matron', "Steelshaper's Gift"]);
 });
 
 // ---------- the plan (a direction) ----------
@@ -730,7 +730,7 @@ test('a card the commander\'s own decks lean on is never cut for a surplus: The 
   const leaned = swaps({ ...over, pool });
   assert.ok(!names(leaned.cuts).includes('The Arkenstone // Seek the Heart'), names(leaned.cuts).join(', '));
   assert.ok(!leaned.couldGo.some(c => c.name === 'The Arkenstone // Seek the Heart'), leaned.couldGo.map(c => c.name).join(', '));
-  assert.equal(leaned.cuts.length, 1);
+  assert.ok(leaned.cuts.length + leaned.couldGo.length >= 1);   // something is still named for the size
   // Without EDHREC's numbers for it the same card may be named or offered: the lean rule is what keeps it off.
   const unknown = swaps(over);
   const named = [...names(unknown.cuts), ...unknown.couldGo.map(c => c.name)];
@@ -802,10 +802,14 @@ test('over size with nothing that can go: the line says so, and never blames the
   assert.equal(r.stop, 'size');
   assert.deepEqual(leftoverLines(r), [
     'Still short: Ramp (2 more). Your list is over 10, so nothing comes in until a card goes. Cards that would fill it are below: you pick what goes.',
-    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself.',
+    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself: the card with the weakest reason to stay is below.',
   ]);
   assert.ok(!leftoverLines(r).some(l => /hold no card/.test(l)));
-  assert.deepEqual(r.couldGo, []);   // every card is held: nothing is offered either
+  // Every card has a reason to stay, so the one whose reason is weakest is named, with what it would leave short:
+  // Lightning Bolt (removal at level). Never Sol Ring (the only ramp: it would leave ramp 2 short) or a Keep.
+  assert.deepEqual(r.couldGo.map(c => c.name), ['Lightning Bolt']);
+  assert.equal(r.couldGoSoft, true);
+  assert.match(r.couldGo[0].why[0], /^It is removal \(Removal: you run 1, the average runs 1\); without it you would run 0\. It answers a threat: "Lightning Bolt deals 3 damage/, r.couldGo[0].why[0]);
   assert.deepEqual(r.options.map(o => [o.key, o.items.map(i => i.name)]), [['Ramp', ['Arcane Signet']]]);
   assert.ok(r.options[0].items[0].why.includes('In your sideboard.'));
 });
@@ -888,7 +892,7 @@ test('one card over: one cut for size, then the same rules as at the right size'
   // W1 plus Final Fortune: 21 cards for 20. One card goes for size; every other cut is one W1 makes at 20 cards.
   const at = swaps(W1);
   const over = swaps({ ...W1, main: [...W1.main, '1 Final Fortune'] });
-  const forSize = over.cuts.filter(c => /^Your list is over/.test(c.why[0]));
+  const forSize = over.cuts.filter(c => !/^To make room/.test(c.why[0]));
   assert.equal(forSize.length, 1, over.cuts.map(c => c.why[0]).join(' | '));
   // (Final Fortune is not in W1 at all, so it may go either way.)
   for (const c of over.cuts) if (!forSize.includes(c) && c.name !== 'Final Fortune') assert.ok(names(at.cuts).includes(c.name), `${c.name} is cut only over size`);
@@ -939,6 +943,14 @@ test('a land fetcher has a role: Land Tax is never cut for a count at the right 
   const r = swaps({ target: 8, identity: ['R', 'W'], avg: ['6 Plains', '1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Warchief'],
     main: ['6 Plains', '1 Land Tax', '1 Goblin Warchief'], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
   assert.ok(!names(r.cuts).includes('Land Tax'), names(r.cuts).join(', '));
+});
+
+test('over size, a land fetcher named to go never reads "fills no role"', () => {
+  // 9 cards for 8, lands level: Land Tax is the card least tied to the commander, so it may be the one named.
+  const r = swaps({ target: 8, identity: ['R', 'W'], avg: ['6 Plains', '1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Warchief'],
+    main: ['6 Plains', '1 Land Tax', '1 Goblin Warchief', '1 Lightning Bolt'], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
+  const lines = [...r.cuts, ...r.couldGo].filter(x => x.name === 'Land Tax').map(x => x.why[0]);
+  for (const l of lines) assert.doesNotMatch(l, /fills no role/, l);
 });
 
 test('a long ability is quoted from the words that give the role, after its trigger', () => {
