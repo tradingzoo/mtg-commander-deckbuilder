@@ -25,7 +25,7 @@ test('played: every card on the commander page once, with decks, sample and syne
   assert.equal(r.body.edhrec_url, 'https://edhrec.com/commanders/krenko-mob-boss');
   const names = r.body.cards.map(c => c.name);
   assert.equal(new Set(names).size, names.length, 'a card listed twice on the page comes once');
-  assert.deepEqual(r.body.cards.find(c => c.name === 'Goblin Warchief'), { name: 'Goblin Warchief', decks: 14000, of: 23456, synergy: 0.48 });
+  assert.deepEqual(r.body.cards.find(c => c.name === 'Skullclamp'), { name: 'Skullclamp', decks: Math.round(23456 * 0.62), of: 23456, synergy: 0.41 });
   assert.match(r.headers['cache-control'], /s-maxage/);
 });
 

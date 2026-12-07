@@ -126,7 +126,7 @@ try {
       if (!(await pick.isVisible())) fails.push(`${tag}: no "Against all decks" picker`);
       else {
         await pick.selectOption('goblins');
-        await p.waitForFunction(() => /9,800 decks/.test(document.querySelector('#swapsLede')?.textContent || ''), null, { timeout: 8000 })
+        await p.waitForFunction(() => /4,100 decks/.test(document.querySelector('#swapsLede')?.textContent || ''), null, { timeout: 8000 })
           .catch(() => fails.push(`${tag} theme: the block never compared against Goblins`));
         await p.waitForSelector('#swaps .swap-row, #swaps .swap-quiet', { timeout: 8000 }).catch(() => fails.push(`${tag} theme: no suggestions drawn`));
         // The page scrolls smoothly to the block: wait until the block's top has stopped moving (three readings
@@ -137,6 +137,8 @@ try {
           return w.length === 3 && w.every(x => x === t);
         }, null, { polling: 150, timeout: 6000 }).catch(() => fails.push(`${tag} theme: the page was still scrolling after 6 s`));
         await p.evaluate(() => { window.__swapTops = []; });
+        // The block came back into view, so its entrance runs again: read the end state, not a card mid-slide.
+        await p.waitForFunction(() => !document.getAnimations().some(a => a.playState === 'running' && a.timeline instanceof DocumentTimeline), null, { timeout: 4000 }).catch(() => {});
         for (const b of await check(p, w)) fails.push(`${tag} theme: ${b}`);
         const at = await p.evaluate(() => Math.round(document.querySelector('#swaps').getBoundingClientRect().top));
         if (Math.abs(at) > 120) fails.push(`${tag} theme: the page did not stay at the block (its top is at ${at} px)`);
@@ -144,12 +146,14 @@ try {
           await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; document.querySelector('#swaps').scrollIntoView({ block: 'start' }); });
           await p.locator('#swaps').screenshot({ path: `${out}swaps-theme-${tag}.png` });
         }
+        // A direction EDHREC lists but has no decks for (Tokens here): the page falls back to all decks (the
+        // Directions card's rule) and the block says so beside its picker, which then shows what is on screen.
         await pick.selectOption('tokens');
-        await p.waitForFunction(() => /no average deck/i.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 8000 })
+        await p.waitForFunction(() => /no Tokens decks/i.test(document.querySelector('#swaps .swap-theme-note')?.textContent || ''), null, { timeout: 8000 })
           .catch(() => fails.push(`${tag} theme: no message for a direction EDHREC has no page for`));
         await p.waitForTimeout(400);
-        const now = await pick.inputValue();
-        if (now !== 'goblins') fails.push(`${tag} theme: after a missing direction the picker shows "${now}", not the one on screen`);
+        const now = await p.locator('#swapsTheme').inputValue();
+        if (now !== '') fails.push(`${tag} theme: after a missing direction the picker shows "${now}", not all decks (what is on screen)`);
       }
       // EDHREC's commander page down (a fresh page, so nothing is cached): the block says so plainly, Compare still works.
       const q = await browser.newPage({ viewport: { width: w, height: h } });

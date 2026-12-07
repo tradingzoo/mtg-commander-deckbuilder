@@ -102,8 +102,9 @@ function lede() {
 }
 
 // "Against all decks", or one of EDHREC's themes (directions) for this commander, the most decks first, up to 10.
-// It sits under Copy, so a phone's first screen still shows the swap and Copy. Picking one tells app.js through
-// the cdb:theme event, and app.js gets that theme's average deck and compares again.
+// It sits under Copy, so a phone's first screen still shows the swap and Copy. Picking one asks the page to switch
+// direction (window.cdbSetTheme, the same switch as the Directions card): the page gets that theme's average deck,
+// and this block draws again. cdb:theme is only the page's notice after a search; this block never fires it.
 const MAX_THEMES = 10;
 function themePicker() {
   const themes = Array.isArray(ctx?.data?.themes) ? ctx.data.themes : [];
@@ -117,8 +118,19 @@ function themePicker() {
 }
 document.addEventListener('change', (e) => {
   if (e.target.id !== 'swapsTheme') return;
-  const t = (ctx?.data?.themes || []).find(x => x.slug === e.target.value) || null;
-  document.dispatchEvent(new CustomEvent('cdb:theme', { detail: t ? { slug: t.slug, value: t.value, count: t.count } : { slug: null } }));
+  const slug = e.target.value || null;
+  if (typeof window.cdbSetTheme !== 'function' || !window.cdbSetTheme(slug)) {
+    // The page is busy (a search is running) or already shows it: put the picker back to what is on screen.
+    e.target.value = ctx?.data?.theme || '';
+    return;
+  }
+  e.target.disabled = true;
+  jumpBack = true;
+  const p = document.createElement('p');
+  p.className = 'status swap-theme-note';
+  p.setAttribute('role', 'status');
+  p.textContent = slug ? 'Getting that direction\'s average deck from EDHREC…' : 'Getting the average deck for all decks from EDHREC…';
+  (e.target.closest('label') || e.target).after(p);
 });
 
 // A direction EDHREC had no page for: said here, beside the picker, where the reader is.
@@ -356,6 +368,22 @@ function redraw() {
   t.finished?.catch(() => {});
 }
 
+// A direction picked here: once the block draws again, the page comes back to it (the sections above it change
+// height when the direction changes). A search that fails puts the picker back as it was.
+let jumpBack = false;
+const backToBlock = () => {
+  if (!jumpBack) return;
+  jumpBack = false;
+  $('#swaps').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+};
+document.addEventListener('deck:search-end', (e) => {
+  if (e.detail?.ok || !jumpBack) return;
+  jumpBack = false;
+  const pick = document.querySelector('#swapsTheme');
+  if (pick) { pick.disabled = false; pick.value = ctx?.data?.theme || ''; }
+  pick?.closest('label')?.nextElementSibling?.classList.contains('swap-theme-note') && pick.closest('label').nextElementSibling.remove();
+});
+
 // ctx: { data, avg, mine, deck, cards, loadCards, api }, or null to hide the block.
 export async function showSwaps(next) {
   ctx = next;
@@ -395,9 +423,11 @@ export async function showSwaps(next) {
     await ctx.loadCards([...pool.cards.map(c => c.name), ...ctx.deck.side.map(e => e.name), ...ctx.deck.commanders.map(e => e.name)]);
     if (my !== run) return;
     draw();
+    backToBlock();
   } catch (err) {
     if (my !== run) return;
     drawWaiting(`Could not work out suggestions: ${err.message}`, true);
+    backToBlock();
   }
 }
 

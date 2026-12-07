@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Commander Deckbuilder</title>
-  <meta name="description" content="Average lands, removal, ramp, draw and card types for any Commander deck in each bracket, from EDHREC and Scryfall.">
+  <meta name="description" content="Pick a build direction for any Commander deck, such as equipment, tokens or Dwarves, and see its numbers and the cards that define it, from EDHREC and Scryfall.">
   <meta name="theme-color" content="#fbfaf7">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
@@ -23,7 +23,9 @@
         Commander Deckbuilder
       </a>
       <nav class="links" id="sectionLinks" aria-label="Sections" hidden>
-        <a href="#breakdown">Breakdown</a>
+        <a href="#direction">Directions</a>
+        <a href="#love">Loved</a>
+        <a href="#gems">Gems</a>
         <a href="#swaps" id="swapsLink" hidden>Cut / add</a>
         <a href="#across">Brackets</a>
         <a href="#yours">Your deck</a>
@@ -36,8 +38,8 @@
     <div class="wrap">
       <div>
         <p class="eyebrow">Commander · EDH</p>
-        <h1>What the average deck runs</h1>
-        <p class="lede">Lands, creatures, spells, removal and ramp for any commander, in every bracket. Paste your list or a Moxfield or Archidekt link to see how yours compares.</p>
+        <h1>Pick a direction for your commander</h1>
+        <p class="lede">See the ways people build any commander, like equipment, tokens or Dwarves. Pick one to see its numbers and the cards that define it. Paste your list or a Moxfield or Archidekt link to see how yours compares.</p>
       </div>
       <form id="search" class="quick" autocomplete="off">
         <label class="wide">Commander or deck link
@@ -61,14 +63,56 @@
             <option value="expensive">Expensive</option>
           </select>
         </label>
-        <button type="submit" id="go" class="btn">Get averages</button>
+        <button type="submit" id="go" class="btn">Find directions</button>
       </form>
       <p id="status" class="status" role="status"></p>
+      <button type="button" id="tryExample" class="example">
+        <span class="fan" aria-hidden="true">
+          <img src="https://cards.scryfall.io/normal/front/d/8/d8f8a324-006d-4cb8-9816-620a603b4229.jpg?1783915714" alt="" width="488" height="680">
+          <img src="https://cards.scryfall.io/normal/front/e/0/e0c7f566-5351-44e3-a346-b84b0eb10209.jpg?1783902926" alt="" width="488" height="680">
+          <img src="https://cards.scryfall.io/normal/front/f/0/f0c5ea58-c6b0-4cf0-bc5e-45c9aa780b91.jpg?1785323593" alt="" width="488" height="680">
+        </span>
+        <span class="cap">Try an example: <b>Dáin of the Ancient Halls</b> built around Equipment</span>
+      </button>
       <div id="deckQuick" class="dk-quick" hidden></div>
     </div>
   </section>
 
   <div id="results" hidden>
+    <section id="direction" class="tight dirsec" aria-labelledby="dirTitle">
+      <div class="wrap">
+        <div class="card dircard">
+          <div id="dirHead" class="dirhead"><div><p class="eyebrow">Directions</p><h2 id="dirTitle">Which way to build</h2></div></div>
+          <div id="dirChips" class="chips" role="group" aria-label="Build directions"></div>
+          <button type="button" id="dirMore" class="linkbtn" hidden>More directions</button>
+          <p id="dirStatus" class="status" role="status"></p>
+          <div id="dirInfo" class="dirinfo"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="love" class="tight lovesec" aria-labelledby="loveTitle">
+      <div class="wrap">
+        <div class="card lovecard">
+          <p class="eyebrow">Cards you love</p>
+          <h2 id="loveTitle">Build around your favourites</h2>
+          <p id="loveLede" class="muted">Add up to 5 cards you want in the deck. See why each one fits your commander, and the cards players run with both.</p>
+          <form id="loveForm" class="loveform" autocomplete="off">
+            <label for="loveInput" class="sr">Card name</label>
+            <input id="loveInput" list="loveSuggest" placeholder="Card name, e.g. Mjölnir" maxlength="150">
+            <datalist id="loveSuggest"></datalist>
+            <button type="submit" class="btn dark">Add</button>
+          </form>
+          <p id="loveStatus" class="status" role="status"></p>
+          <div id="loveIdeas" class="chips loveideas"></div>
+          <div id="loveChips" class="chips" role="group" aria-label="Your cards"></div>
+          <div id="lovePairs" class="lovepairs"></div>
+          <div id="lovePanels" class="lovepanels"></div>
+          <p id="loveCredit" class="muted small" hidden>Played-together numbers from <a href="https://edhrec.com" target="_blank" rel="noopener">EDHREC</a>, card text from <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>, combos from <a href="https://commanderspellbook.com" target="_blank" rel="noopener">Commander Spellbook</a>.</p>
+        </div>
+      </div>
+    </section>
+
     <div id="facts" class="facts"></div>
 
     <section class="tight">
@@ -80,6 +124,49 @@
           <div id="bracketNote"></div>
         </div>
         <div id="deckPrice" class="card dk-price" hidden></div><!-- deck tools: deck price -->
+      </div>
+    </section>
+
+    <section id="gems" aria-labelledby="gemsTitle">
+      <div class="wrap stack">
+        <div class="head">
+          <p class="eyebrow">Hidden gems</p>
+          <h2 id="gemsTitle">Lesser-played cards that fit</h2>
+          <p id="gemsLede" class="muted"></p>
+        </div>
+        <label class="toggle"><input type="checkbox" id="gemsInteractive"> <span>Only cards that make games more interactive</span></label>
+        <p id="gemsNote" class="note"></p>
+        <ul id="gemsList" class="gemlist"></ul>
+        <button type="button" id="gemsMore" class="btn dark small" hidden>Show more</button>
+        <div id="gemsPicked" class="note" hidden></div>
+      </div>
+    </section>
+
+    <section id="core" class="band coresec" aria-labelledby="coreTitle">
+      <div class="wrap stack">
+        <div class="head">
+          <p class="eyebrow">Build the core</p>
+          <h2 id="coreTitle">A 99 built around your picks</h2>
+          <p id="coreLede" class="muted"></p>
+        </div>
+        <button type="button" id="coreGo" class="btn">Build the core</button>
+        <p id="coreStatus" class="status" role="status"></p>
+        <div id="coreOut" hidden>
+          <p id="coreStale" class="warnline" hidden>Your picks, or the cards linked to them, changed. Build again to update.</p>
+          <ul id="coreNotes" class="corenotes"></ul>
+          <div class="card flush"><table id="coreCounts" class="corecounts"><thead><tr><th>Count</th><th class="n">Core</th><th class="n">Direction</th></tr></thead><tbody></tbody></table></div>
+          <p class="note">A card can count in more than one role, so the groups below can list fewer cards than these counts.</p>
+          <div class="coreacts">
+            <button type="button" id="coreMoxgate" class="btn dark small">Copy for Moxgate</button>
+            <button type="button" id="coreMoxfield" class="btn dark small">Copy for Moxfield</button>
+            <button type="button" id="coreSave" class="btn dark small">Save</button>
+            <button type="button" id="coreCompare" class="btn dark small">Compare with your deck</button>
+          </div>
+          <p id="coreActStatus" class="status" role="status"></p>
+          <textarea id="coreText" rows="8" readonly hidden aria-label="The core as text, to copy"></textarea>
+          <div id="coreDiff"></div>
+          <div id="coreList" class="corelist"></div>
+        </div>
       </div>
     </section>
 
