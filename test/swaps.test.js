@@ -83,14 +83,15 @@ test('adds: a card that closes two rows before one that closes one (synergy does
   assert.equal(r.adds[0].side, true);
   assert.deepEqual(r.adds[0].fills, ['Removal', 'Instant']);
   assert.equal(r.adds[0].gapText, 'Removal: you run 1, the average runs 4.');
-  assert.deepEqual(r.adds[0].why, [
+  // What the card itself does leads, in its own words; the counts follow; then where it comes from.
+  assert.match(r.adds[0].why[0], /^It answers a threat: "The owner of target permanent shuffles it into their library/);
+  assert.deepEqual(r.adds[0].why.slice(1), [
     'Also an instant: 0 now, 2 after the swaps, the average runs 2.',
-    "It is removal: it answers a threat on another player's board.",   // what it does, before where it comes from
     'In your sideboard.',
     '50% of 1,000 decks with this commander run it, against 47% of all decks in these colours.',
   ]);
   // Each reason uses the bars' own numbers (now, after every swap), never a halfway count: both instants read the same.
-  assert.equal(r.adds[1].why[0], 'Also an instant: 0 now, 2 after the swaps, the average runs 2.');
+  assert.equal(r.adds[1].why[1], 'Also an instant: 0 now, 2 after the swaps, the average runs 2.');
   assert.equal(r.unmet.length, 0);
   assert.equal(r.stop, null);
 });
@@ -262,7 +263,7 @@ test('a swap that would open a new gap of 2 or more is dropped, and the block sa
   assert.equal(r.stop, 'pair');
   assert.deepEqual(r.unmet.map(u => [u.key, u.left]), [['Card draw', 2]]);
   // The Goblins and Impact Tremors are in the average list: nothing says they should go, and a count alone never does.
-  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). Nothing can make room: every card left is held by your lands or keepers (protection, Game Changers, staples, Keep), or has no reason of its own to go (a card type count alone is none). Cards that would fill it are below: you pick what goes.']);
+  assert.deepEqual(leftoverLines(r), ['Still short: Card draw (2 more). Nothing can make room: every card left is held by your lands or keepers (protection, Game Changers, staples, Keep), or has no reason of its own to go (a count alone is none). Cards that would fill it are below: you pick what goes.']);
   assert.deepEqual(r.options.map(o => [o.key, o.items.map(i => i.name)]), [['Card draw', ['Skullclamp', 'Mind Stone']]]);
   assert.equal(r.options[0].items[0].kind, 'option');
   // Without the kept cards the same add goes through, swapped for a spare artifact.
@@ -320,7 +321,7 @@ test('nothing to change: up to 4 less-played ideas tied to the commander, each i
   ];
   const r = swaps({ ...W5, main: W5.avg, pool, identity: ['R'] });
   assert.deepEqual(r.ideas.map(i => i.name), ['Chaos Warp']);
-  assert.equal(r.ideas[0].why[0], "It is removal: it answers a threat on another player's board.");
+  assert.match(r.ideas[0].why[0], /^It answers a threat: "The owner of target permanent/);
   assert.ok(r.ideas[0].why.includes('Less played: few decks run it, so opponents expect it less.'));
   assert.match(quietLine(r), /here are a few ideas: nothing has to go for them\.$/);
   // Skip takes an idea away too.
@@ -445,12 +446,14 @@ test('wipes: a creature wipe beats Ori even when Ori, a creature, also fills a c
   assert.equal(r.adds[0].name, 'Settle the Wreckage', names(r.adds).join(', '));
 });
 
-test('cuts: a role the list runs 2 or more extra of goes first and says so; a plain cut says it makes room', () => {
-  // Tutors 2 against 0: Goblin Matron and Steelshaper's Gift are both cut for it, under a Tutors heading.
+test('cuts for size: a role the list runs 2 or more extra of says so, under the size heading; a plain cut says it makes room', () => {
+  // Tutors 2 against 0, two over: Goblin Matron and Steelshaper's Gift are both cut for size. They are listed under
+  // "To get down to 5 cards", never under a count heading.
   const r = swaps({ target: 5, identity: ['R', 'W'], avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Siege-Gang Commander', '1 Goblin Matron', "1 Steelshaper's Gift"] });
   assert.deepEqual(names(r.cuts).sort(), ['Goblin Matron', "Steelshaper's Gift"]);
+  assert.deepEqual(grouped(r.cuts, r).map(g => g.title), ['To get down to 5 cards']);
   for (const c of r.cuts) {
-    assert.equal(c.group, 'Tutors');
+    assert.equal(c.group, 'room');
     assert.equal(c.why[0], 'Your list is over 5 cards, so one has to go. It is a tutor you can spare.');
     assert.equal(c.why[1], 'Tutors: 2 now, 0 after the swaps, the average runs 0.');
   }
@@ -491,10 +494,14 @@ const W12 = {
 };
 
 test('lands: a land leaves only when the list runs 2 or more lands over, and a basic only down to the average list\'s count', () => {
+  // At the right size a land count is no reason to cut a land the player chose: nothing goes, the adds are offered.
   const r = swaps(W12);
-  assert.deepEqual(names(r.adds), ['Goblin Bombardment', 'Chaos Warp']);
-  assert.deepEqual(names(r.cuts), ['2 Mountain']);
-  assert.ok(r.cuts[0].why.includes('You run 7 Mountain; the average list runs 5.'));
+  assert.deepEqual(names(r.cuts), []);
+  assert.deepEqual(r.options.flatMap(o => o.items.map(i => i.name)).sort(), ['Chaos Warp', 'Goblin Bombardment']);
+  // Over size, a basic the list runs more of than the average list may go for size, down to that count.
+  const over = swaps({ ...W12, main: ['8 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt'] });
+  assert.deepEqual(names(over.cuts), ['Mountain']);
+  assert.ok(over.cuts[0].why.includes('You run 8 Mountain; the average list runs 5.'), over.cuts[0].why.join(' | '));
   // One land over is not enough to cut one.
   const one = swaps({ ...W12, main: ['6 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt', '1 Bonesplitter'] });
   assert.ok(!one.cuts.some(s => s.type === 'Land'));
@@ -550,7 +557,8 @@ test('rows still 2 or more over after the swaps are named, with why nothing is c
 });
 
 test('adds: inside a synergy step, a card that interacts comes first, then the card fewer decks play; a rare one says so', () => {
-  const run = (bomb, warp) => swaps({ ...W12, pool: [played('Chaos Warp', warp, 0.03), played('Goblin Bombardment', bomb, 0.05)] }).adds;
+  // Two artifacts with no role and no tie to Godo make room for both adds.
+  const run = (bomb, warp) => swaps({ ...W12, main: ['5 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt', '1 Bonesplitter', '1 Loxodon Warhammer'], pool: [played('Chaos Warp', warp, 0.03), played('Goblin Bombardment', bomb, 0.05)] }).adds;
   const r = run(0.1, 0.5);
   const isRemoval = r.find(s => s.name === 'Goblin Bombardment').roles.includes('Removal');
   // Chaos Warp is removal. Bombardment only goes first when it interacts too and fewer decks play it.
@@ -562,13 +570,18 @@ test('adds: inside a synergy step, a card that interacts comes first, then the c
   assert.equal(r.find(s => s.name === 'Chaos Warp').lessPlayed, false);
 });
 
-test('cuts: a role the list runs extra of keeps one extra; the cuts do not push the list all the way to the average', () => {
-  // Tutors 2 against 0, removal 0 against 2, right size: one tutor makes room, the other stays (1 over is the player's choice).
-  const r = swaps({ target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'],
-    main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
-  assert.equal(r.cuts.filter(c => c.roles.includes('Tutors')).length, 1, names(r.cuts).join(', '));
-  assert.match(r.cuts[0].why[0], /^To make room for (Lightning Bolt|Chaos Warp)\. It is a tutor you can spare, and EDHREC does not list it among Godo's cards\.$/);
-  assert.equal(r.cuts[0].why[1], 'Tutors: 2 now, 1 after the swaps, the average runs 0.');
+test('cuts: a role surplus is a count, so at the right size no card of it is cut; over size one may go for size', () => {
+  // Tutors 2 against 0, removal 0 against 2, right size: both tutors stay (Tezzeret as zac's 7th tutor), and the
+  // removal is offered for the player to pick a cut.
+  const base = { target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'],
+    main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] };
+  const r = swaps(base);
+  assert.deepEqual(names(r.cuts), []);
+  assert.deepEqual(r.options.map(o => o.key), ['Removal']);
+  // One over: one tutor goes for size, with its own reason first, and the other stays.
+  const over = swaps({ ...base, target: 5 });
+  assert.equal(over.cuts.length, 1, names(over.cuts).join(', '));
+  assert.match(over.cuts[0].why[0], /^Your list is over 5 cards, so one has to go\. It is a tutor you can spare, and EDHREC does not list it among Godo's cards\.$/);
 });
 
 // ---------- the plan (a direction) ----------
@@ -707,10 +720,15 @@ test('a card the commander\'s own decks lean on is never cut for a surplus: The 
     main: ['5 Plains', '1 The Arkenstone // Seek the Heart', '1 Enlightened Tutor', '1 Skullclamp', '1 Mind Stone', '1 Sol Ring'],
     avg: ['5 Plains', '1 Sol Ring', '1 Settle the Wreckage', '1 Kindred Judgment', '1 Mind Stone', '1 Thought Vessel'],
     side: ['1 Settle the Wreckage', '1 Kindred Judgment'] };
-  const leaned = swaps({ ...W, pool: [played('The Arkenstone // Seek the Heart', 0.74, 0.669)] });
-  assert.deepEqual(names(leaned.cuts), ['Skullclamp']);
+  // At the right size nothing with a role is cut for a surplus. One card over, a card has to go for size: the
+  // spare card-draw artifact goes, never The Arkenstone.
+  const over = { ...W, target: 9 };
+  assert.deepEqual(names(swaps({ ...W, pool: [played('The Arkenstone // Seek the Heart', 0.74, 0.669)] }).cuts), []);
+  const leaned = swaps({ ...over, pool: [played('The Arkenstone // Seek the Heart', 0.74, 0.669)] });
+  assert.ok(!names(leaned.cuts).includes('The Arkenstone // Seek the Heart'), names(leaned.cuts).join(', '));
+  assert.equal(leaned.cuts.length, 1);
   // Without EDHREC's numbers for it the same card can go: the rule above is what keeps it.
-  const unknown = swaps(W);
+  const unknown = swaps(over);
   assert.ok(names(unknown.cuts).includes('The Arkenstone // Seek the Heart'), names(unknown.cuts).join(', '));
 });
 
@@ -752,12 +770,13 @@ test('the sideboard gets no head start (zac, 7 Dec 2026), and a sideboard add st
 test('answers: a removal surplus made of cards held for other reasons does not cost a free answer', () => {
   // Removal 5 against 2. Lightning Bolt and Chaos Warp are favourites (never cut) but still count as removal, so
   // only one of the free answers may go: the free ones (Swords, Path, Generous Gift) must stay above the average.
-  const A = { identity: ['R', 'W'], target: 12,
+  // 12 cards for 10: two have to go for size.
+  const A = { identity: ['R', 'W'], target: 10,
     avg: ['6 Plains', '1 Swords to Plowshares', '1 Path to Exile', '1 Sol Ring', '1 Mind Stone', '1 Arcane Signet'],
     main: ['6 Plains', '1 Swords to Plowshares', '1 Path to Exile', '1 Generous Gift', '1 Lightning Bolt', '1 Chaos Warp', '1 Sol Ring'],
     pool: [played('Mind Stone', 0.4, 0.1), played('Arcane Signet', 0.45, 0.1)] };
   const free = swaps(A);
-  assert.equal(free.cuts.filter(c => c.roles.includes('Removal')).length, 2);
+  assert.equal(free.cuts.filter(c => c.roles.includes("Removal")).length, 2, free.cuts.map(c => c.name + ": " + c.why[0]).join(" | "));
   const held = swaps({ ...A, always: ['Lightning Bolt', 'Chaos Warp'] });
   assert.equal(held.cuts.filter(c => c.roles.includes('Removal')).length, 1, names(held.cuts).join(', '));
   assert.ok(held.blocked.includes('your answers'), held.blocked.join(', '));
@@ -850,11 +869,12 @@ test('Land Tax stays while the list runs fewer lands than the average; Blasphemo
 });
 
 test('a card EDHREC does not list counts as untied only from 100+ decks (a 43-deck theme says too little)', () => {
-  const base = { target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'], main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"] };
+  // One over: a tutor goes for size. Only from 100+ decks does its reason say EDHREC does not list it.
+  const base = { target: 5, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'], main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"] };
   const small = swaps({ ...base, pool: [played('Lightning Bolt', 0.5, 0.1, 43), played('Chaos Warp', 0.5, 0.1, 43)] });
-  assert.equal(small.cuts.length, 0, names(small.cuts).join(', '));
+  assert.ok(!small.cuts.some(c => /EDHREC does not list it/.test(c.why.join(' '))), small.cuts.map(c => c.why.join(' ')).join(' | '));
   const big = swaps({ ...base, pool: [played('Lightning Bolt', 0.5, 0.1, 200), played('Chaos Warp', 0.5, 0.1, 200)] });
-  assert.equal(big.cuts.length, 1, names(big.cuts).join(', '));
+  assert.ok(big.cuts.some(c => /EDHREC does not list it/.test(c.why.join(' '))), big.cuts.map(c => c.why.join(' ')).join(' | '));
 });
 
 test('one card over: one cut for size, then the same rules as at the right size', () => {
@@ -874,4 +894,37 @@ test('every suggestion has a line of its own, not only counts or the sideboard f
       assert.ok(s.why.some(w => w !== 'In your sideboard.' && !COUNT.test(w)), `${s.kind} ${s.name}: ${s.why.join(' | ')}`);
     }
   }
+});
+
+test('every add and option leads with its own reason, fitted to the row it is listed under', () => {
+  const COUNT = /^(?:[A-Z][A-Za-z ]+|Also [a-z ]+): (?:\d+ now|still \d+|you run \d+)/;
+  const STOCK = /^It is (?:removal|a board wipe|a counterspell|ramp|card draw|a tutor): /;
+  const VERB = { Removal: 'It answers a threat', 'Board wipes': 'It clears the board', Counterspells: 'It counters a spell', Ramp: 'It makes mana', 'Card draw': 'It draws cards', Tutors: 'It finds a card' };
+  const ONE = { Land: 'A land', Creature: 'A creature', Artifact: 'An artifact', Enchantment: 'An enchantment', Instant: 'An instant', Sorcery: 'A sorcery' };
+  let seen = 0;
+  for (const r of [swaps(W1), swaps(W2), swaps(W3), swaps(W4), swaps(W7), swaps(W9), swaps(W11), swaps(W12), swaps(W13)]) {
+    const rows = [...r.adds.filter(a => !a.slot).map(a => [a, a.gap]), ...r.options.flatMap(o => o.items.map(i => [i, o.key]))];
+    for (const [s, row] of rows) {
+      const first = s.why[0];
+      assert.ok(!COUNT.test(first), `${s.name}: ${first}`);
+      // A card whose own text says what it does for the row quotes it rather than a stock line.
+      if (VERB[row] && !/^Name /.test(first)) { assert.ok(first.startsWith(`${VERB[row]}: "`) || STOCK.test(first), `${s.name} (${row}): ${first}`); if (!STOCK.test(first)) seen++; }
+      // A card type row names the type, or the card's plan, tribe or own line.
+      if (ONE[row]) assert.ok(first.startsWith(ONE[row]) || /^It fits your|^Name |^A [A-Z]|^It makes/.test(first), `${s.name} (${row}): ${first}`);
+    }
+  }
+  assert.ok(seen > 0);
+});
+
+test('a modal line is quoted with its modes; a land quotes what it does besides make mana', () => {
+  const pip = { name: 'Modal Gear', type_line: 'Artifact — Equipment',
+    oracle_text: 'Whenever equipped creature attacks, choose one —\n• Draw a card.\n• Create a Treasure token.\nEquip {2}' };
+  assert.equal(planSentence(pip, 'equipment'), 'Whenever equipped creature attacks, choose one — • Draw a card. • Create a Treasure token.');
+});
+
+test('a land fetcher has a role: Land Tax is never cut for a count at the right size', () => {
+  // Lands level with the average; Land Tax is the only card with no tie, so nothing but its role keeps it.
+  const r = swaps({ target: 8, identity: ['R', 'W'], avg: ['6 Plains', '1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Warchief'],
+    main: ['6 Plains', '1 Land Tax', '1 Goblin Warchief'], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
+  assert.ok(!names(r.cuts).includes('Land Tax'), names(r.cuts).join(', '));
 });

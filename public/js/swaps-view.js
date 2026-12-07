@@ -211,7 +211,9 @@ function leftLine(x) {
 function row(s, seen = null) {
   const c = s.card || {};
   const act = s.kind === 'cut' ? 'keep' : 'skip';
-  const meta = [s.type, s.type === 'Land' ? '' : `${s.cmc} mana`, ...s.roles.map(r => ROLE_ONE[r] || r)].filter(Boolean);
+  // A spell that costs less as the game goes on (Blasphemous Act) says so beside its mana value.
+  const cheaper = /\bcosts? [^.]*\bless to cast\b/i.test(s.card?.oracle_text || '');
+  const meta = [s.type, s.type === 'Land' ? '' : `${s.cmc} mana${cheaper ? ', costs less' : ''}`, ...s.roles.map(r => ROLE_ONE[r] || r)].filter(Boolean);
   let vt = 'sw-' + swapKey(s.name).replace(/[^a-z0-9]+/g, '-');
   while (used.has(vt)) vt += '-x';
   used.add(vt);
