@@ -312,7 +312,7 @@ function draw() {
   // Over size and nothing stood out: a few cards that could go, for the player to pick.
   const couldGo = r.couldGo?.length ? `<section class="swap-list cut swap-could-go" aria-labelledby="swaps-could-go">
     <h3 id="swaps-could-go" tabindex="-1">Could go <span class="swap-qty">${r.couldGo.length}</span></h3>
-    <p class="swap-lead">Your list is over ${r.size.target}, and no card stood out to go. These are off your plan${r.tribe ? ` and are not ${esc(r.tribePlural)}` : ''}: pick one, or any card you like. Keep takes a card off.</p>
+    <p class="swap-lead">Your list is over ${r.size.target}, and no card stood out to go. ${r.couldGo.length === 1 ? `This one is off your plan${r.tribe ? ` and is not a ${esc(r.tribe)}` : ''}: pick it, or any card you like.` : `These are off your plan${r.tribe ? ` and are not ${esc(r.tribePlural)}` : ''}: pick one, or any card you like.`} Keep takes a card off.</p>
     <ul class="swap-rows">${r.couldGo.map(x => row(x)).join('')}</ul>
   </section>` : '';
   const nums = barsCard(r.gaps, r.recount, r.gaps.mv);
