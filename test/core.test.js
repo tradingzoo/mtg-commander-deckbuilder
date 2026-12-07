@@ -236,3 +236,9 @@ test('core: who protection keeps safe, and spell // land cards are not cheap man
   assert.equal(isFastMana({ name: 'Legion Leadership // Legion Stronghold', type_line: 'Instant // Land', cmc: 2,
     oracle_text: 'Creatures you control get +2/+0 until end of turn.\nAs Legion Stronghold enters, you may pay 3 life. If you don\'t, it enters tapped.\n{T}: Add {R}.' }), false);
 });
+
+test('core: one point, not one points', () => {
+  put({ name: 'thin 1', type_line: 'Enchantment', oracle_text: 'Creatures you control get +1/+0.', color_identity: ['R'] });
+  const core = buildCore({ ...base, pool: [{ name: 'thin 1', decks: 10, of: 200, synergy: -0.01 }, ...POOL], loved: [], gems: ['thin 1'], defining: [] });
+  assert.match(core.cards.find(c => c.name === 'thin 1').reason, /, −1 point vs other R\/W decks$/);
+});

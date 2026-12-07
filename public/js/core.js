@@ -112,7 +112,7 @@ export function buildCore(input) {
     return a ? { ...a, where: allWhere } : null;
   };
   // "in 9% of Equipment decks, +12 points vs other R/W decks" (EDHREC's synergy).
-  const say = (s) => (s ? `in ${pctText(share(s))} of ${s.where}, ${points(s.synergy)} points vs other ${colourWord ? `${colourWord} ` : ''}decks` : '');
+  const say = (s) => (s ? `in ${pctText(share(s))} of ${s.where}, ${points(s.synergy)} point${Math.abs(Math.round((Number(s.synergy) || 0) * 100)) === 1 ? '' : 's'} vs other ${colourWord ? `${colourWord} ` : ''}decks` : '');
   const add = (name, group, reason, c = card(name)) => {
     const cc = c || card(name);
     chosen.set(key(name), { name: frontFace(cc?.name || name), qty: 1, group, reason, card: cc, roles: rolesOf(cc), type: cc?.primary_type || primaryType(cc?.type_line) });
