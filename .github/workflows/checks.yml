@@ -288,6 +288,15 @@ jobs:
               echo "::error title=Page check failed::It stopped without its usual list of faults. See pages.log in the run's download."
             fi
           fi
+          if [ "$SWAPS" = failure ]; then
+            if [ -n "$(failed_list 'SWAPS LAYOUT' test/out/swaps.log)" ]; then
+              failed_list 'SWAPS LAYOUT' test/out/swaps.log | sed -n '1,8p' | while IFS= read -r line; do echo "::error title=Cut and add bot failed::${line}"; done
+            elif [ -n "$(stopped test/out/swaps.log)" ]; then
+              echo "::error title=Cut and add bot was stopped::$(stopped test/out/swaps.log)."
+            else
+              echo "::error title=Cut and add bot failed::It stopped without its usual list of faults. See swaps.log in the run's download."
+            fi
+          fi
           exit 0
 
       - name: Keep the pictures and logs (14 days)

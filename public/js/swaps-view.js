@@ -190,14 +190,22 @@ const ROLE_ONE = { Ramp: 'Ramp', 'Card draw': 'Card draw', Removal: 'Removal', '
 const used = new Set();   // view-transition names on screen: each must be unique
 const BACKING = /decks with this commander run it|EDHREC lists for this commander/;
 
-// A sentence already said by a card above in the same group ("Removal: 10 now, 8 after the swaps, …") is not said
-// again: each card keeps only what is its own.
+// A count line already said by a card above in the same group ("Removal: 10 now, 8 after the swaps, …") is not
+// said again. Only a whole count line goes: a card's own reasons are never dropped.
+const COUNT_LINE = /^[A-Z][A-Za-z ]+: (?:\d+ now, \d+ after the swaps|still \d+ after the swaps|you run \d+), the average runs \d+(?:, level with it)?\.$/;
 function fresh(line, seen) {
-  if (!seen) return line;
-  const parts = line.split(/(?<=\.)\s+(?=[A-Z])/);
-  const keep = parts.filter(p => !seen.has(p));
-  for (const p of parts) seen.add(p);
-  return keep.join(' ');
+  if (!seen || !COUNT_LINE.test(line)) return line;
+  if (seen.has(line)) return '';
+  seen.add(line);
+  return line;
+}
+
+// A stop line, short: "Still short: Ramp (2 more). Cards that would fill it are below: you pick what goes." The
+// full list of what holds every other card folds away under "Why nothing else can go".
+function leftLine(x) {
+  const m = x.match(/^(Still short: [^.]*\.) (Nothing (?:else )?can make room: [^]*?\.)( Cards that would fill [^]*)$/);
+  if (!m) return `<p class="swap-left">${esc(x)}</p>`;
+  return `<p class="swap-left">${esc(m[1] + m[3])}</p><details class="swap-text swap-why-not"><summary>Why nothing ${/else/.test(m[2]) ? 'else ' : ''}can go</summary><p class="swap-back">${esc(m[2])}</p></details>`;
 }
 
 function row(s, seen = null) {
@@ -212,8 +220,9 @@ function row(s, seen = null) {
   const why = s.why.filter(w => w !== 'In your sideboard.' && !BACKING.test(w)).map(w => fresh(w, seen)).filter(Boolean);
   const back = s.why.find(w => BACKING.test(w));
   // One reason line in view; the rest of the reasons, EDHREC's numbers and the card text fold away.
-  const lead = why[0] || '';
-  const more = [...why.slice(1), ...(back ? [back] : [])];
+  // Every card shows a line: when nothing else speaks for it, EDHREC's numbers lead.
+  const lead = why[0] || back || '';
+  const more = [...why.slice(1), ...(back && why.length ? [back] : [])];
   return `<li class="swap-row" id="${rowId(s)}" tabindex="-1" style="view-transition-name:${vt}">
     ${pic(c, 'swap-pic', '(min-width: 1100px) 88px, 64px')}
     <div class="swap-head">
@@ -270,12 +279,12 @@ function draw() {
     top.push(`<p class="swap-count">${esc(countLine(r))}</p>`);
     top.push(`<div class="swap-acts"><button type="button" class="btn small dark" id="swapsCopy">Copy the list</button>${hiddenButton(r)}</div>`);
     top.push(themePicker(), themeNote());
-    top.push(...leftoverLines(r).map(x => `<p class="swap-left">${esc(x)}</p>`));
+    top.push(...leftoverLines(r).map(leftLine));
   } else {
     const msg = quietLine(r);
     top.push(`<div class="card swap-quiet">
       ${msg ? `<p class="swap-count">${esc(msg)}</p>` : ''}
-      ${leftoverLines(r).map(x => `<p class="swap-left">${esc(x)}</p>`).join('')}
+      ${leftoverLines(r).map(leftLine).join('')}
       ${hiddenButton(r) ? `<div class="swap-acts">${hiddenButton(r)}</div>` : ''}
       ${themePicker()}${themeNote()}
     </div>`);
@@ -288,16 +297,17 @@ function draw() {
   // Rows no swap could close: a few cards that would fill each, for the player to pick the cut themselves.
   const options = r.options?.length ? `<section class="swap-list add swap-options" aria-labelledby="swaps-options">
     <h3 id="swaps-options" tabindex="-1">Could come in <span class="swap-qty">${r.options.reduce((n, o) => n + o.items.length, 0)}</span></h3>
-    <p class="swap-lead">No card in your list has to go for these, so you pick the cut. Skip brings the next one.</p>
+    <p class="swap-lead">No card in your list stood out to make room for these: if you want one, you choose what goes. Skip brings the next one.</p>
     ${r.options.map(o => `<div class="swap-group">
-      <p class="swap-gap">${esc(o.label)}: ${o.left} short after the swaps</p>
+      <p class="swap-gap">${esc(o.label)}: ${o.left} short${r.adds.length || r.cuts.length ? ' after the swaps' : ''}</p>
       <ul class="swap-rows">${o.items.map(x => row(x)).join('')}</ul>
     </div>`).join('')}
   </section>` : '';
   const nums = barsCard(r.gaps, r.recount, r.gaps.mv);
   const body = $('#swapsBody');
   body.innerHTML = `<div class="swap-top">${top.join('')}</div>`
-    + (nums || lists || ideas || options ? `<div class="swap-grid">${nums}${lists}${options}${ideas}</div>` : '')
+    // With no swap at all, the cards that could come in lead (on a phone they would sit below the bars otherwise).
+    + (nums || lists || ideas || options ? `<div class="swap-grid">${lists ? `${nums}${lists}${options}` : `${options}${nums}`}${ideas}</div>` : '')
     + NOTE;
   // A picture that cannot load becomes a card-shaped tile with the card's type on it: never an empty box.
   for (const img of body.querySelectorAll('img.swap-big, img.swap-pic')) {

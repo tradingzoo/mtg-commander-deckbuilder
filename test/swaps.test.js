@@ -105,7 +105,8 @@ test('adds stop once the short rows are closed: nothing is added past the averag
 test('cuts: from the row 2 over first, a card with no role first, then the lowest synergy; never a card with a role that is level', () => {
   const r = swaps(W1);
   assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Loxodon Warhammer', 'Shared Animosity']);
-  assert.equal(r.cuts[0].gapText, 'Artifacts: you run 5, the average runs 3.');
+  // A cut with no role is grouped under "To make room": a card type count is never its heading.
+  assert.equal(r.cuts[0].group, 'room');
   // Its own reason leads (no role, no tie to Godo); the count only says which row it comes from.
   assert.deepEqual(r.cuts[0].why, [
     "To make room for Chaos Warp. It fills no role, and Godo's decks run it no more than other decks do.",
@@ -184,7 +185,7 @@ test('the count line, the copy text and the groups', () => {
   const r = swaps(W1);
   assert.equal(countLine(r), '3 out, 3 in: you stay at 20 cards, and no swap opens a new gap or widens one.');
   assert.equal(swapsText(r), 'Cut\n1 Bonesplitter\n1 Loxodon Warhammer\n1 Shared Animosity\n\nAdd\n1 Chaos Warp\n1 Lightning Bolt\n1 Goblin Bombardment');
-  assert.deepEqual(grouped(r.cuts, r).map(g => [g.title, g.items.length]), [['Artifacts: you run 5, the average runs 3.', 2], ['To make room', 1]]);
+  assert.deepEqual(grouped(r.cuts, r).map(g => [g.title, g.items.length]), [['To make room', 3]]);
   assert.deepEqual(grouped(r.adds, r).map(g => [g.title, g.items.length]), [['Removal: you run 1, the average runs 4.', 3]]);
   assert.deepEqual(leftoverLines(r), []);
   assert.equal(quietLine(r), '');
@@ -450,11 +451,12 @@ test('cuts: a role the list runs 2 or more extra of goes first and says so; a pl
   assert.deepEqual(names(r.cuts).sort(), ['Goblin Matron', "Steelshaper's Gift"]);
   for (const c of r.cuts) {
     assert.equal(c.group, 'Tutors');
-    assert.equal(c.why[0], 'It is a tutor. Tutors: 2 now, 0 after the swaps, the average runs 0.');
+    assert.equal(c.why[0], 'Your list is over 5 cards, so one has to go. It is a tutor you can spare.');
+    assert.equal(c.why[1], 'Tutors: 2 now, 0 after the swaps, the average runs 0.');
   }
   // A list where every extra card has a needed role: the cut says plainly that it makes room.
   const room = swaps({ target: 6, avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Goblin Chieftain', '1 Enlightened Tutor', '1 Gamble'], identity: ['R', 'W'] });
-  assert.equal(room.cuts[0].why[0], 'Your list has 7 cards, so some have to go. It fills no role.');
+  assert.equal(room.cuts[0].why[0], 'Your list is over 6 cards, so one has to go. It fills no role.');
   assert.equal(room.cuts[0].why[1], 'Creatures: 1 now, 0 after the swaps, the average runs 1.');
 });
 
@@ -565,7 +567,8 @@ test('cuts: a role the list runs extra of keeps one extra; the cuts do not push 
   const r = swaps({ target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'],
     main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
   assert.equal(r.cuts.filter(c => c.roles.includes('Tutors')).length, 1, names(r.cuts).join(', '));
-  assert.match(r.cuts[0].why[0], /Tutors: 2 now, 1 after the swaps, the average runs 0\./);
+  assert.match(r.cuts[0].why[0], /^To make room for (Lightning Bolt|Chaos Warp)\. It is a tutor you can spare, and EDHREC does not list it among Godo's cards\.$/);
+  assert.equal(r.cuts[0].why[1], 'Tutors: 2 now, 1 after the swaps, the average runs 0.');
 });
 
 // ---------- the plan (a direction) ----------
@@ -793,11 +796,82 @@ test('plan words: a card naming itself is not on the plan; infect, proliferate a
 });
 
 test('the stop line names the tribe once: a plan that already names Dwarves is enough', () => {
-  const themes = [{ slug: 'dwarves', value: 'Dwarves', count: 108 }];
-  const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 10, themes,
+  const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 10, theme: { slug: 'dwarves', value: 'Dwarves' },
     avg: ['5 Plains', '1 Sol Ring', '1 Settle the Wreckage', '1 Kindred Judgment', '1 Mind Stone', '1 Thought Vessel'],
     main: ['5 Plains', '1 Sol Ring', '1 Thorin, Mountain-king', '1 Mind Stone', '1 Thought Vessel', '1 Skullclamp'],
-    keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel', 'Skullclamp'] });
+    side: ['1 Settle the Wreckage'], keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel', 'Skullclamp'] });
   const line = leftoverLines(r).join(' ');
-  if (r.plan && /Dwarves/.test(r.plan.value)) assert.equal((line.match(/Dwarves/g) || []).length, 1, line);
+  assert.ok(r.plan && /Dwarves/.test(r.plan.value), JSON.stringify(r.plan));
+  assert.ok(line, 'a stop line is shown');
+  assert.equal((line.match(/Dwarves/g) || []).length, 1, line);
+});
+
+// ---------- round 7 (7 Dec 2026): own reasons for role cuts, options once each, land helpers ----------
+
+test('a role surplus alone cuts nothing tied to the commander, and never makes room for the same role', () => {
+  // Tutors 2 against 0, removal 0 against 2. Goblin Matron is tied to Godo (+20 points): it stays for a count.
+  const base = { target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'],
+    main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"] };
+  const r = swaps({ ...base, pool: [played('Goblin Matron', 0.4, 0.2), played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
+  assert.ok(!names(r.cuts).includes('Goblin Matron'), names(r.cuts).join(', '));
+  // Tutors 3 against 1: a tutor is never cut to make room for a tutor.
+  const same = swaps({ target: 7, identity: ['R', 'W'], avg: ['5 Mountain', '1 Enlightened Tutor', '1 Lightning Bolt'],
+    main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift", '1 Gamble'], pool: [played('Enlightened Tutor', 0.5, 0.1)] });
+  for (let i = 0; i < same.adds.length; i++) if (same.adds[i].roles.includes('Tutors')) assert.ok(!same.cuts.some(c => c.group === 'Tutors'));
+});
+
+test('adds: a card this commander\'s decks play less than other decks do is not offered', () => {
+  // Mind Stone for Dáin: 6% of its decks against 23% of all decks in these colours.
+  const r = swaps({ ...W2, pool: [played('Mind Stone', 0.06, -0.17), played('Thought Vessel', 0.3, 0.05)] });
+  assert.ok(!names(r.adds).includes('Mind Stone'), names(r.adds).join(', '));
+  // From the player's own sideboard it may still come.
+  const side = swaps({ ...W2, side: ['1 Mind Stone'], pool: [played('Mind Stone', 0.06, -0.17)] });
+  assert.ok(names(side.adds).includes('Mind Stone') || side.options.some(o => o.items.some(i => i.name === 'Mind Stone')), names(side.adds).join(', '));
+});
+
+test('options: each card once, and its first line is the row it is offered for', () => {
+  // Ramp and card draw both short with nothing to cut: Mind Stone fills both but shows once.
+  const r = swaps({ target: 8, identity: ['R'], avg: ['4 Mountain', '1 Sol Ring', '1 Arcane Signet', '1 Skullclamp', '1 Mind Stone'],
+    main: ['5 Mountain', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors'], keep: ['Goblin Warchief', 'Goblin Chieftain', 'Impact Tremors'],
+    pool: [played('Mind Stone', 0.4, 0.1), played('Arcane Signet', 0.4, 0.1), played('Skullclamp', 0.5, 0.3)] });
+  const all = r.options.flatMap(o => o.items.map(i => i.name));
+  assert.equal(new Set(all).size, all.length, all.join(', '));
+  for (const o of r.options) for (const i of o.items) if (o.key === 'Ramp') assert.equal(i.why[0], 'It is ramp: it makes extra mana, so your big turns come sooner.', i.why.join(' | '));
+});
+
+test('Land Tax stays while the list runs fewer lands than the average; Blasphemous Act is not called late', () => {
+  const r = swaps({ target: 8, identity: ['R', 'W'], avg: ['6 Plains', '1 Lightning Bolt', '1 Chaos Warp'],
+    main: ['5 Plains', '1 Land Tax', '1 Goblin Warchief', '1 Final Fortune'], pool: [played('Lightning Bolt', 0.5, 0.1), played('Chaos Warp', 0.5, 0.1)] });
+  assert.ok(!names(r.cuts).includes('Land Tax'), names(r.cuts).join(', '));
+  const act = swaps({ target: 7, identity: ['R'], avg: ['5 Mountain', '1 Blasphemous Act', '1 Wrath of God'], main: ['5 Mountain', '1 Final Fortune', '1 Goblin Warchief'],
+    pool: [played('Blasphemous Act', 0.5, 0.1)] }).adds.find(a => a.name === 'Blasphemous Act');
+  assert.ok(act, 'Blasphemous Act offered');
+  assert.ok(!act.why.some(w => /comes late/.test(w)), act.why.join(' | '));
+});
+
+test('a card EDHREC does not list counts as untied only from 100+ decks (a 43-deck theme says too little)', () => {
+  const base = { target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'], main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"] };
+  const small = swaps({ ...base, pool: [played('Lightning Bolt', 0.5, 0.1, 43), played('Chaos Warp', 0.5, 0.1, 43)] });
+  assert.equal(small.cuts.length, 0, names(small.cuts).join(', '));
+  const big = swaps({ ...base, pool: [played('Lightning Bolt', 0.5, 0.1, 200), played('Chaos Warp', 0.5, 0.1, 200)] });
+  assert.equal(big.cuts.length, 1, names(big.cuts).join(', '));
+});
+
+test('one card over: one cut for size, then the same rules as at the right size', () => {
+  // W1 plus Final Fortune: 21 cards for 20. One card goes for size; every other cut is one W1 makes at 20 cards.
+  const at = swaps(W1);
+  const over = swaps({ ...W1, main: [...W1.main, '1 Final Fortune'] });
+  const forSize = over.cuts.filter(c => /^Your list is over/.test(c.why[0]));
+  assert.equal(forSize.length, 1, over.cuts.map(c => c.why[0]).join(' | '));
+  // (Final Fortune is not in W1 at all, so it may go either way.)
+  for (const c of over.cuts) if (!forSize.includes(c) && c.name !== 'Final Fortune') assert.ok(names(at.cuts).includes(c.name), `${c.name} is cut only over size`);
+});
+
+test('every suggestion has a line of its own, not only counts or the sideboard flag', () => {
+  const COUNT = /^(?:[A-Z][A-Za-z ]+|Also [a-z ]+): (?:\d+ now|still \d+|you run \d+)/;
+  for (const r of [swaps(W1), swaps(W2), swaps(W3), swaps(W4), swaps(W7), swaps(W9), swaps(W11), swaps(W12), swaps(W13)]) {
+    for (const s of [...r.adds, ...r.cuts, ...r.options.flatMap(o => o.items), ...r.ideas]) {
+      assert.ok(s.why.some(w => w !== 'In your sideboard.' && !COUNT.test(w)), `${s.kind} ${s.name}: ${s.why.join(' | ')}`);
+    }
+  }
 });
