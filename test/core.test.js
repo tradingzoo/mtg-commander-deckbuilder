@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCore, isFastMana, isProtection, splitBasics, moxgateText, moxfieldText, compareLists, playable, pctText, points, isBasic } from '../public/js/core.js';
+import { buildCore, isFastMana, isProtection, protectsWho, splitBasics, moxgateText, moxfieldText, compareLists, playable, pctText, points, isBasic } from '../public/js/core.js';
 import { summarize, lookup, frontFace } from '../public/js/classify.js';
 
 // ---------- a fixed card pool ----------
@@ -224,4 +224,15 @@ test('core: the protection the average deck runs is kept (real rules text), with
   assert.match(core.cards.find(c => c.name === 'Lightning Greaves').reason, /^Protection · keeps your creatures safe, in the average deck · in 60% of Equipment decks/);
   assert.deepEqual(core.protection, { got: 4, want: 4 });
   assert.equal(core.total, 99);
+});
+
+test('core: who protection keeps safe, and spell // land cards are not cheap mana', () => {
+  assert.equal(protectsWho({ oracle_text: 'Equipped creature has haste and shroud.' }), 'your creatures');
+  assert.equal(protectsWho({ oracle_text: 'Creatures you control gain indestructible until end of turn.' }), 'your creatures');
+  assert.equal(protectsWho({ name: 'The One Ring', oracle_text: 'Indestructible\nWhen The One Ring enters, if you cast it, you gain protection from everything until your next turn.\nAt the beginning of your upkeep, you lose 1 life for each burden counter on The One Ring.\n{T}: Put a burden counter on The One Ring, then draw a card for each burden counter on The One Ring.' }), 'you');
+  assert.equal(protectsWho({ oracle_text: "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out." }), 'you and your permanents');
+  assert.equal(protectsWho({ oracle_text: 'Choose one —\n• Permanents you control gain indestructible until end of turn.' }), 'your permanents');
+  // Legion Leadership // Legion Stronghold: a spell with a land on the back is not a mana rock.
+  assert.equal(isFastMana({ name: 'Legion Leadership // Legion Stronghold', type_line: 'Instant // Land', cmc: 2,
+    oracle_text: 'Creatures you control get +2/+0 until end of turn.\nAs Legion Stronghold enters, you may pay 3 life. If you don\'t, it enters tapped.\n{T}: Add {R}.' }), false);
 });

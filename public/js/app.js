@@ -595,7 +595,7 @@ function renderCore() {
     i.gems.length ? `${i.gems.length} gem${i.gems.length === 1 ? '' : 's'} you picked` : '',
   ].filter(Boolean);
   const list = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0];
-  $('#coreLede').textContent = `Starts from ${list}, then fills lands, ramp, card draw, removal and board wipes to the average ${label ? `${label} ` : ''}deck's own numbers, then creatures and the rest by best fit.`
+  $('#coreLede').textContent = `Starts from ${list}, then fills lands, ramp (cheap mana first), protection, card draw, removal and board wipes to the average ${label ? `${label} ` : ''}deck's own numbers, then creatures and the rest by best fit.`
     + (label ? '' : ' Pick a direction above to add the cards that define it.')
     + (i.gems.length ? '' : ' Tap "Add to core" on a hidden gem to put it in.');
   $('#coreOut').hidden = !core;

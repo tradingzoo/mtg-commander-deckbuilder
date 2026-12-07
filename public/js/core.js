@@ -34,6 +34,8 @@ export function isFastMana(card) {
   if (!card) return false;
   const type = card.primary_type || primaryType(card.type_line);
   if (type === 'Land' || !(Number(card.cmc) <= 2)) return false;
+  // A spell with a land on its back (Legion Leadership // Legion Stronghold): the mana is the land's, not a rock's.
+  if (/\/\/.*\bLand\b/.test(card.type_line || '')) return false;
   // Its own ability: not Treasure reminder text in brackets, nor an ability it gives in quotes.
   const own = String(card.oracle_text || '').replace(/\([^)]*\)/g, ' ').replace(/"[^"]*"/g, ' ');
   return /\{T\}(?:, [^:]*)?: Add\b/.test(own);
@@ -42,6 +44,17 @@ export function isFastMana(card) {
 // A card that keeps your creatures (or you) safe: hexproof, shroud, indestructible, protection or phasing
 // given to your things (Lightning Greaves, Swiftfoot Boots, Teferi's Protection, Flawless Maneuver, Akroma's Will).
 // A creature that only protects itself is not counted.
+// Who it keeps safe, for the reason line: "your creatures", "you" or "you and your permanents".
+const PROTECTS_YOU = /\byou gain protection from\b|\byour life total can't change\b|\byou have hexproof\b/i;
+export function protectsWho(card) {
+  const own = String(card?.oracle_text || '').replace(/\([^)]*\)/g, ' ').replace(/"[^"]*"/g, ' ');
+  const you = PROTECTS_YOU.test(own);
+  const things = PROTECTS.test(own.replace(PROTECTS_YOU, ' '));
+  const perm = /\bpermanents you control\b/i.test(own);
+  if (you && things) return perm ? 'you and your permanents' : 'you and your creatures';
+  if (you) return 'you';
+  return perm ? 'your permanents' : 'your creatures';
+}
 const PROTECTS = /\b(?:equipped creature|enchanted creature|creatures you control|target creature you control|target creature or vehicle you control|other creatures you control|each creature you control|permanents you control|target permanent you control|your commander)\b[^.]*\b(?:hexproof|shroud|indestructible|protection from|phases? out)\b|\b(?:phase out|you gain protection from)\b/i;
 export function isProtection(card) {
   if (!card) return false;
@@ -205,7 +218,7 @@ export function buildCore(input) {
   for (const n of spellCands((c) => isProtection(c) && inAvg.has(key(c.name))).sort((a, b) => share(statOf(b)) - share(statOf(a)) || a.localeCompare(b))) {
     if (protectionCount() >= protectionWant || room() <= 0) break;
     const s = statOf(n);
-    add(n, 'Protection', `Protection · keeps your creatures safe, in the average deck${s ? ` · ${say(s)}` : ''}`);
+    add(n, 'Protection', `Protection · keeps ${protectsWho(card(n))} safe, in the average deck${s ? ` · ${say(s)}` : ''}`);
   }
   for (const r of FILL_ROLES) {
     const want = Math.round(targets.roles?.[r] ?? 0);
