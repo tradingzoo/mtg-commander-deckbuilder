@@ -907,6 +907,19 @@ test('a small direction borrows all decks\' numbers for the tie test, so a card 
   assert.ok(!names(tied.cuts).includes('Bonesplitter'), names(tied.cuts).join(', '));
 });
 
+test('a second copy of a non-basic card goes first, at any size, and says why', () => {
+  // 11 cards for 10 with Lightning Greaves twice: the extra Greaves goes, not a card with its own place.
+  const O = { identity: ['R'], target: 10, avg: ['6 Mountain', '1 Sol Ring', '1 Mind Stone', '1 Arcane Signet', '1 Lightning Bolt'],
+    main: ['6 Mountain', '1 Sol Ring', '1 Lightning Bolt', '2 Lightning Greaves', '1 Mind Stone'] };
+  const r = swaps(O);
+  assert.equal(r.cuts[0].name, 'Lightning Greaves');
+  assert.equal(r.cuts[0].dup, true);
+  assert.match(r.cuts[0].why[0], /^Your list has 2 copies of Lightning Greaves\. A Commander deck runs one of each card/);
+  assert.equal(r.after, 10);
+  // Basic lands are never counted as copies.
+  assert.ok(!swaps({ ...O, main: ['8 Mountain', '1 Sol Ring', '1 Lightning Bolt', '1 Mind Stone'] }).cuts.some(c => c.dup));
+});
+
 test('one card over: one cut for size, then the same rules as at the right size', () => {
   // W1 plus Final Fortune: 21 cards for 20. One card goes for size; every other cut is one W1 makes at 20 cards.
   const at = swaps(W1);

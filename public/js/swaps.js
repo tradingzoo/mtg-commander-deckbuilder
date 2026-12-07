@@ -134,6 +134,8 @@ const band = (c) => Math.floor(Math.max(0, c.synergy || 0) * 10 + 1e-9);
 // card fewer decks play, so the adds lean to what the table won't expect rather than the most-played card.
 const INTERACT = ['Removal', 'Board wipes', 'Counterspells'];
 const LAND_HELP = /\bsearch your library for [^.]*\blands?\b/i;
+// "A deck can have any number of cards named Relentless Rats."
+const ANY_NUMBER = /\bA deck can have any number of cards named\b/i;
 // "This spell costs {1} less to cast for each …" (Blasphemous Act): its mana value says nothing about when it comes.
 const CHEAPENS = /\bcosts? [^.]*\bless to cast\b/i;
 const interactive = (c) => (c.roles.some(r => INTERACT.includes(r)) ? 1 : 0);
@@ -729,6 +731,17 @@ export function suggestSwaps(input) {
   let stop = null;            // why the work ended early: 'cap' (list is full) or 'pair' (no swap is clean)
   for (let guard = 0; guard < 400; guard++) {
     const before = snapshot();
+    // A second copy of a card that is not a basic land breaks the one-copy rule: it goes first, at any size, and an
+    // add may then fill its slot. A card whose text allows any number of copies is left alone.
+    const dup = mainCards.find(c => !cmdr.has(c.key) && !c.basic && c.qty - c.cutQty > 1 && !ANY_NUMBER.test(textOf(c)));
+    if (dup && !full(cuts, dup)) {
+      const o = { c: dup, tier: 9, extraRole: null };
+      applyCut(o);
+      push(cuts, { kind: 'cut', name: dup.name, qty: 1, type: dup.type, roles: dup.roles, cmc: dup.cmc, card: dup.card, gap: dup.type,
+        gapText: rowLine(dup.type), group: 'room', tier: 9, dup: true, basic: false, share: dup.share, decks: dup.decks ?? null, of: dup.of ?? null,
+        synergy: dup.synergy ?? null, why: [`Your list has ${dup.qty} copies of ${dup.name}. A Commander deck runs one of each card (basic lands aside), so the extra copy goes first.${ownWhy(dup, null)[0] ? ` ${ownWhy(dup, null)[0]}` : ''}`] }, dup.key);
+      continue;
+    }
     if (total() > target) {
       // Over size: a cut alone.
       const o = cutOptions(true).find(x => {
