@@ -370,7 +370,11 @@ export function suggestSwaps(input) {
   const landLine = (c) => {
     const more = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim())
       .find(l => l && !/^\{T\}: Add\b/.test(l) && !/^(?:This land|[^.]*) enters tapped\.?$/.test(l) && !/\benters tapped\b/.test(l));
-    return more ? `A land that does more than make mana: "${quoteOf(more)}"` : 'A land for a list that runs fewer than the average.';
+    if (more) return `A land that does more than make mana: "${quoteOf(more)}"`;
+    // A dual land: its colours, and when it comes in untapped, in its own words.
+    const colours = [...new Set((textOf(c).match(/\{[WUBRGC]\}/g) || []))].join(' or ');
+    const when = textOf(c).split('\n').map(l => l.trim()).find(l => /\benters tapped unless\b/.test(l));
+    return `A land for a list that runs fewer than the average${colours ? `, making ${colours}` : ''}${when ? `: "${quoteOf(when)}"` : '.'}`;
   };
 
 
