@@ -75,7 +75,7 @@ test('gaps: a row counts from 2 cards off; 1 off is not a gap', () => {
   assert.equal(gapLine(g.short[0]), 'Removal: you run 1, the average runs 4.');
 });
 
-test('adds: sideboard first, then a card that closes two rows before one that closes one (synergy does not jump that)', () => {
+test('adds: a card that closes two rows before one that closes one (synergy does not jump that)', () => {
   const r = swaps(W1);
   assert.deepEqual(names(r.adds), ['Chaos Warp', 'Lightning Bolt', 'Goblin Bombardment']);
   assert.equal(r.adds[0].side, true);
@@ -121,7 +121,8 @@ test('never offered: a card in the list, the commander, a card outside the colou
   const r = swaps(W1);
   for (const n of ['Krenko, Mob Boss', 'Siege-Gang Commander', 'Generous Gift', 'Stroke of Midnight']) assert.ok(!names(r.adds).includes(n), n);
   // Without a colour rule (commander unknown) the white cards could come.
-  const open = swaps({ ...W1, identity: null, side: ['1 Generous Gift'] });
+  // (The three red answers are skipped: the sideboard gets no head start, so the white one would wait behind them.)
+  const open = swaps({ ...W1, identity: null, side: ['1 Generous Gift'], skip: ['Chaos Warp', 'Lightning Bolt', 'Goblin Bombardment'] });
   assert.ok(names(open.adds).includes('Generous Gift'));
 });
 
@@ -379,7 +380,8 @@ test('brackets: no fourth Game Changer in Bracket 3, nor with "All decks" for a 
 });
 
 test('brackets: a Game Changer is fine in Bracket 4, and its reason says which one it is', () => {
-  const r = swaps({ ...W9, bracket: bracketByNumber(4) });
+  // Goblin Matron skipped, so a Game Changer from the sideboard is next (the sideboard gets no head start).
+  const r = swaps({ ...W9, bracket: bracketByNumber(4), skip: ['Goblin Matron'] });
   assert.equal(r.adds[0].name, 'Gamble');
   assert.ok(r.adds[0].why.includes('A Game Changer, your 4th: fine from Bracket 4 up.'));
 });
@@ -591,9 +593,10 @@ test('plan on "All decks": the top-5 EDHREC direction the list itself uses most,
   assert.equal(few.plan, null);                    // 1 card is not a plan
 });
 
-test('adds: one from the sideboard comes first; a wipe that names a type says which creatures it spares', () => {
-  // Kindred Judgment in the sideboard; three Goblins in the list (Krenko is a Goblin).
-  const r = swaps({ ...W13, commander: 'Krenko, Mob Boss', side: ['1 Kindred Judgment'], main: ['5 Plains', '1 Final Fortune', '1 Sol Ring', '1 Goblin Chieftain', '1 Goblin Warchief', '1 Goblin Matron'] });
+test('adds: a wipe that names a type says which creatures it spares', () => {
+  // Kindred Judgment in the sideboard; three Goblins in the list (Krenko is a Goblin). The sideboard gets no head
+  // start, so Settle the Wreckage (EDHREC, cheaper) is skipped to bring Kindred Judgment up.
+  const r = swaps({ ...W13, commander: 'Krenko, Mob Boss', side: ['1 Kindred Judgment'], skip: ['Settle the Wreckage'], main: ['5 Plains', '1 Final Fortune', '1 Sol Ring', '1 Goblin Chieftain', '1 Goblin Warchief', '1 Goblin Matron'] });
   assert.equal(r.adds[0].name, 'Kindred Judgment');
   assert.deepEqual(names(r.cuts), ['Final Fortune']);   // never a Goblin: Krenko counts them
   assert.equal(r.adds[0].why[0], 'Name Goblin: it spares your 3 Goblins.');
@@ -705,16 +708,19 @@ test('a cut names the add it makes room for, and a type refilled by that add say
   assert.ok(names(godo.cuts).includes("Urza's Incubator") || godo.cuts.length === 1);
 });
 
-test('an add says which sideboard card it went ahead of, and why', () => {
-  // Ramp runs 2 against 4. Arcane Signet (sideboard) is ramp only; the card that could go, The Arkenstone, also
-  // draws, and without a new card-draw card its cut would take Card draw down to level, which a role needs to keep.
-  // Mind Stone (EDHREC) is ramp and a card, so it takes the place, and says why the sideboard card did not.
-  const r = swaps({ identity: ['R', 'W'], target: 10,
+test('the sideboard gets no head start (zac, 7 Dec 2026), and a sideboard add still says so', () => {
+  // Ramp runs 2 against 4. Arcane Signet waits in the sideboard; Mind Stone (EDHREC) is ramp and draws a card, so
+  // it goes first on its own merits, and no line claims the sideboard card was passed over.
+  const base = { identity: ['R', 'W'], target: 10,
     main: ['5 Plains', '1 Sol Ring', '1 Thought Vessel', '1 The Arkenstone // Seek the Heart', '1 Enlightened Tutor', '1 Skullclamp'],
     avg: ['6 Plains', '1 Sol Ring', '1 Thought Vessel', '1 Mind Stone', '1 Arcane Signet'],
-    side: ['1 Arcane Signet'], pool: [played('Mind Stone', 0.4, 0.1)], keep: ['Sol Ring', 'Thought Vessel', 'Skullclamp'] });
-  assert.deepEqual(names(r.adds), ['Mind Stone']);
-  assert.deepEqual(names(r.cuts), ['The Arkenstone // Seek the Heart']);
-  assert.ok(r.adds[0].why.includes('Ahead of Arcane Signet from your sideboard: no card in your list could make room for it.'), r.adds[0].why.join(' | '));
-  assert.ok(!/^Ahead of/.test(r.adds[0].why[0]), 'the first line still says why the add fits');
+    pool: [played('Mind Stone', 0.4, 0.1)], keep: ['Sol Ring', 'Thought Vessel', 'Skullclamp'] };
+  const withSide = swaps({ ...base, side: ['1 Arcane Signet'] });
+  const without = swaps(base);
+  assert.deepEqual(names(withSide.adds), names(without.adds), 'the same adds with or without the sideboard');
+  assert.ok(!withSide.adds.some(s => s.why.some(w => /^Ahead of/.test(w))));
+  // A sideboard card that does come in carries its flag and its line (Chaos Warp in W1, on its own merits).
+  const w = swaps(W1).adds.find(x => x.name === 'Chaos Warp');
+  assert.equal(w.side, true);
+  assert.ok(w.why.includes('In your sideboard.'));
 });

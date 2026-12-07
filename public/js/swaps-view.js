@@ -230,7 +230,7 @@ function list(kind, items, r) {
   return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
     <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
     <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? 'Your list is over size, so some have to go.' : 'Each one makes room for an add.'} Keep takes a card off.${r.plan ? ` Cards that fit your ${esc(r.plan.value)} ${r.plan.word} stay${r.plan.mixed ? ' (the one you picked, and what your list uses most)' : r.plan.picked ? '' : ` (the direction${r.plan.plans.length > 1 ? 's' : ''} your list uses most)`}.` : ''}${r.tribe ? ` So do your ${esc(r.tribePlural)}: ${esc(r.cmdrShort || 'your commander')} counts them.` : ''}${favLine()}`
-    : `${ctx.deck.side.length ? 'In each row, cards from your sideboard come first. ' : ''}Skip brings the next card.`}</p>
+    : `${ctx.deck.side.length ? 'Your sideboard gets no head start; a card from it says so. ' : ''}Skip brings the next card.`}</p>
     ${groups}
   </section>`;
 }

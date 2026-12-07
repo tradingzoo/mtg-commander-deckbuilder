@@ -335,8 +335,8 @@ export function suggestSwaps(input) {
   // How many of a card's rows it would leave 2 or more over the average (a draw artifact for a list that
   // already runs extra card draw). Such a card waits behind one that only fills what is short.
   const strain = (c) => rowsFor(c).filter(k => now(k) + 1 >= GAP).length;
-  // Adds that close a row that is 2 or more short, best first: a card the player already has (the sideboard), then
-  // a wipe that hits creatures before one that does not (even when that one also fills a second row: Ori, Plate
+  // Adds that close a row that is 2 or more short, best first (a card in the sideboard gets no head start: zac,
+  // 7 Dec 2026, "sideboard is set aside"; the card still says when it is in the sideboard): a wipe that hits creatures before one that does not (even when that one also fills a second row: Ori, Plate
   // Stacker is a creature), then the card that closes two rows at once, then a role card under 6 mana before a
   // costlier one, then a card that pushes no other row over, then EDHREC's synergy, and inside one synergy step a
   // card that uses the deck's plan, then one that interacts with other players, then the card fewer decks play.
@@ -349,7 +349,7 @@ export function suggestSwaps(input) {
       if (c.type === 'Land' && !(need('Land') > 0)) continue;   // a land only ever fills a land shortfall
       const fills = rowsFor(c).filter(k => need(k) > 0);
       if (!fills.length) continue;
-      out.push({ c, fills, rank: [c.side ? 1 : 0, -partWipe(c, fills), fills.length, -late(c, fills), -strain(c), band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
+      out.push({ c, fills, rank: [-partWipe(c, fills), fills.length, -late(c, fills), -strain(c), band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };
@@ -359,7 +359,7 @@ export function suggestSwaps(input) {
     for (const c of cands.values()) {
       if (c.left <= 0 || !allowed(c) || !(now(c.type) < 0)) continue;
       const also = c.roles.filter(r => now(r) < 0);
-      out.push({ c, fills: [c.type, ...also], rank: [c.side ? 1 : 0, -now(c.type), also.length, -strain(c), band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
+      out.push({ c, fills: [c.type, ...also], rank: [-now(c.type), also.length, -strain(c), band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };
@@ -524,7 +524,6 @@ export function suggestSwaps(input) {
     if (!options.length) break;
     let done = false;
     let capped = false;
-    const passed = [];   // sideboard cards ahead of the add that no cut could make room for
     for (const a of options) {
       if (full(adds, a.c)) { capped = true; continue; }
       const words = describeAdd(a, false);
@@ -534,8 +533,7 @@ export function suggestSwaps(input) {
         if (full(cuts, x.c)) { capped = true; return false; }
         applyCut(x); const bad = newGap(before); undoCut(x); return !bad;
       });
-      if (!c) { undoAdd(a, was); if (a.c.side) passed.push(a.c.name); continue; }
-      if (passed.length && !a.c.side) words.why.splice(1, 0, `Ahead of ${passed.slice(0, 2).join(' and ')} from your sideboard: no card in your list could make room for ${passed.length === 1 ? 'it' : 'them'}.`);
+      if (!c) { undoAdd(a, was); continue; }
       const cutWords = describeCut(c, a.c.name);
       applyCut(c);
       push(adds, words, a.c.key);
@@ -586,7 +584,7 @@ export function suggestSwaps(input) {
   const ideas = (!adds.length && !cuts.length && size.over <= 0 && !gaps.short.length)
     ? [...cands.values()]
       .filter(c => c.left > 0 && !c.basic && c.type !== 'Land' && allowed(c) && (c.synergy || 0) >= IDEA_SYNERGY && lessPlayed(c) && (interactive(c) || onPlan(c)))
-      .map(c => ({ c, rank: [c.side ? 1 : 0, onPlan(c) ? 1 : 0, interactive(c), band(c), fewer(c)] }))
+      .map(c => ({ c, rank: [onPlan(c) ? 1 : 0, interactive(c), band(c), fewer(c)] }))
       .sort(byRank).slice(0, 4)
       .map(({ c }) => {
         const why = [];
