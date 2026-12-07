@@ -1,5 +1,5 @@
-# Runs by itself on every pull request and on every change to main: the unit tests, the layout bot, and a plain
-# visit to every page at 375, 975 and 1366 px.
+# Runs by itself on every pull request and on every change to main: the unit tests, the layout bot, the cut and
+# add block's own bot, and a plain visit to every page at 375, 975 and 1366 px.
 # Green means all of them passed. Red means something failed: do not merge until you have read why. The run's
 # Summary page says in plain words what failed, and whether it was the change or the check's own setup.
 #
@@ -152,6 +152,7 @@ jobs:
           SETUP: ${{ steps.setup.outcome }}
           LAYOUT: ${{ steps.layout.outcome }}
           PAGES: ${{ steps.pages.outcome }}
+          SWAPS: ${{ steps.swaps.outcome }}
         run: |
           set +e   # this step only reports. It must never change the result of the check.
           # Names of the failed tests, one per line. Node prints them as "not ok 12 - name" or "✖ name (1.2ms)",
@@ -162,8 +163,8 @@ jobs:
           stopped() { grep -m1 '^STOPPED: ' "$1" 2>/dev/null | sed 's/^STOPPED: //'; }
           # Three answers are possible: all passed; something the change answers for failed; or the check itself
           # could not do its work (GitHub or a download failed), which says nothing about the change.
-          if [ "$UNIT" = success ] && [ "$LAYOUT" = success ] && [ "$PAGES" = success ]; then verdict=passed
-          elif [ "$UNIT" = failure ] || [ "$LAYOUT" = failure ] || [ "$PAGES" = failure ]; then verdict=failed
+          if [ "$UNIT" = success ] && [ "$LAYOUT" = success ] && [ "$PAGES" = success ] && [ "$SWAPS" = success ]; then verdict=passed
+          elif [ "$UNIT" = failure ] || [ "$LAYOUT" = failure ] || [ "$PAGES" = failure ] || [ "$SWAPS" = failure ]; then verdict=failed
           else verdict=stuck; fi
           {
             if [ "$verdict" = passed ]; then
@@ -171,6 +172,7 @@ jobs:
               echo "- Unit tests: $(grep -E '^(# |ℹ )pass ' test/out/unit.log | sed -E 's/^(# |ℹ )pass //') passed, none failed."
               echo "- Layout bot: $(grep '^LAYOUT PASSED' test/out/layout.log)."
               echo "- Page check: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
+              echo "- Cut and add bot: $(grep '^SWAPS LAYOUT PASSED' test/out/swaps.log | sed 's/^SWAPS LAYOUT PASSED: //')."
               if [ -f test/out/layout-first-try.log ]; then echo "- Note: the layout bot failed on its first try and passed on its second. That is a flaky check, worth a look."; fi
             else
               if [ "$verdict" = failed ]; then
@@ -233,6 +235,21 @@ jobs:
                 echo "- Page check passed: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
               else
                 echo "- The page check did not run."
+              fi
+              if [ "$SWAPS" = failure ]; then
+                echo "### The cut and add block failed its own layout bot"
+                if [ -n "$(failed_list 'SWAPS LAYOUT' test/out/swaps.log)" ]; then
+                  echo '```'; failed_list 'SWAPS LAYOUT' test/out/swaps.log | sed -n '1,40p'; echo '```'
+                elif [ -n "$(stopped test/out/swaps.log)" ]; then
+                  echo "It was stopped: $(stopped test/out/swaps.log)."
+                else
+                  echo "It stopped without its usual list of faults. The last lines it printed:"
+                  echo '```'; tail -n 15 test/out/swaps.log; echo '```'
+                fi
+              elif [ "$SWAPS" = success ]; then
+                echo "- Cut and add bot passed."
+              else
+                echo "- The cut and add bot did not run."
               fi
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"   # tee: the same words also go into this step's log

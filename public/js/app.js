@@ -18,6 +18,20 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 
+function busyInBlock(msg) {
+  const pick = document.querySelector('#swapsTheme');
+  if (!pick) return;
+  let p = document.querySelector('#swapsBusy');
+  if (!p) {
+    p = document.createElement('p');
+    p.id = 'swapsBusy';
+    p.className = 'status swap-theme-note';
+    p.setAttribute('role', 'status');
+    (pick.closest('label') || pick).after(p);
+  }
+  p.textContent = msg;
+}
+
 function setStatus(el, msg, isError = false) {
   el.textContent = msg;
   el.classList.toggle('error', isError);
@@ -115,6 +129,9 @@ $('#search').addEventListener('submit', async (e) => {
   const theme = state.themeFor === slug ? state.theme : '';
   $('#go').disabled = true;
   setStatus(status, theme ? 'Getting that direction\'s average deck from EDHREC…' : 'Getting the average deck from EDHREC…');
+  // A direction picked in the suggestions block: say so there too, where the reader is (the top of the page is
+  // out of sight). The block draws again when the search is done, which takes this line away.
+  if (state.themeJump && state.mine) busyInBlock(theme ? 'Getting that direction\'s average deck from EDHREC…' : 'Getting the average deck for all decks from EDHREC…');
   let ok = false;
   try {
     const params = new URLSearchParams({ slug });
@@ -153,6 +170,7 @@ $('#search').addEventListener('submit', async (e) => {
     // A direction EDHREC has no page for: stay on the one on screen, and put the picker back to it.
     if (theme && state.commander) { state.theme = state.commander.theme || ''; state.themeNote = err.message; swaps(); }
   } finally {
+    document.querySelector('#swapsBusy')?.remove();
     state.themeJump = false;
     $('#go').disabled = false;
     announce('deck:search-end', { ok });

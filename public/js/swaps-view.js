@@ -190,7 +190,17 @@ const ROLE_ONE = { Ramp: 'Ramp', 'Card draw': 'Card draw', Removal: 'Removal', '
 const used = new Set();   // view-transition names on screen: each must be unique
 const BACKING = /decks with this commander run it|EDHREC lists for this commander/;
 
-function row(s) {
+// A sentence already said by a card above in the same group ("Removal: 10 now, 8 after the swaps, …") is not said
+// again: each card keeps only what is its own.
+function fresh(line, seen) {
+  if (!seen) return line;
+  const parts = line.split(/(?<=\.)\s+(?=[A-Z])/);
+  const keep = parts.filter(p => !seen.has(p));
+  for (const p of parts) seen.add(p);
+  return keep.join(' ');
+}
+
+function row(s, seen = null) {
   const c = s.card || {};
   const act = s.kind === 'cut' ? 'keep' : 'skip';
   const meta = [s.type, s.type === 'Land' ? '' : `${s.cmc} mana`, ...s.roles.map(r => ROLE_ONE[r] || r)].filter(Boolean);
@@ -199,7 +209,7 @@ function row(s) {
   used.add(vt);
   const name = `${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name)}`;
   const text = String(c.oracle_text || '').trim();
-  const why = s.why.filter(w => w !== 'In your sideboard.' && !BACKING.test(w));
+  const why = s.why.filter(w => w !== 'In your sideboard.' && !BACKING.test(w)).map(w => fresh(w, seen)).filter(Boolean);
   const back = s.why.find(w => BACKING.test(w));
   // One reason line in view; the rest of the reasons, EDHREC's numbers and the card text fold away.
   const lead = why[0] || '';
@@ -225,7 +235,7 @@ function list(kind, items, r) {
   const qty = kind === 'cut' ? r.cutQty : r.addQty;
   const groups = grouped(items, r).map(g => `<div class="swap-group">
       <p class="swap-gap">${esc(g.title)}</p>
-      <ul class="swap-rows">${g.items.map(row).join('')}</ul>
+      <ul class="swap-rows">${(() => { const seen = new Set([g.title]); return g.items.map(x => row(x, seen)).join(''); })()}</ul>
     </div>`).join('');
   return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
     <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
@@ -273,12 +283,21 @@ function draw() {
   const ideas = r.ideas?.length ? `<section class="swap-list add swap-ideas" aria-labelledby="swaps-ideas">
     <h3 id="swaps-ideas" tabindex="-1">Ideas <span class="swap-qty">${r.ideas.length}</span></h3>
     <p class="swap-lead">Less played cards tied to ${esc(searchedNames()[0] || 'your commander')}${r.plan ? ` that use your ${esc(r.plan.value)} ${r.plan.word} or` : ', each one'} answer${r.plan ? '' : 's'} other players' boards. Nothing has to go for them. Skip brings the next one.</p>
-    <ul class="swap-rows">${r.ideas.map(row).join('')}</ul>
+    <ul class="swap-rows">${r.ideas.map(x => row(x)).join('')}</ul>
+  </section>` : '';
+  // Rows no swap could close: a few cards that would fill each, for the player to pick the cut themselves.
+  const options = r.options?.length ? `<section class="swap-list add swap-options" aria-labelledby="swaps-options">
+    <h3 id="swaps-options" tabindex="-1">Could come in <span class="swap-qty">${r.options.reduce((n, o) => n + o.items.length, 0)}</span></h3>
+    <p class="swap-lead">No card in your list has to go for these, so you pick the cut. Skip brings the next one.</p>
+    ${r.options.map(o => `<div class="swap-group">
+      <p class="swap-gap">${esc(o.label)}: ${o.left} short after the swaps</p>
+      <ul class="swap-rows">${o.items.map(x => row(x)).join('')}</ul>
+    </div>`).join('')}
   </section>` : '';
   const nums = barsCard(r.gaps, r.recount, r.gaps.mv);
   const body = $('#swapsBody');
   body.innerHTML = `<div class="swap-top">${top.join('')}</div>`
-    + (nums || lists || ideas ? `<div class="swap-grid">${nums}${lists}${ideas}</div>` : '')
+    + (nums || lists || ideas || options ? `<div class="swap-grid">${nums}${lists}${options}${ideas}</div>` : '')
     + NOTE;
   // A picture that cannot load becomes a card-shaped tile with the card's type on it: never an empty box.
   for (const img of body.querySelectorAll('img.swap-big, img.swap-pic')) {

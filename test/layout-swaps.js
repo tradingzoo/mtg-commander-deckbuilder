@@ -129,7 +129,14 @@ try {
         await p.waitForFunction(() => /9,800 decks/.test(document.querySelector('#swapsLede')?.textContent || ''), null, { timeout: 8000 })
           .catch(() => fails.push(`${tag} theme: the block never compared against Goblins`));
         await p.waitForSelector('#swaps .swap-row, #swaps .swap-quiet', { timeout: 8000 }).catch(() => fails.push(`${tag} theme: no suggestions drawn`));
-        await p.waitForTimeout(700);
+        // The page scrolls smoothly to the block: wait until the block's top has stopped moving (three readings
+        // 150 ms apart agree), not a fixed time, so a slow runner does not read it mid-scroll.
+        await p.waitForFunction(() => {
+          const t = Math.round(document.querySelector('#swaps').getBoundingClientRect().top);
+          const w = (window.__swapTops = [...(window.__swapTops || []), t].slice(-3));
+          return w.length === 3 && w.every(x => x === t);
+        }, null, { polling: 150, timeout: 6000 }).catch(() => fails.push(`${tag} theme: the page was still scrolling after 6 s`));
+        await p.evaluate(() => { window.__swapTops = []; });
         for (const b of await check(p, w)) fails.push(`${tag} theme: ${b}`);
         const at = await p.evaluate(() => Math.round(document.querySelector('#swaps').getBoundingClientRect().top));
         if (Math.abs(at) > 120) fails.push(`${tag} theme: the page did not stay at the block (its top is at ${at} px)`);
