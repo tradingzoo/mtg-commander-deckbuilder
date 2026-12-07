@@ -12,8 +12,8 @@ import { bracketFlags, bracketFloor } from './brackets.js';
 export const GAP = 2;            // a row counts as short or over from this many cards
 export const HEAVY_MV = 0.25;    // average mana value this far above the average deck's reads as a heavy curve
 export const MAX_ROWS = 8;       // suggestions shown per list
-export const SMALL_SAMPLE = 30;
-export const TIE_SAMPLE = 100;   // from this many decks, a card EDHREC does not list counts as not tied to the commander  // under this many decks EDHREC's numbers are rough
+export const SMALL_SAMPLE = 30;  // under this many decks EDHREC's numbers are rough
+export const TIE_SAMPLE = 100;   // from this many decks, a card EDHREC does not list counts as not tied to the commander
 export const STAPLE = 0.5;       // a card this share of all decks in the colours run is never offered as a cut
 export const LEAN_SYNERGY = 0.5;  // a card this tied to the commander (EDHREC synergy) is never offered as a cut
 export const LEAN_SHARE = 0.7;    // nor one this share of the commander's own decks run
@@ -168,6 +168,12 @@ function roleSentence(card, role) {
 // What the card itself does for a role, in its own words; the plain role line only when its text cannot be read.
 const doesLine = (c, role) => {
   const said = roleSentence(c.card, role);
+  // Overload turns "target" into "each" (Vandalblast): quote the spell as it reads overloaded.
+  const text = c.card?.oracle_text || '';
+  if (!said && role === 'Board wipes' && /^Overload\b/m.test(text)) {
+    const first = text.split('\n')[0].replace(/\btarget\b/g, 'each');
+    return `${ROLE_VERB[role]} when overloaded: "${quoteOf(first)}"`;
+  }
   return said ? `${ROLE_VERB[role]}: "${quoteOf(said)}"` : ROLE_DOES[role];
 };
 export const LESS_PLAYED = 0.25;   // under this share of the commander's decks, an add is marked "less played"
@@ -344,7 +350,12 @@ export function suggestSwaps(input) {
     if (own && !(c.type === 'Land' && why.length)) why.push(own);
     // Nothing yet: what its role does, in its own words, or for a card type row that it is of that type.
     if (!why.length && other) why.push(doesLine(c, other));
-    if (!why.length && fallback && row && rows[row]?.kind === 'type') why.push(`${cap(ONE[row])} for your ${LABELS[row]} row.`);
+    // A card type row and nothing else to say: what the card does, in its own words (Flowering of the White Tree).
+    if (!why.length && row && rows[row]?.kind === 'type') {
+      const first = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim()).find(l => l && !/^[A-Z][a-z]+(?:,\s*[a-z]+)*$/.test(l) && !/^Equip\b/.test(l));
+      if (first) why.push(`${cap(ONE[row])}: "${quoteOf(first)}"`);
+      else if (fallback) why.push(`${cap(ONE[row])} for your ${LABELS[row]} row.`);
+    }
     if (!why.length) { const r = c.roles.find(x => ROLE_DOES[x]); if (r) why.push(ROLE_DOES[r]); }
     return why;
   };
@@ -531,12 +542,16 @@ export function suggestSwaps(input) {
       // Over size: a card with no role and no tie to the commander goes before one of a role the list runs extra of.
       else if (forSize && !c.roles.length && !LAND_HELP.test(textOf(c)) && untied(c)) tier = 5;
       else if (forSize && extraRole && untied(c)) tier = 4;
+      // Over size, too, a card goes only with a reason of its own: nothing ties it to this commander. A card a small
+      // sample cannot judge (Ragavan on a 20-deck page) stays, and the player picks the cut.
+      else if (!untied(c)) tier = 0;
       else if (spare >= 1) tier = rows[c.type].diff >= GAP ? 3 : 2;
       else if (spare === 0) tier = 1;
       if (!tier) continue;
       // Inside a tier: a card that fills none of the six roles first, then the one least tied to this commander.
       // A card EDHREC does not list for the commander counts as neutral (0), not as the first to go.
-      out.push({ c, tier, extraRole, rank: [tier, c.roles.length ? 0 : 1, -(c.synergy || 0)] });
+      // Over size, a card tied to this commander (or one a small sample cannot judge) waits behind one that is not.
+      out.push({ c, tier, extraRole, rank: [tier, untied(c) ? 1 : 0, c.roles.length ? 0 : 1, -(c.synergy || 0)] });
     }
     return out.sort(byRank);
   };
@@ -594,11 +609,15 @@ export function suggestSwaps(input) {
     } else if (!c.basic && !c.roles.length && c.type !== 'Land') {
       const not = `It fills no role${plan ? `${tied ? ',' : ' and'} is not part of your ${plan.value} ${plan.word}` : ''}`;
       why.push(`${lead ? `${lead} ` : ''}${tied ? `${not}, and ${tied}` : not}.`);
-    } else if (lead) why.push(lead);
-    if (!extraRole && c.type !== 'Land') why.push(tier >= 3 ? rowLine(c.type) : rowLine(c.type, true));
-    if (c.basic) why.push(`You run ${c.qty} ${c.name}; the average list runs ${avgLands.get(c.key)?.qty || 0}.`);
+    } else if (c.basic) why.push(`${lead} You run ${c.qty - c.cutQty} ${c.name} and ${count('Land')} lands; the average list runs ${avgLands.get(c.key)?.qty || 0} ${c.name} and ${rows.Land.avg} lands.`);
     else {
-      for (const r of c.roles) if (r !== extraRole) why.push(`It is ${ONE[r]} too: ${numbers(r, true)}.`);
+      // A card with a role that goes for size: which role, and how little ties it to this commander.
+      const r = c.roles[0];
+      why.push(`${lead} ${r ? `It is ${ONE[r]} (${LABELS[r]}: ${numbers(r, true)})` : `It is ${ONE[c.type]}`}${tied ? `, and ${tied}` : ''}.`);
+    }
+    if (!extraRole && c.type !== 'Land') why.push(tier >= 3 ? rowLine(c.type) : rowLine(c.type, true));
+    if (!c.basic) {
+      for (const r of c.roles) if (r !== extraRole && r !== (extraRole ? null : c.roles[0])) why.push(`It is ${ONE[r]} too: ${numbers(r, true)}.`);
       why.push(backing(c, stats.size));
     }
     const gap = extraRole || c.type;

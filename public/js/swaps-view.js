@@ -202,7 +202,11 @@ function fresh(line, seen) {
 
 // A stop line, short: "Still short: Ramp (2 more). Cards that would fill it are below: you pick what goes." The
 // full list of what holds every other card folds away under "Why nothing else can go".
+const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 function leftLine(x) {
+  // Over size with nothing that can go: the cause list folds the same way.
+  const o = x.match(/^(Your list is still \d+ over \d+\.) Nothing (else )?can go: ([^]*?\.) (Pick [^]*)$/);
+  if (o) return `<p class="swap-left">${esc(`${o[1]} ${o[4]}`)}</p><details class="swap-text swap-why-not"><summary>Why nothing ${o[2] || ''}can go</summary><p class="swap-back">${esc(cap1(o[3]))}</p></details>`;
   const m = x.match(/^(Still short: [^.]*\.) (Nothing (?:else )?can make room: [^]*?\.)( Cards that would fill [^]*)$/);
   if (!m) return `<p class="swap-left">${esc(x)}</p>`;
   return `<p class="swap-left">${esc(m[1] + m[3])}</p><details class="swap-text swap-why-not"><summary>Why nothing ${/else/.test(m[2]) ? 'else ' : ''}can go</summary><p class="swap-back">${esc(m[2])}</p></details>`;
@@ -250,7 +254,7 @@ function list(kind, items, r) {
     </div>`).join('');
   return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
     <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
-    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? 'Your list is over size, so some have to go.' : 'Each one makes room for an add.'} Keep takes a card off.${r.plan ? ` Cards that fit your ${esc(r.plan.value)} ${r.plan.word} stay${r.plan.mixed ? ' (the one you picked, and what your list uses most)' : r.plan.picked ? '' : ` (the direction${r.plan.plans.length > 1 ? 's' : ''} your list uses most)`}.` : ''}${r.tribe ? ` So do your ${esc(r.tribePlural)}: ${esc(r.cmdrShort || 'your commander')} counts them.` : ''}${favLine()}`
+    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? `Your list is over size, so ${r.size.over === 1 ? 'one has' : 'some have'} to go.` : 'Each one makes room for an add.'} Keep takes a card off.${r.plan ? ` Cards that fit your ${esc(r.plan.value)} ${r.plan.word} stay${r.plan.mixed ? ' (the one you picked, and what your list uses most)' : r.plan.picked ? '' : ` (the direction${r.plan.plans.length > 1 ? 's' : ''} your list uses most)`}.` : ''}${r.tribe ? ` So do your ${esc(r.tribePlural)}: ${esc(r.cmdrShort || 'your commander')} counts them.` : ''}${favLine()}`
     : `${ctx.deck.side.length ? 'Your sideboard gets no head start; a card from it says so. ' : ''}Skip brings the next card.`}</p>
     ${groups}
   </section>`;

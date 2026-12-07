@@ -234,15 +234,17 @@ test('over size: cuts alone, and never the commander, a Game Changer, a staple, 
   assert.equal(r.size.over, 5);
   assert.equal(r.adds.length, 0);
   // Goblin Chieftain stays: Krenko counts Goblins ("the number of Goblins you control"), so no Goblin is cut.
-  assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Shared Animosity', 'Impact Tremors']);
+  // Shared Animosity and Impact Tremors are tied to Krenko (synergy above 0): even over size, a card goes only with
+  // a reason of its own, so only Bonesplitter goes and the player picks the rest.
+  assert.deepEqual(names(r.cuts), ['Bonesplitter']);
   assert.equal(r.tribe, 'Goblin');
   for (const n of ['Krenko, Mob Boss', 'Gamble', 'Loxodon Warhammer', 'Mystery Card', 'Goblin Warchief', 'Sol Ring', 'Lightning Bolt', 'Mountain']) {
     assert.ok(!names(r.cuts).includes(n), n);
   }
-  assert.equal(r.cutsShort, 2);
-  assert.equal(countLine(r), '3 out, none in: that leaves you at 12 cards, 2 over, and no swap opens a new gap or widens one.');
+  assert.equal(r.cutsShort, 4);
+  assert.equal(countLine(r), '1 out, none in: that leaves you at 14 cards, 4 over, and no swap opens a new gap or widens one.');
   // The line names only the reasons that really held the other cards back.
-  assert.deepEqual(leftoverLines(r), ['Your list is still 2 over 10. Nothing else can go: every card left is held by a role you need, your Goblins, your lands or keepers (protection, Game Changers, staples, Keep). Pick those 2 yourself.']);
+  assert.deepEqual(leftoverLines(r), ['Your list is still 4 over 10. Nothing else can go: every card left is held by a role you need, your Goblins, your lands or keepers (protection, Game Changers, staples, Keep), or has no reason of its own to go (a count alone is none). Pick those 4 yourself.']);
   assert.equal(grouped(r.cuts, r).at(-1).title, 'To get down to 10 cards');
 });
 
@@ -457,10 +459,11 @@ test('cuts for size: a role the list runs 2 or more extra of says so, under the 
     assert.equal(c.why[0], 'Your list is over 5 cards, so one has to go. It is a tutor you can spare.');
     assert.equal(c.why[1], 'Tutors: 2 now, 0 after the swaps, the average runs 0.');
   }
-  // A list where every extra card has a needed role: the cut says plainly that it makes room.
+  // A list where the only spare cards are Game Changers or in the average list: over size, still no card goes
+  // without a reason of its own. The player picks.
   const room = swaps({ target: 6, avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Goblin Chieftain', '1 Enlightened Tutor', '1 Gamble'], identity: ['R', 'W'] });
-  assert.equal(room.cuts[0].why[0], 'Your list is over 6 cards, so one has to go. It fills no role.');
-  assert.equal(room.cuts[0].why[1], 'Creatures: 1 now, 0 after the swaps, the average runs 1.');
+  assert.deepEqual(names(room.cuts), []);
+  assert.match(leftoverLines(room).join(' '), /Pick that one yourself\.$/);
 });
 
 test('cuts: never from a card type the list runs under the average on (the adds may be filling it)', () => {
@@ -501,7 +504,8 @@ test('lands: a land leaves only when the list runs 2 or more lands over, and a b
   // Over size, a basic the list runs more of than the average list may go for size, down to that count.
   const over = swaps({ ...W12, main: ['8 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt'] });
   assert.deepEqual(names(over.cuts), ['Mountain']);
-  assert.ok(over.cuts[0].why.includes('You run 8 Mountain; the average list runs 5.'), over.cuts[0].why.join(' | '));
+  // Its own reason leads with the land counts, so a land cut never says only "one has to go".
+  assert.equal(over.cuts[0].why[0], 'Your list is over 10 cards, so one has to go. You run 8 Mountain and 9 lands; the average list runs 5 Mountain and 6 lands.');
   // One land over is not enough to cut one.
   const one = swaps({ ...W12, main: ['6 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt', '1 Bonesplitter'] });
   assert.ok(!one.cuts.some(s => s.type === 'Land'));
@@ -889,9 +893,14 @@ test('one card over: one cut for size, then the same rules as at the right size'
 
 test('every suggestion has a line of its own, not only counts or the sideboard flag', () => {
   const COUNT = /^(?:[A-Z][A-Za-z ]+|Also [a-z ]+): (?:\d+ now|still \d+|you run \d+)/;
-  for (const r of [swaps(W1), swaps(W2), swaps(W3), swaps(W4), swaps(W7), swaps(W9), swaps(W11), swaps(W12), swaps(W13)]) {
+  const overs = [swaps({ ...W1, main: [...W1.main, '1 Final Fortune'] }), swaps({ ...W12, main: ['8 Mountain', "1 Rogue's Passage", '1 Sol Ring', '1 Lightning Bolt'] }),
+    swaps({ target: 5, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'], main: ['4 Mountain', '1 Goblin Matron', "1 Steelshaper's Gift"], pool: [played('Lightning Bolt', 0.5, 0.1)] })];
+  for (const r of [swaps(W1), swaps(W2), swaps(W3), swaps(W4), swaps(W7), swaps(W9), swaps(W11), swaps(W12), swaps(W13), ...overs]) {
     for (const s of [...r.adds, ...r.cuts, ...r.options.flatMap(o => o.items), ...r.ideas]) {
       assert.ok(s.why.some(w => w !== 'In your sideboard.' && !COUNT.test(w)), `${s.kind} ${s.name}: ${s.why.join(' | ')}`);
+      // The first line is never only the reason a slot opened, nor EDHREC's numbers.
+      const BARE = /^(?:To make room for [^.]+\.|Your list is over \d+ cards, so one has to go\.)$|^(?:\d+%|under 1%) of [\d,]+ decks|^Not among the [\d,]+ cards/;
+      assert.ok(!BARE.test(s.why[0]), `${s.kind} ${s.name} leads with: ${s.why[0]}`);
     }
   }
 });
