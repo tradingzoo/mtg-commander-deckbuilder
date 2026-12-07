@@ -591,7 +591,7 @@ function renderCore() {
   const bits = [
     i.commanders.map(n => shortName(n, { commander: true })).join(' + '),
     lovedOk ? `${lovedOk} card${lovedOk === 1 ? '' : 's'} you love${linked ? ` with up to ${linked} card${linked === 1 ? '' : 's'} linked to ${lovedOk === 1 ? 'it' : 'them'}` : ''}` : '',
-    label ? (i.defining.length ? `${i.defining.length} card${i.defining.length === 1 ? ' that defines' : 's that define'} ${label}` : '') : '',
+    label ? (i.defining.length ? `${i.defining.length} card${i.defining.length === 1 ? ' that defines' : 's that define'} ${label}` : `no key cards (none stand out for ${label})`) : '',
     i.gems.length ? `${i.gems.length} gem${i.gems.length === 1 ? '' : 's'} you picked` : '',
   ].filter(Boolean);
   const list = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0];
@@ -612,6 +612,7 @@ function renderCoreResult() {
     ['Cards', s.total, Math.round(t.total)],
     ['Lands', s.types.Land, t.types.Land], ['Basic lands', s.basics, t.basics],
     ...['Ramp', 'Card draw', 'Removal', 'Board wipes'].map(r => [r, s.roles[r], t.roles[r]]),
+    ['Protection', result.protection.got, result.protection.want],
     ['Creatures', s.types.Creature, t.types.Creature],
     ['Average mana value', Number(s.avgCmc.toFixed(2)), Number(t.avgCmc.toFixed(2))],
     ['Game Changers', s.signals.counts.gameChangers, t.signals.counts.gameChangers],

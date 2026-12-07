@@ -5,7 +5,7 @@ import { primaryType, rolesOf, frontFace } from './classify.js';
 // Pure: no page, no network. Node-testable.
 
 export const FILL_ROLES = ['Ramp', 'Card draw', 'Removal', 'Board wipes'];
-export const GROUPS = ['Your picks', 'Goes with your cards', 'Defines the direction', 'Ramp', 'Card draw', 'Removal', 'Board wipes', 'Creatures', 'Other spells', 'Lands'];
+export const GROUPS = ['Your picks', 'Goes with your cards', 'Defines the direction', 'Protection', 'Ramp', 'Card draw', 'Removal', 'Board wipes', 'Creatures', 'Other spells', 'Lands'];
 const BASIC_OF = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
 const BASIC_NAMES = new Set(['plains', 'island', 'swamp', 'mountain', 'forest', 'wastes',
   'snow-covered plains', 'snow-covered island', 'snow-covered swamp', 'snow-covered mountain', 'snow-covered forest', 'snow-covered wastes']);
@@ -37,6 +37,16 @@ export function isFastMana(card) {
   // Its own ability: not Treasure reminder text in brackets, nor an ability it gives in quotes.
   const own = String(card.oracle_text || '').replace(/\([^)]*\)/g, ' ').replace(/"[^"]*"/g, ' ');
   return /\{T\}(?:, [^:]*)?: Add\b/.test(own);
+}
+
+// A card that keeps your creatures (or you) safe: hexproof, shroud, indestructible, protection or phasing
+// given to your things (Lightning Greaves, Swiftfoot Boots, Teferi's Protection, Flawless Maneuver, Akroma's Will).
+// A creature that only protects itself is not counted.
+const PROTECTS = /\b(?:equipped creature|enchanted creature|creatures you control|target creature you control|target creature or vehicle you control|other creatures you control|each creature you control|permanents you control|target permanent you control|your commander)\b[^.]*\b(?:hexproof|shroud|indestructible|protection from|phases? out)\b|\b(?:phase out|you gain protection from)\b/i;
+export function isProtection(card) {
+  if (!card) return false;
+  const own = String(card.oracle_text || '').replace(/\([^)]*\)/g, ' ').replace(/"[^"]*"/g, ' ');
+  return PROTECTS.test(own);
 }
 
 // A card the commander can play: known, in its colours, legal in Commander (cached data without the field counts as legal).
@@ -187,7 +197,15 @@ export function buildCore(input) {
     if (roleCount('Ramp') >= Math.round(targets.roles?.Ramp ?? 0) || room() <= 0) break;
     const c = card(n);
     const s = statOf(n);
-    add(n, 'Ramp', `Ramp · fast mana, costs ${Math.round(Number(c.cmc) || 0)}, in the average deck${s ? ` · ${say(s)}` : ''}`);
+    add(n, 'Ramp', `Ramp · cheap mana, costs ${Math.round(Number(c.cmc) || 0)}, in the average deck${s ? ` · ${say(s)}` : ''}`);
+  }
+  // Protection, up to what the average deck runs, from the average deck's own protection cards (most-run first).
+  const protectionWant = avgEntries.filter(e => !isBasic(e.name) && isProtection(card(e.name)) && !skip.has(key(e.name))).reduce((n, e) => n + e.qty, 0);
+  const protectionCount = () => nonlands().filter(e => isProtection(e.card)).length;
+  for (const n of spellCands((c) => isProtection(c) && inAvg.has(key(c.name))).sort((a, b) => share(statOf(b)) - share(statOf(a)) || a.localeCompare(b))) {
+    if (protectionCount() >= protectionWant || room() <= 0) break;
+    const s = statOf(n);
+    add(n, 'Protection', `Protection · keeps your creatures safe, in the average deck${s ? ` · ${say(s)}` : ''}`);
   }
   for (const r of FILL_ROLES) {
     const want = Math.round(targets.roles?.[r] ?? 0);
@@ -199,6 +217,18 @@ export function buildCore(input) {
     const got = roleCount(r);
     if (got < want) notes.push(`${r}: ${got} of the ${want} the average ${dirLabel || short} deck runs${room() <= 0 ? ' (no slots left)' : `; EDHREC lists no more ${r.toLowerCase()} for ${short} that ${short} can play`}.`);
   }
+
+  // A role well over its number says why: the extra copies came in as picks, linked or key cards, protection or creatures.
+  const overRoles = () => {
+    for (const r of FILL_ROLES) {
+      const want = Math.round(targets.roles?.[r] ?? 0);
+      const got = roleCount(r);
+      if (got >= want + 3) {
+        const other = nonlands().filter(e => e.roles.has(r) && e.group !== r).length;
+        notes.push(`${r}: ${got}, more than the ${want} in the average ${dirLabel || short} deck, because ${other} of the cards that came in for other reasons (your picks, linked and key cards, protection, creatures) also count as ${r.toLowerCase()}.`);
+      }
+    }
+  };
 
   // 6. Creatures up to the direction's number, then 7. the rest by fit.
   const creatureCount = () => nonlands().filter(e => e.type === 'Creature').length;
@@ -228,6 +258,9 @@ export function buildCore(input) {
     notes.push(`Creatures: ${creatureCount()}, more than the ${wantCreatures} in the average ${dirLabel || short} deck, because ${fromRoles} of the ramp, draw, removal and wipe cards${fromPicks ? ` and ${fromPicks} of your picks and key cards` : ''} are creatures.`);
   }
 
+  overRoles();
+  if (protectionCount() < protectionWant) notes.push(`Protection: ${protectionCount()} of the ${protectionWant} the average ${dirLabel || short} deck runs${room() <= 0 ? ' (no slots left)' : ''}.`);
+
   // Basics: to the land count, plus any slots the card lists could not fill.
   const emptySpells = Math.max(0, room());
   const basicCount = Math.max(0, landTarget - lands()) + emptySpells;
@@ -238,7 +271,7 @@ export function buildCore(input) {
   const basicWhy = avgEntries.some(e => isBasic(e.name)) ? `Basic land, split like the average ${dirLabel || short} deck's basics` : 'Basic land';
   for (const b of basics) cards.push({ name: b.name, qty: b.qty, group: 'Lands', reason: basicWhy });
   cards.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
-  return { cards, notes, size, total: cards.reduce((n, c) => n + c.qty, 0), landTarget };
+  return { cards, notes, size, total: cards.reduce((n, c) => n + c.qty, 0), landTarget, protection: { got: protectionCount(), want: protectionWant } };
 }
 
 // ---------- copy and compare ----------

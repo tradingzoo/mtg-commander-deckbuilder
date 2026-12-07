@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCore, isFastMana, splitBasics, moxgateText, moxfieldText, compareLists, playable, pctText, points, isBasic } from '../public/js/core.js';
+import { buildCore, isFastMana, isProtection, splitBasics, moxgateText, moxfieldText, compareLists, playable, pctText, points, isBasic } from '../public/js/core.js';
 import { summarize, lookup, frontFace } from '../public/js/classify.js';
 
 // ---------- a fixed card pool ----------
@@ -191,7 +191,7 @@ test('core: fast mana from the average deck goes in first, before synergy picks'
   const core = buildCore({ ...base, avgEntries: avg, loved: [], gems: [], defining: [] });
   const ring = core.cards.find(c => c.name === 'Sol Ring');
   assert.equal(ring.group, 'Ramp');
-  assert.match(ring.reason, /^Ramp · fast mana, costs 1, in the average deck · in 95% of Equipment decks/);
+  assert.match(ring.reason, /^Ramp · cheap mana, costs 1, in the average deck · in 95% of Equipment decks/);
   assert.equal(core.cards.filter(c => c.group === 'Ramp')[0].name, 'Sol Ring');
   // Not in the average deck: ranked by fit like any card.
   assert.equal(buildCore({ ...base, loved: [], gems: [], defining: [] }).cards.find(c => c.group === 'Ramp').name, 'ramp 1');
@@ -202,4 +202,26 @@ test('core: fast mana from the average deck goes in first, before synergy picks'
   assert.equal(isFastMana({ name: 'Diamond Pick-Axe', type_line: 'Artifact — Equipment', cmc: 1,
     oracle_text: 'Indestructible\nEquipped creature gets +1/+1 and has "Whenever this creature attacks, create a Treasure token." (It\'s an artifact with "{T}, Sacrifice this token: Add one mana of any color.")\nEquip {1}' }), false);
   assert.equal(isFastMana({ name: 'Llanowar Elves', type_line: 'Creature — Elf Druid', oracle_text: '{T}: Add {G}.', cmc: 1 }), true);
+});
+
+test('core: the protection the average deck runs is kept (real rules text), with a count', () => {
+  const PROT = [
+    { name: 'Lightning Greaves', type_line: 'Artifact — Equipment', oracle_text: 'Whenever a creature enters under your control, you may attach this Equipment to it.\nEquipped creature has haste and shroud. (It can\'t be the target of spells or abilities.)\nEquip {0}', cmc: 2 },
+    { name: 'Swiftfoot Boots', type_line: 'Artifact — Equipment', oracle_text: 'Equipped creature has hexproof and haste. (It can\'t be the target of spells or abilities your opponents control. It can attack and {T} no matter when it came under your control.)\nEquip {1}', cmc: 2 },
+    { name: "Teferi's Protection", type_line: 'Instant', color_identity: ['W'], cmc: 3, oracle_text: "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out. (While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)\nExile Teferi's Protection." },
+    { name: 'Flawless Maneuver', type_line: 'Instant', color_identity: ['W'], cmc: 3, oracle_text: 'If you control a commander, you may cast this spell without paying its mana cost.\nCreatures you control gain indestructible until end of turn.' },
+  ];
+  PROT.forEach(put);
+  for (const c of PROT) assert.equal(isProtection(card(c.name)), true, c.name);
+  // A creature that only protects itself, removal, and an Equipment's Treasure text are not protection.
+  assert.equal(isProtection({ name: 'Carnage Tyrant', type_line: 'Creature — Dinosaur', oracle_text: "This spell can't be countered.\nTrample, hexproof" }), false);
+  assert.equal(isProtection(card('Swords to Plowshares')), false);
+  assert.equal(isProtection(card('Mjölnir, Storm Hammer')), false);
+  const pool = [...POOL, ...PROT.map((c, i) => ({ name: c.name, decks: 120 - i * 10, of: 200, synergy: 0.01 }))];
+  const avg = [...AVG, ...PROT.map(c => ({ qty: 1, name: c.name }))];
+  const core = buildCore({ ...base, pool, avgEntries: avg, loved: [], gems: [], defining: [] });
+  assert.deepEqual(core.cards.filter(c => c.group === 'Protection').map(c => c.name), PROT.map(c => c.name));
+  assert.match(core.cards.find(c => c.name === 'Lightning Greaves').reason, /^Protection · keeps your creatures safe, in the average deck · in 60% of Equipment decks/);
+  assert.deepEqual(core.protection, { got: 4, want: 4 });
+  assert.equal(core.total, 99);
 });
