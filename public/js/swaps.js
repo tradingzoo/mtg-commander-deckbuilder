@@ -282,6 +282,7 @@ export function suggestSwaps(input) {
   const ownLine = (c) => {
     if (tribe && CHOSEN_TYPE.test(textOf(c))) return `Name ${tribe}: it works for your ${tribeCount} ${tribePlural}.`;
     if (tribe && c.card && new RegExp(`\\b${tribe}\\b`).test(c.card.type_line || '')) return `A ${tribe}: ${cmdrShort} counts it, like your ${tribeCount} other ${tribePlural}.`;
+    if (isEngine(c)) return `It makes ${cmdrShort}'s attacks count more (an extra combat, a doubled trigger or doubled damage).`;
     if (c.type === 'Land') return 'A land for a list that runs fewer than the average.';
     return '';
   };
