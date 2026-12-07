@@ -131,3 +131,57 @@ test('autocomplete', async () => {
   const short = await call(autocomplete, { url: '/api/autocomplete?q=k' });
   assert.deepEqual(short.body.names, []);
 });
+
+test('edhrec: a direction goes between the bracket and the budget, and brings themes and card stats', async () => {
+  calls.length = 0;
+  const r = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&theme=goblins' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.theme, 'goblins');
+  assert.equal(r.body.commander.num_decks, 4100);
+  assert.deepEqual(r.body.themes.map(t => t.slug), ['goblins', 'tokens', 'go-wide', 'aristocrats', 'burn'], 'junk theme row dropped');
+  assert.equal(r.body.cards.find(c => c.name === 'Goblin Chieftain').decks, 3690);
+  assert.equal(r.body.cards.filter(c => c.name === 'Skullclamp').length, 1, 'a card listed twice comes once');
+  assert.equal(r.body.cards[0].list, 'High Synergy Cards');
+  assert.equal(r.body.edhrec_url, 'https://edhrec.com/average-decks/krenko-mob-boss/goblins');
+  // Order EDHREC accepts: {slug}/{bracket}/{theme}/{budget}.
+  calls.length = 0;
+  await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&bracket=core&theme=goblins&budget=budget' });
+  assert.ok(calls.some(c => c.url.endsWith('/pages/average-decks/krenko-mob-boss/core/goblins/budget.json')));
+  assert.ok(calls.some(c => c.url.endsWith('/pages/commanders/krenko-mob-boss/core/goblins/budget.json')));
+});
+
+test('edhrec: no direction still lists themes; older taglinks shape works', async () => {
+  const r = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss' });
+  assert.equal(r.body.theme, '');
+  assert.equal(r.body.themes[0].value, 'Goblins');
+  assert.ok(r.body.cards.length >= 15);
+  const b = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&theme=burn' });
+  assert.equal(b.body.themes.length, 5);
+  assert.equal(b.body.commander.num_decks, 8);
+});
+
+test('edhrec: bad and unknown directions', async () => {
+  const bad = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&theme=Bad%20Theme!' });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.error, 'Unknown direction.');
+  // EDHREC answers 403 for a direction it doesn't have.
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).includes('/zombies') ? new Response('Forbidden', { status: 403 }) : real(url, init));
+  try {
+    const r = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&bracket=core&theme=zombies' });
+    assert.equal(r.status, 404);
+    assert.equal(r.body.theme, 'zombies');
+    assert.match(r.body.error, /no "zombies" decks for this commander with those filters\. Pick another direction, or All decks\./);
+  } finally { globalThis.fetch = real; }
+});
+
+test('edhrec: a direction page with no decks at these filters (only the commander line) is a 404', async () => {
+  const real = globalThis.fetch;
+  const empty = { deck: { commander_v2: [['Krenko, Mob Boss', 1]], cards: {} }, container: { json_dict: { card: { name: 'Krenko, Mob Boss' } } } };
+  globalThis.fetch = async (url, init) => (String(url).includes('/core/goblins') ? new Response(JSON.stringify(empty), { status: 200 }) : real(url, init));
+  try {
+    const r = await call(edhrec, { url: '/api/edhrec?slug=krenko-mob-boss&bracket=core&theme=goblins' });
+    assert.equal(r.status, 404);
+    assert.match(r.body.error, /no "goblins" decks/);
+  } finally { globalThis.fetch = real; }
+});
