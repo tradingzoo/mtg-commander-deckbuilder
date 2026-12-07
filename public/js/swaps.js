@@ -134,8 +134,8 @@ const band = (c) => Math.floor(Math.max(0, c.synergy || 0) * 10 + 1e-9);
 // card fewer decks play, so the adds lean to what the table won't expect rather than the most-played card.
 const INTERACT = ['Removal', 'Board wipes', 'Counterspells'];
 const LAND_HELP = /\bsearch your library for [^.]*\blands?\b/i;
-// "A deck can have any number of cards named Relentless Rats."
-const ANY_NUMBER = /\bA deck can have any number of cards named\b/i;
+// "A deck can have any number of cards named Relentless Rats." / "A deck can have up to seven cards named Seven Dwarves."
+const ANY_NUMBER = /\bA deck can have (?:any number|up to [a-z]+) (?:of )?cards named\b/i;
 // "This spell costs {1} less to cast for each …" (Blasphemous Act): its mana value says nothing about when it comes.
 const CHEAPENS = /\bcosts? [^.]*\bless to cast\b/i;
 const interactive = (c) => (c.roles.some(r => INTERACT.includes(r)) ? 1 : 0);
@@ -158,12 +158,19 @@ const ROLE_VERB = {
 const quoteOf = (t) => (t.length > 140 ? t.slice(0, 137).replace(/\s+\S*$/, '') + '…' : t);
 // A role quote too long to show whole keeps its end, where the effect is ("… create that many Treasure tokens."),
 // after its trigger when it has one.
-const quoteRole = (t) => {
+// When the end alone no longer says the role (Smuggler's Share: the draw is at the start, the Treasure at the end),
+// the start is kept instead.
+const quoteRole = (t, card = null, role = null) => {
   if (t.length <= 140) return t;
   const m = /^(.*?, … )(.*)$/.exec(t);
   const head = m ? m[1] : '…';
   const rest = m ? m[2] : t;
-  return head + rest.slice(-(139 - head.length)).replace(/^\S*\s+/, '');
+  const end = head + rest.slice(-(139 - head.length)).replace(/^\S*\s+/, '');
+  if (!card || !role) return end;
+  const says = (q) => rolesOf({ ...card, oracle_text: q.replace(/…/g, ' '), card_faces: undefined }).has(role);
+  if (says(end)) return end;
+  const start = quoteOf(t);
+  return says(start) ? start : end;
 };
 // The ability of a card's own rules text that gives it a role (reminder text left out), or ''. Each ability is
 // classified on its own, so the quote is the line that does the work ("Whenever equipped creature deals combat
@@ -206,7 +213,7 @@ const doesLine = (c, role) => {
     const first = text.split('\n')[0].replace(/\btarget\b/g, 'each');
     return `${ROLE_VERB[role]} when overloaded: "${quoteOf(first)}"`;
   }
-  return said ? `${ROLE_VERB[role]}: "${quoteRole(said)}"` : ROLE_DOES[role];
+  return said ? `${ROLE_VERB[role]}: "${quoteRole(said, c.card, role)}"` : ROLE_DOES[role];
 };
 export const LESS_PLAYED = 0.25;   // under this share of the commander's decks, an add is marked "less played"
 // Fewer decks first; a card EDHREC does not list (a basic land, or no numbers) comes after every listed one.
@@ -372,7 +379,9 @@ export function suggestSwaps(input) {
       .find(l => l && !/^\{T\}: Add\b/.test(l) && !/^(?:This land|[^.]*) enters tapped\.?$/.test(l) && !/\benters tapped\b/.test(l));
     if (more) return `A land that does more than make mana: "${quoteOf(more)}"`;
     // A dual land: its colours, and when it comes in untapped, in its own words.
-    const colours = [...new Set((textOf(c).match(/\{[WUBRGC]\}/g) || []))].join(' or ');
+    const COLOUR = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colourless' };
+    const cs = [...new Set((textOf(c).match(/\{[WUBRGC]\}/g) || []).map(x => COLOUR[x[1]]))];
+    const colours = cs.length ? `${cs.join(' or ')} mana` : '';
     const when = textOf(c).split('\n').map(l => l.trim()).find(l => /\benters tapped unless\b/.test(l));
     return `A land for a list that runs fewer than the average${colours ? `, making ${colours}` : ''}${when ? `: "${quoteOf(when)}"` : '.'}`;
   };
@@ -389,7 +398,7 @@ export function suggestSwaps(input) {
     // 1. What the card does, in its own words, for the row it is listed under (an idea: its main role).
     let does = '';
     if (row && ROLE_VERB[row]) does = doesLine(c, row);
-    else if (row && rows[row]?.kind === 'type' && other) does = `${cap(ONE[row])} that ${ROLE_VERB[other].replace(/^It /, '')}: "${quoteRole(roleSentence(c.card, other))}"`;
+    else if (row && rows[row]?.kind === 'type' && other) does = `${cap(ONE[row])} that ${ROLE_VERB[other].replace(/^It /, '')}: "${quoteRole(roleSentence(c.card, other), c.card, other)}"`;
     else if (!row && other) does = doesLine(c, other);
     if (!does && c.type === 'Land') does = landLine(c);
     if (!does) {
@@ -739,7 +748,9 @@ export function suggestSwaps(input) {
     const before = snapshot();
     // A second copy of a card that is not a basic land breaks the one-copy rule: it goes first, at any size, and an
     // add may then fill its slot. A card whose text allows any number of copies is left alone.
-    const dup = mainCards.find(c => !cmdr.has(c.key) && !c.basic && c.qty - c.cutQty > 1 && !ANY_NUMBER.test(textOf(c)));
+    // Not a card the player kept (Keep means "leave it"), and not a name the app could not find (no card to read).
+    const dup = mainCards.find(c => !cmdr.has(c.key) && !c.basic && c.type !== 'Other' && rows[c.type] && !keep.has(c.key)
+      && c.qty - c.cutQty > 1 && !ANY_NUMBER.test(textOf(c)));
     if (dup && !full(cuts, dup)) {
       const o = { c: dup, tier: 9, extraRole: null };
       applyCut(o);
@@ -844,7 +855,18 @@ export function suggestSwaps(input) {
     const why = b || (open.has(c.key) ? 'gap' : c.type === 'Land' ? 'land' : now(c.type) < 0 ? 'type' : 'count');
     found.add(GROUP[why] || why);
   }
-  const blocked = Object.keys(WHY_NOT).filter(k => found.has(k) && WHY_NOT[k]).map(k => WHY_NOT[k]);
+  // A card that would otherwise have gone (no role, nothing ties it to the commander, not in the average list) is
+  // named beside the hold that keeps it, so "your Artifacts plan" says which card it keeps (Devastating Onslaught).
+  const loose = (c) => !c.roles.length && !LAND_HELP.test(textOf(c)) && c.type !== 'Land' && untied(c);
+  const keeps = {};
+  for (const c of mainCards) {
+    if (cmdr.has(c.key) || c.cutQty >= 1 || !loose(c)) continue;
+    const b = blockedBy(c, total() > target ? 0 : 1);
+    const g = GROUP[b] || b;
+    if (['plan', 'tribe', 'engine', 'type'].includes(g)) (keeps[g] = keeps[g] || []).push(c.name.split(' // ')[0]);
+  }
+  const named = (k) => keeps[k] && keeps[k].length ? ` (${keeps[k].length > 2 ? `${keeps[k].slice(0, 2).join(', ')} and more` : keeps[k].join(' and ')})` : '';
+  const blocked = Object.keys(WHY_NOT).filter(k => found.has(k) && WHY_NOT[k]).map(k => WHY_NOT[k] + named(k));
   // Cards nothing holds but that have no reason of their own to go (a role, a tie to the commander, a place in the
   // average list): a card type count alone never makes one go.
   const unforced = found.has('count');
@@ -928,6 +950,26 @@ export function suggestSwaps(input) {
         return { kind: 'couldgo', soft: true, name: c.name, key: c.key, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
           share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why };
       });
+    // Still nothing: name the loosest cards kept only by the deck's plan or a short card type (Devastating Onslaught
+    // under Artifacts), saying what keeps each. Never a favourite, Keep, Game Changer, staple, protection, Dwarf,
+    // engine, answer, planeswalker or a spell with a land on its back; never one that would leave a row 2 short.
+    if (!couldGo.length) {
+      couldGo = mainCards
+        .filter(c => softGo(c) && ['plan', 'type'].includes(heldBy(c)) && !LAND_HELP.test(textOf(c))
+          && c.roles.every(r => now(r) - 1 > -GAP) && (!rows[c.type] || now(c.type) - 1 > -GAP)
+          && c.type !== 'Planeswalker' && !/\/\/.*\bLand\b/.test(c.card.type_line || '')
+          && !c.roles.some(r => INTERACT.includes(r)))
+        .map(c => ({ c, rank: [c.roles.length ? 0 : 1, untied(c) ? 1 : 0, -(c.synergy || 0)] }))
+        .sort(byRank).slice(0, 3)
+        .map(({ c }) => {
+          const held = heldBy(c);
+          const hold = held === 'plan' && plan ? `Only your ${plan.value} ${plan.word} keep${plan.plans && plan.plans.length > 1 ? '' : 's'} it` : `Only a short card type keeps it (${rowLine(c.type, true).replace(/\.$/, '')})`;
+          const what = ownWhy(c, null)[0] || '';
+          const why = [`${hold}.${what ? ` ${what}` : ''}`];
+          return { kind: 'couldgo', soft: true, held, name: c.name, key: c.key, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
+            share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why };
+        });
+    }
     couldGoSoft = couldGo.length > 0;
     for (const x of couldGo) settle(x);
   }

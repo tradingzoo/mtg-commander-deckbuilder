@@ -929,6 +929,28 @@ test('a second copy of a non-basic card goes first, at any size, and says why', 
   assert.ok(!swaps({ ...O, main: ['8 Mountain', '1 Sol Ring', '1 Lightning Bolt', '1 Mind Stone'] }).cuts.some(c => c.dup));
 });
 
+test('a doubled card the player kept stays, and a doubled name the app cannot find does not break the block', () => {
+  const O = { identity: ['R'], target: 10, avg: ['6 Mountain', '1 Sol Ring', '1 Mind Stone', '1 Arcane Signet', '1 Lightning Bolt'],
+    main: ['6 Mountain', '1 Sol Ring', '1 Lightning Bolt', '2 Lightning Greaves', '1 Mind Stone'] };
+  // Keep on the extra copy: it is no longer cut.
+  const kept = swaps({ ...O, keep: ['Lightning Greaves'] });
+  assert.ok(!kept.cuts.some(c => c.name === 'Lightning Greaves'), names(kept.cuts).join(', '));
+  // Two copies of a name with no card behind it: no error, and it is not cut as a copy.
+  const unknown = swaps({ ...O, main: ['6 Mountain', '1 Sol Ring', '1 Lightning Bolt', '1 Lightning Greaves', '1 Mind Stone', '2 Qwxzy Plonkbeard'] });
+  assert.ok(!unknown.cuts.some(c => c.dup), names(unknown.cuts).join(', '));
+});
+
+test('a card whose text allows up to N copies (Seven Dwarves) is not cut as a doubled card', () => {
+  const base = CARD_MAP.get('lightning greaves');
+  CARD_MAP.set('seven dwarves', { ...base, name: 'Seven Dwarves', type_line: 'Creature — Dwarf', mana_cost: '{1}{R}', cmc: 2,
+    oracle_text: 'Seven Dwarves gets +1/+1 for each other creature named Seven Dwarves you control.\nA deck can have up to seven cards named Seven Dwarves.' });
+  try {
+    const r = swaps({ identity: ['R'], target: 10, avg: ['6 Mountain', '1 Sol Ring', '1 Mind Stone', '1 Arcane Signet', '1 Lightning Bolt'],
+      main: ['6 Mountain', '1 Sol Ring', '3 Seven Dwarves'] });
+    assert.ok(!r.cuts.some(c => c.dup), names(r.cuts).join(', '));
+  } finally { CARD_MAP.delete('seven dwarves'); }
+});
+
 test('one card over: one cut for size, then the same rules as at the right size', () => {
   // W1 plus Final Fortune: 21 cards for 20. One card goes for size; every other cut is one W1 makes at 20 cards.
   const at = swaps(W1);

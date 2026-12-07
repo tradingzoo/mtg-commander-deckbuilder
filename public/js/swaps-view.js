@@ -273,17 +273,19 @@ function list(kind, items, r) {
     </div>`).join('');
   return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
     <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
-    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? `Your list is over size, so ${r.size.over === 1 ? 'one has' : 'some have'} to go.` : 'Each one makes room for an add.'} Keep takes a card off.${r.plan ? ` Cards that fit your ${esc(r.plan.value)} ${r.plan.word} stay${r.plan.mixed ? ' (the one you picked, and what your list uses most)' : r.plan.picked ? '' : ` (the direction${r.plan.plans.length > 1 ? 's' : ''} your list uses most)`}.` : ''}${r.tribe ? ` So do your ${esc(r.tribePlural)}: ${esc(r.cmdrShort || 'your commander')} counts them.` : ''}${favLine()}`
+    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? `Your list is over size, so ${r.size.over === 1 ? 'one has' : 'some have'} to go.` : 'Each one makes room for an add.'} Keep takes a card off.${r.plan ? ` Cards that fit your ${esc(r.plan.value)} ${r.plan.word} stay${r.plan.mixed ? ' (the one you picked, and what your list uses most)' : r.plan.picked ? '' : ` (the direction${r.plan.plans.length > 1 ? 's' : ''} your list uses most)`}.` : ''}${r.tribe ? ` So do your ${esc(r.tribePlural)}: ${esc(r.cmdrShort || 'your commander')} counts them.` : ''}${favLine(r)}`
     : `${ctx.deck.side.length ? 'Your sideboard gets no head start; a card from it says so. ' : ''}Skip brings the next card.`}</p>
     ${groups}
   </section>`;
 }
 
 // Names the favourites this list runs, so the page says why they never show as cuts.
-function favLine() {
+function favLine(r) {
   const mine = new Set(ctx.deck.main.map(e => swapKey(e.name)));
   const fav = favourites().filter(n => mine.has(swapKey(n)));
-  return fav.length ? ` Your favourites never show here: ${fav.map(n => n.split(',')[0]).join(', ')}.` : '';
+  // A doubled favourite's extra copy does go (one of each card): say so rather than "never".
+  const dupFav = fav.some(n => (r?.cuts || []).some(x => x.dup && swapKey(x.name) === swapKey(n)));
+  return fav.length ? ` Your favourites ${dupFav ? 'stay (only a second copy of one goes)' : 'never show here'}: ${fav.map(n => n.split(',')[0]).join(', ')}.` : '';
 }
 
 function hiddenButton(r) {
@@ -332,7 +334,7 @@ function draw() {
   const couldGo = r.couldGo?.length ? `<section class="swap-list cut swap-could-go" aria-labelledby="swaps-could-go">
     <h3 id="swaps-could-go" tabindex="-1">Could go <span class="swap-qty">${r.couldGo.length}</span></h3>
     <p class="swap-lead">${r.couldGoSoft
-      ? `Your list is still over ${r.size.target}, and every card left has a reason to stay. ${r.couldGo.length === 1 ? 'This one has the weakest' : 'These have the weakest'}: each says what it would leave short. Pick one, or any card you like.`
+      ? `Your list is still over ${r.size.target}, and every card left has a reason to stay. ${r.couldGo.length === 1 ? 'This one has the weakest' : 'These have the weakest'}: each says ${r.couldGo.some(x => x.held) ? 'what keeps it' : 'what it would leave short'}. Pick one, or any card you like.`
       : `Your list is still over ${r.size.target}, and no ${r.cuts.length ? 'other ' : ''}card stood out to go. ${r.couldGo.length === 1 ? `This one is off your plan${r.tribe ? ` and is not a ${esc(r.tribe)}` : ''}: pick it, or any card you like.` : `These are off your plan${r.tribe ? ` and are not ${esc(r.tribePlural)}` : ''}: pick one, or any card you like.`}`} Keep takes a card off.</p>
     <ul class="swap-rows">${r.couldGo.map(x => row(x)).join('')}</ul>
   </section>` : '';
