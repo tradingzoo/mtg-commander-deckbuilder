@@ -3,7 +3,7 @@
 // Compare shows its own result first: nothing here holds it up, and a failure here only shows a message.
 import { lookup, slugify } from './classify.js';
 import { bracketById } from './brackets.js';
-import { suggestSwaps, findGaps, frameOf, grouped, swapsText, swapKey, countLine, leftoverLines, quietLine, LABELS } from './swaps.js';
+import { suggestSwaps, findGaps, frameOf, grouped, swapsText, swapKey, countLine, leftoverLines, quietLine, LABELS, costWords } from './swaps.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -236,7 +236,7 @@ function row(s, seen = null) {
   const act = s.kind === 'cut' || s.kind === 'couldgo' ? 'keep' : 'skip';
   // A spell that costs less as the game goes on (Blasphemous Act) says so beside its mana value.
   const cheaper = /\bcosts? [^.]*\bless to cast\b/i.test(s.card?.oracle_text || '');
-  const meta = [s.type, s.type === 'Land' ? '' : `${s.cmc} mana${cheaper ? ', costs less' : ''}`, ...s.roles.map(r => ROLE_ONE[r] || r)].filter(Boolean);
+  const meta = [s.type, s.type === 'Land' ? '' : `${costWords(s)} mana${cheaper ? ', costs less' : ''}`, ...s.roles.map(r => ROLE_ONE[r] || r)].filter(Boolean);
   let vt = 'sw-' + swapKey(s.name).replace(/[^a-z0-9]+/g, '-');
   while (used.has(vt)) vt += '-x';
   used.add(vt);

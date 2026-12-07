@@ -1133,3 +1133,11 @@ test('a row an extra copy\'s cut leaves 2 short is offered the same fill cards a
     assert.match(leftoverLines(dup).join(' '), /Still short: Removal \(2 more\), Instants \(2 more\)\. Cards that would fill them are below/);
   }
 });
+
+test('a card with X in its cost shows the X, not its mana value alone', async () => {
+  const { costWords } = await import('../public/js/swaps.js');
+  assert.equal(costWords({ cmc: 2, card: { mana_cost: '{X}{1}{R}' } }), 'X+2');        // Spiteful Banditry
+  assert.equal(costWords({ cmc: 1, card: { mana_cost: '{X}{X}{R}' } }), '2X+1');       // Devastating Onslaught
+  assert.equal(costWords({ cmc: 3, card: { mana_cost: '{1}{R}{W}' } }), '3');
+  assert.equal(costWords({ cmc: 0, card: { mana_cost: '{X}' } }), 'X');
+});

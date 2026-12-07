@@ -1116,3 +1116,13 @@ export function swapsText(result) {
   if (result.adds.length) out.push(...(out.length ? [''] : []), 'Add', ...result.adds.map(line));
   return out.join('\n');
 }
+
+// A spell with X in its cost says so ("X+2 mana" for Spiteful Banditry, "2X+1" for Devastating Onslaught): its mana
+// value alone (2) would undersell it.
+export const costWords = (s) => {
+  const cost = s.card?.mana_cost || s.card?.card_faces?.[0]?.mana_cost || '';
+  const xs = (cost.match(/\{X\}/g) || []).length;
+  if (!xs) return String(s.cmc);
+  const x = xs === 1 ? 'X' : `${xs}X`;
+  return s.cmc ? `${x}+${s.cmc}` : x;
+};
