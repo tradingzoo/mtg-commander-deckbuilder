@@ -88,7 +88,9 @@ function analyze(entries, commanders) {
 // It is not awaited, so Compare and a new search show their own result first.
 function swaps() {
   showSwaps(state.mine && state.mineDeck
-    ? { data: state.commander, avg: state.avg, mine: state.mine, deck: state.mineDeck, cards: cardCache, loadCards, api, note: state.themeNote || '' }
+    ? { data: state.commander, avg: state.avg, mine: state.mine, deck: state.mineDeck, cards: cardCache, loadCards, api, note: state.themeNote || '',
+        // With a direction picked: all decks' card numbers (the page already has them), for the tie test.
+        allCards: Array.isArray(state.all?.data?.cards) ? state.all.data.cards : [] }
     : null);
 }
 

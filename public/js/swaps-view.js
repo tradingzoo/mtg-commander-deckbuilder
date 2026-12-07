@@ -66,7 +66,7 @@ function compute() {
   const { data, avg, mine, deck, cards } = ctx;
   const m = memory();
   return suggestSwaps({
-    avg, mine, main: deck.main, side: deck.side, pool: pool?.cards || [], cards, ...frame(),
+    avg, mine, main: deck.main, side: deck.side, pool: pool?.cards || [], allPool: ctx.allCards || [], cards, ...frame(),
     bracket: bracketById(data.bracket), keep: m.keep, skip: m.skip, always: favourites(),
     theme: theme(), themes: Array.isArray(data.themes) ? data.themes : [],
   });

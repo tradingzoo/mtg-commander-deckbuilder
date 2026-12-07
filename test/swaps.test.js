@@ -25,12 +25,12 @@ const names = (list) => list.map(s => (s.qty > 1 ? `${s.qty} ${s.name}` : s.name
 // One deck against one average list, put together the way the page does it.
 // The default commander counts no creature type of its own (Godo names Samurai, not Humans or Barbarians), so the
 // Goblins in these test lists can be cut; the tribe test below uses Krenko, who counts his Goblins.
-function swaps({ avg, main, side = [], commander = 'Godo, Bandit Warlord', pool = [], identity = ['R'], bracket = null, target, keep = [], skip = [], always = [], theme = null, themes = [] }) {
+function swaps({ avg, main, side = [], commander = 'Godo, Bandit Warlord', pool = [], identity = ['R'], bracket = null, target, keep = [], skip = [], always = [], theme = null, themes = [], allPool = [] }) {
   const mainE = parse(main);
   const a = summarize(parse(avg), CARD_MAP, commander);
   const m = summarize(mainE, CARD_MAP, commander);
   m.signals = bracketSignals([{ qty: 1, name: commander }, ...mainE], CARD_MAP, lookup);
-  return suggestSwaps({ avg: a, mine: m, main: mainE, side: parse(side), commanders: [commander], pool, cards: CARD_MAP, identity, bracket, target, keep, skip, always, theme, themes });
+  return suggestSwaps({ avg: a, mine: m, main: mainE, side: parse(side), commanders: [commander], pool, cards: CARD_MAP, identity, bracket, target, keep, skip, always, theme, themes, allPool });
 }
 
 // ---------- the cards themselves ----------
@@ -108,9 +108,10 @@ test('cuts: from the row 2 over first, a card with no role first, then the lowes
   assert.deepEqual(names(r.cuts), ['Bonesplitter', 'Loxodon Warhammer', 'Shared Animosity']);
   // A cut with no role is grouped under "To make room": a card type count is never its heading.
   assert.equal(r.cuts[0].group, 'room');
-  // Its own reason leads (no role, no tie to Godo); the count only says which row it comes from.
+  // Its own reason leads (no role; the tie test decides but its popularity words are not shown); the count only
+  // says which row it comes from.
   assert.deepEqual(r.cuts[0].why, [
-    `To make room for Chaos Warp. It fills no role, and Godo's decks run it no more than other decks do. What it does: "Equipped creature gets +2/+0."`,
+    `To make room for Chaos Warp. It fills no role. What it does: "Equipped creature gets +2/+0."`,
     'Artifacts: 5 now, 3 after the swaps, the average runs 3.',
     '10% of 1,000 decks with this commander run it, against 20% of all decks in these colours.',
   ]);
@@ -124,7 +125,7 @@ test('cuts: the lowest synergy goes first, never the lowest share of decks', () 
   const c = r.cuts.find(x => x.name === 'Shared Animosity');
   assert.equal(c.group, 'room');
   // Its reason, then what it does in its own words, so the player sees what goes.
-  assert.match(c.why[0], /^To make room for Goblin Bombardment\. It fills no role, and Godo's decks run it no more than other decks do\. What it does: "Whenever a creature you control attacks/);
+  assert.match(c.why[0], /^To make room for Goblin Bombardment\. It fills no role\. What it does: "Whenever a creature you control attacks/);
   assert.equal(c.why[1], 'Enchantments: still 2 after the swaps, the average runs 2.');
   assert.ok(!names(r.cuts).includes('Impact Tremors'));
 });
@@ -453,15 +454,18 @@ test('wipes: a creature wipe beats Ori even when Ori, a creature, also fills a c
   assert.equal(r.adds[0].name, 'Settle the Wreckage', names(r.adds).join(', '));
 });
 
-test('over size, when no card has a reason of its own, the least tied cards are offered with what they do', () => {
+test('over size, when no card has a reason of its own, a card whose going leaves no row under the average is cut', () => {
   // Tutors 2 against 0, two over: nothing is cut for the tutor count, but the list has to get to size, so the cards
   // nothing holds are named: each says nothing else stood out, and what it does in its own words.
   const r = swaps({ target: 5, identity: ['R', 'W'], avg: ['4 Mountain', '1 Goblin Chieftain', '1 Lightning Bolt'], main: ['4 Mountain', '1 Siege-Gang Commander', '1 Goblin Matron', "1 Steelshaper's Gift"] });
-  // Both are tutors: a card with a role is never cut by itself, so both are offered under "Could go" instead.
-  assert.deepEqual(names(r.cuts), []);
-  assert.equal(r.couldGo.length, 2, r.couldGo.map(c => c.name).join(', '));
-  for (const c of r.couldGo) assert.match(c.why[0], /^Off your plan\. It finds a card: ".*"/, c.why[0]);
-  assert.ok(!r.couldGo.some(c => /You run|now, \d+ after/.test(c.why[0])), r.couldGo.map(c => c.why[0]).join(' | '));
+  // Both are tutors, 2 against 0: nothing else can go, and cutting them leaves no row under the average, so both
+  // are named as size cuts (a real cut, not "pick yourself"), each saying so and what it does.
+  assert.equal(r.cuts.length, 2, names(r.cuts).join(', '));
+  for (const c of r.cuts) {
+    assert.equal(c.spare, true);
+    assert.match(c.why[0], /^Nothing else stood out, and this one leaves no row under the average\. It is a tutor \(Tutors: .*\)\. It finds a card: ".*"/, c.why[0]);
+  }
+  assert.deepEqual(r.couldGo, []);
 });
 
 test('cuts: never from a card type the list runs under the average on (the adds may be filling it)', () => {
@@ -572,7 +576,7 @@ test('adds: inside a synergy step, a card that interacts comes first, then the c
   assert.equal(r.find(s => s.name === 'Chaos Warp').lessPlayed, false);
 });
 
-test('cuts: a role surplus is a count, so no card of it is cut, at the right size or over it', () => {
+test('cuts: a role surplus is a count, so no card of it is cut at the right size; over size one may go when that leaves no row under the average', () => {
   // Tutors 2 against 0, removal 0 against 2, right size: both tutors stay (Tezzeret as zac's 7th tutor), and the
   // removal is offered for the player to pick a cut.
   const base = { target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'],
@@ -581,11 +585,13 @@ test('cuts: a role surplus is a count, so no card of it is cut, at the right siz
   assert.deepEqual(names(r.cuts), []);
   assert.deepEqual(r.options.map(o => o.key), ['Removal']);
   assert.deepEqual(r.couldGo, []);
-  // One over: a card has to go, but never for the tutor count and never a card with a role by itself: the tutors
-  // are offered under "Could go" for the player to pick.
+  // One over: a card has to go. Nothing has a reason of its own, so one tutor goes because its going leaves tutors
+  // still at or above the average (1 against 0); it says so, and the list is then at size.
   const over = swaps({ ...base, target: 5 });
-  assert.deepEqual(names(over.cuts), []);
-  assert.deepEqual(over.couldGo.map(c => c.name).sort(), ['Goblin Matron', "Steelshaper's Gift"]);
+  assert.equal(over.cuts.length, 1);
+  assert.ok(['Goblin Matron', "Steelshaper's Gift"].includes(over.cuts[0].name));
+  assert.match(over.cuts[0].why[0], /leaves no row under the average/);
+  assert.deepEqual(over.couldGo, []);
 });
 
 // ---------- the plan (a direction) ----------
@@ -885,7 +891,20 @@ test('a card EDHREC does not list counts as untied only from 100+ decks (a 43-de
   const big = swaps({ ...base, pool: [played('Lightning Bolt', 0.5, 0.1, 200), played('Chaos Warp', 0.5, 0.1, 200)] });
   const b = big.cuts.find(c => c.name === 'Bonesplitter');
   assert.ok(b, names(big.cuts).join(', '));
-  assert.match(b.why[0], /EDHREC does not list it among Godo's cards/);
+  assert.match(b.why[0], /It fills no role/);
+  assert.doesNotMatch(b.why[0], /EDHREC|decks run it/);   // never a popularity line as the reason
+});
+
+test('a small direction borrows all decks\' numbers for the tie test, so a card goes the same way in every direction', () => {
+  // Bonesplitter fills no role. The 43-deck direction cannot say it is untied; all 200 decks can (not listed there).
+  const base = { target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'], main: ['5 Mountain', '1 Bonesplitter'],
+    pool: [played('Lightning Bolt', 0.5, 0.1, 43), played('Chaos Warp', 0.5, 0.1, 43)] };
+  assert.ok(!names(swaps(base).cuts).includes('Bonesplitter'));
+  const withAll = swaps({ ...base, allPool: [played('Lightning Bolt', 0.5, 0.1, 200), played('Chaos Warp', 0.5, 0.1, 200)] });
+  assert.ok(names(withAll.cuts).includes('Bonesplitter'), names(withAll.cuts).join(', '));
+  // A card all decks DO tie to the commander stays in the small direction too.
+  const tied = swaps({ ...base, allPool: [played('Bonesplitter', 0.4, 0.2, 200), played('Lightning Bolt', 0.5, 0.1, 200)] });
+  assert.ok(!names(tied.cuts).includes('Bonesplitter'), names(tied.cuts).join(', '));
 });
 
 test('one card over: one cut for size, then the same rules as at the right size', () => {

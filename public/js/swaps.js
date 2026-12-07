@@ -229,6 +229,7 @@ const byRank = (x, y) => (better(x.rank, y.rank) ? -1 : better(y.rank, x.rank) ?
 //   main, side    the pasted deck: [{ qty, name }]
 //   commanders    every commander name (searched and pasted): never suggested either way
 //   pool          EDHREC's commander page: [{ name, decks, of, synergy }]
+//   allPool       the same for all decks, when pool is one direction's page (optional)
 //   cards         Map(lowercase name -> card from /api/cards)
 //   identity      the commander's colour identity, e.g. ['R', 'W'] (null when unknown)
 //   bracket       the chosen bracket from brackets.js (null for "All decks")
@@ -263,6 +264,11 @@ export function suggestSwaps(input) {
     if (!stats.has(k) && p.of > 0) stats.set(k, { decks: p.decks, of: p.of, share: p.decks / p.of, synergy: Number(p.synergy) || 0 });
   }
   const withStats = (c) => ({ ...c, ...(stats.get(c.key) || { share: null }) });
+  // All decks' numbers, when a direction is picked: a direction of 43 decks cannot say a card is untied, but all of
+  // the commander's decks can, so the same card goes in every direction (The Queen of Dale on zac's 6 Dec list).
+  const allStats = new Map();
+  for (const p of input.allPool || []) { const k = key(p.name); if (!allStats.has(k) && p.of > 0) allStats.set(k, Number(p.synergy) || 0); }
+  const allSample = Math.max(0, ...(input.allPool || []).map(p => p.of || 0));
   const rowsFor = (c) => [...c.roles, c.type].filter(k => rows[k]);   // every row a card counts in
 
   // The pasted main deck, by card.
@@ -553,7 +559,9 @@ export function suggestSwaps(input) {
   // colours, or does not list it at all from a sample big enough to say so (100+ decks; a theme of 43 decks is not).
   // A card of the average list is always tied.
   // With no EDHREC numbers at all (offline), only the card's role and the average list can speak.
-  const untied = (c) => !inAvg.has(c.key) && (c.share != null ? (c.synergy || 0) <= 0 : !stats.size || sample >= TIE_SAMPLE);
+  const untied = (c) => !inAvg.has(c.key) && (c.share != null ? (c.synergy || 0) <= 0
+    : !stats.size || sample >= TIE_SAMPLE
+      || (allSample >= TIE_SAMPLE && (allStats.has(c.key) ? allStats.get(c.key) <= 0 : true)));
   // Why nothing ties a card to this commander, in words ('' when that cannot be said).
   const tiedText = (c) => (!untied(c) ? '' : c.share != null ? `${cmdrShort}'s decks run it no more than other decks do`
     : stats.size && sample >= TIE_SAMPLE ? `EDHREC does not list it among ${cmdrShort}'s cards` : '');
@@ -645,7 +653,9 @@ export function suggestSwaps(input) {
     const lead = !forAdd ? '' : `To make room for ${forAdd}.`;
     // Its own reason first: how little this commander's decks use it, and, for a card with no role, that it does
     // nothing for the list's rows or plan. A count only follows, to say which row it comes from.
-    const tied = tiedText(c);
+    // The tie test decides, but its words ("Dáin's decks run it no more than other decks do") read as popularity:
+    // the reason shown is the card's own (no role, off the plans, what it does).
+    const tied = '';
     if (extraRole) {
       why.push(`${lead ? `${lead} ` : ''}It is ${ONE[extraRole]} you can spare${tied ? `, and ${tied}` : ''}.`);
       why.push(rowLine(extraRole));
@@ -687,6 +697,22 @@ export function suggestSwaps(input) {
       group: 'room', tier: 0, pick: true, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
       why: [`${off}${own ? ` ${own}` : ''}`, backing(c, stats.size)].filter(Boolean) };
   };
+  const sparePicks = () => mainCards
+    .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && c.type !== 'Planeswalker' && !heldBy(c)
+      && c.roles.every(r => now(r) - 1 >= 0) && (!rows[c.type] || now(c.type) - 1 >= 0)
+      && !(rows.Land && now('Land') < 0 && LAND_HELP.test(textOf(c))))
+    // A card that does one thing first: a card of many abilities is more than the row it is counted in, and a
+    // planeswalker never goes this way (Elspeth, Storm Slayer doubles tokens as well as removing a creature).
+    .map(c => ({ c, rank: [untied(c) ? 1 : 0, -textOf(c).split('\n').filter(l => l.trim()).length, Math.min(99, ...c.roles.map(r => now(r))), -(c.synergy || 0)] }))
+    .sort(byRank);
+  const describeSpare = (c) => {
+    const r = [...c.roles].sort((a, b) => now(b) - now(a))[0];
+    const own = ownWhy(c, r || null)[0];
+    const hold = r ? `It is ${ONE[r]} (${LABELS[r]}: ${numbers(r, true, true)})` : `It is ${ONE[c.type]} (${rowLine(c.type, true).replace(/\.$/, '')})`;
+    return { kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card, gap: c.type, gapText: rowLine(c.type),
+      group: 'room', tier: 0, pick: true, spare: true, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
+      why: [`Nothing else stood out, and this one leaves no row under the average. ${hold}.${own ? ` ${own}` : ''}`, backing(c, stats.size)].filter(Boolean) };
+  };
   // A second copy of the same basic land joins its row ("2 Mountain") instead of making a new one.
   const push = (list, s, k) => {
     const had = list.find(x => x.key === k && x.group === s.group);
@@ -709,8 +735,13 @@ export function suggestSwaps(input) {
         // always gets to size. Never a card held (favourite, Keep, plan, tribe, engine, lean, protection, core).
         // Being over size is worse than one card type dropping below the average, so only a role gap stops a pick.
         const pick = sizePicks().find(x => { if (full(cuts, x.c)) return false; applyCut(x); const bad = newGap(before); undoCut(x); return !bad || rows[bad].kind === 'type'; });
-        if (!pick) { stop = cuts.length >= MAX_ROWS ? 'cap' : 'size'; break; }
-        applyCut(pick); push(cuts, describePick(pick.c), pick.c.key);
+        if (pick) { applyCut(pick); push(cuts, describePick(pick.c), pick.c.key); continue; }
+        // Still nothing: a card whose going leaves no row under the average (its roles and its type stay at or
+        // above it; an answer too, since every row of answers stays at or above the average), the one least tied
+        // to the commander. Never a card held for any reason.
+        const spare = sparePicks().find(x => { if (full(cuts, x.c)) return false; applyCut(x); const bad = newGap(before); undoCut(x); return !bad; });
+        if (!spare) { stop = cuts.length >= MAX_ROWS ? 'cap' : 'size'; break; }
+        applyCut(spare); push(cuts, describeSpare(spare.c), spare.c.key);
         continue;
       }
       const words = describeCut(o);
@@ -862,7 +893,7 @@ export function suggestSwaps(input) {
       .sort(byRank).slice(0, 3)
       .map(({ c }) => {
         const r = [...c.roles].sort((a, b) => (rows[b].mine - rows[b].avg) - (rows[a].mine - rows[a].avg))[0];
-        const tied = tiedText(c);
+        const tied = '';
         const hold = r ? `It is ${ONE[r]} (${LABELS[r]}: ${numbers(r, true)}); without it you would run ${count(r) - 1}` : LAND_HELP.test(textOf(c)) ? 'It fetches lands, and your list runs fewer lands than the average' : `It is ${ONE[c.type]} (${rowLine(c.type, true).replace(/\.$/, '')}); without it you would run ${count(c.type) - 1}`;
         const what = ownWhy(c, r || null)[0] || '';
         const why = [`${hold}${tied ? `, and ${tied}` : ''}.${what ? ` ${what}` : ''}`];
