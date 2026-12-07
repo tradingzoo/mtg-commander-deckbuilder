@@ -707,10 +707,12 @@ export function suggestSwaps(input) {
     .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && c.type !== 'Planeswalker' && !heldBy(c)
       && !/\/\/.*\bLand\b/.test(c.card.type_line || '')
       && c.roles.every(r => now(r) - 1 >= 0) && (!rows[c.type] || now(c.type) - 1 >= 0)
-      && !(rows.Land && now('Land') < 0 && LAND_HELP.test(textOf(c))))
+      && !(rows.Land && now('Land') < 0 && LAND_HELP.test(textOf(c)))
+      // His answers stay while the ones that could go are no more than the average (the same rule as at 99).
+      && !c.roles.some(r => INTERACT.includes(r) && now(r) <= (heldIn[r] || 0)))
     // A card that does one thing first: a card of many abilities is more than the row it is counted in, and a
     // planeswalker never goes this way (Elspeth, Storm Slayer doubles tokens as well as removing a creature).
-    .map(c => ({ c, rank: [untied(c) ? 1 : 0, -textOf(c).split('\n').filter(l => l.trim()).length, Math.min(99, ...c.roles.map(r => now(r))), -(c.synergy || 0)] }))
+    .map(c => ({ c, rank: [c.roles.some(r => INTERACT.includes(r)) ? 0 : 1, untied(c) ? 1 : 0, -textOf(c).split('\n').filter(l => l.trim()).length, Math.min(99, ...c.roles.map(r => now(r))), -(c.synergy || 0)] }))
     .sort(byRank);
   const describeSpare = (c) => {
     const r = [...c.roles].sort((a, b) => now(b) - now(a))[0];
@@ -718,7 +720,7 @@ export function suggestSwaps(input) {
     const hold = r ? `It is ${ONE[r]} (${LABELS[r]}: ${numbers(r, true, true)})` : `It is ${ONE[c.type]} (${rowLine(c.type, true).replace(/\.$/, '')})`;
     return { kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card, gap: c.type, gapText: rowLine(c.type),
       group: 'room', tier: 0, pick: true, spare: true, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
-      why: [`Nothing else stood out, and this one leaves no row under the average. ${hold}.${own ? ` ${own}` : ''}`, backing(c, stats.size)].filter(Boolean) };
+      why: [`Nothing else stood out, and cutting it leaves none of its own rows under the average. ${hold}.${own ? ` ${own}` : ''}`, backing(c, stats.size)].filter(Boolean) };
   };
   // A second copy of the same basic land joins its row ("2 Mountain") instead of making a new one.
   const push = (list, s, k) => {
@@ -906,7 +908,10 @@ export function suggestSwaps(input) {
     const surplus = (c) => Math.max(-99, ...c.roles.map(r => rows[r].mine - rows[r].avg));
     couldGo = mainCards
       // Never a card whose going would leave a role or its card type 2 short (Sol Ring as the only ramp).
-      .filter(c => softGo(c) && !heldBy(c) && c.roles.every(r => now(r) - 1 > -GAP) && (!rows[c.type] || now(c.type) - 1 > -GAP))
+      .filter(c => softGo(c) && !heldBy(c) && c.roles.every(r => now(r) - 1 > -GAP) && (!rows[c.type] || now(c.type) - 1 > -GAP)
+        // Not a planeswalker, a spell with a land on its back, or an answer the answers rule holds.
+        && c.type !== 'Planeswalker' && !/\/\/.*\bLand\b/.test(c.card.type_line || '')
+        && !c.roles.some(r => INTERACT.includes(r) && now(r) <= (heldIn[r] || 0)))
       .map(c => ({ c, rank: [untied(c) ? 1 : 0, surplus(c), -(c.synergy || 0)] }))
       .sort(byRank).slice(0, 3)
       .map(({ c }) => {

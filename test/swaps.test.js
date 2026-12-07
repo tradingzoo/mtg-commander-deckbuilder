@@ -463,7 +463,7 @@ test('over size, when no card has a reason of its own, a card whose going leaves
   assert.equal(r.cuts.length, 2, names(r.cuts).join(', '));
   for (const c of r.cuts) {
     assert.equal(c.spare, true);
-    assert.match(c.why[0], /^Nothing else stood out, and this one leaves no row under the average\. It is a tutor \(Tutors: .*\)\. It finds a card: ".*"/, c.why[0]);
+    assert.match(c.why[0], /^Nothing else stood out, and cutting it leaves none of its own rows under the average\. It is a tutor \(Tutors: .*\)\. It finds a card: ".*"/, c.why[0]);
   }
   assert.deepEqual(r.couldGo, []);
 });
@@ -590,7 +590,7 @@ test('cuts: a role surplus is a count, so no card of it is cut at the right size
   const over = swaps({ ...base, target: 5 });
   assert.equal(over.cuts.length, 1);
   assert.ok(['Goblin Matron', "Steelshaper's Gift"].includes(over.cuts[0].name));
-  assert.match(over.cuts[0].why[0], /leaves no row under the average/);
+  assert.match(over.cuts[0].why[0], /leaves none of its own rows under the average/);
   assert.deepEqual(over.couldGo, []);
 });
 
@@ -808,14 +808,13 @@ test('over size with nothing that can go: the line says so, and never blames the
   assert.equal(r.stop, 'size');
   assert.deepEqual(leftoverLines(r), [
     'Still short: Ramp (2 more). Your list is over 10, so nothing comes in until a card goes. Cards that would fill it are below: you pick what goes.',
-    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself: the card with the weakest reason to stay is below.',
+    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself.',
   ]);
   assert.ok(!leftoverLines(r).some(l => /hold no card/.test(l)));
-  // Every card has a reason to stay, so the one whose reason is weakest is named, with what it would leave short:
-  // Lightning Bolt (removal at level). Never Sol Ring (the only ramp: it would leave ramp 2 short) or a Keep.
-  assert.deepEqual(r.couldGo.map(c => c.name), ['Lightning Bolt']);
-  assert.equal(r.couldGoSoft, true);
-  assert.match(r.couldGo[0].why[0], /^It is removal \(Removal: you run 1, the average runs 1\); without it you would run 0\. It answers a threat: "Lightning Bolt deals 3 damage/, r.couldGo[0].why[0]);
+  // Every card has a reason to stay: Lightning Bolt is the only answer (the answers rule holds it), Sol Ring the only
+  // ramp, the rest are Keeps. Nothing is cut or offered.
+  assert.deepEqual(r.couldGo, []);
+  assert.deepEqual(names(r.cuts), []);
   assert.deepEqual(r.options.map(o => [o.key, o.items.map(i => i.name)]), [['Ramp', ['Arcane Signet']]]);
   assert.ok(r.options[0].items[0].why.includes('In your sideboard.'));
 });
@@ -905,6 +904,16 @@ test('a small direction borrows all decks\' numbers for the tie test, so a card 
   // A card all decks DO tie to the commander stays in the small direction too.
   const tied = swaps({ ...base, allPool: [played('Bonesplitter', 0.4, 0.2, 200), played('Lightning Bolt', 0.5, 0.1, 200)] });
   assert.ok(!names(tied.cuts).includes('Bonesplitter'), names(tied.cuts).join(', '));
+});
+
+test('over size, an answer the answers rule holds is never the size cut, nor offered', () => {
+  // Removal 3 against 1, but two of the three are favourites: the one free answer (Chaos Warp) is no more than the
+  // average once the held ones are counted, so it stays. 11 cards for 10.
+  const O = { identity: ['R'], target: 10, avg: ['6 Mountain', '1 Lightning Bolt', '1 Sol Ring', '1 Mind Stone', '1 Skullclamp'],
+    main: ['6 Mountain', '1 Lightning Bolt', '1 Chaos Warp', '1 Vandalblast', '1 Sol Ring', '1 Mind Stone'], always: ['Lightning Bolt', 'Vandalblast'] };
+  const r = swaps(O);
+  const named = [...names(r.cuts), ...r.couldGo.map(c => c.name)];
+  assert.ok(!named.includes('Chaos Warp'), named.join(', '));
 });
 
 test('a second copy of a non-basic card goes first, at any size, and says why', () => {
