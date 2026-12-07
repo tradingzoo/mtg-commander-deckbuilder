@@ -159,7 +159,7 @@ function strip(r) {
     if (!items.length) return '';
     return `<div class="swap-side ${kind}">
       <p class="swap-side-label">${kind === 'out' ? `${qty} out` : `${qty} in`}</p>
-      <ul>${items.map(s => `<li><a href="#${rowId(s)}" class="swap-card">${pic(s.card, 'swap-big', '(min-width: 700px) 150px, 80px')}<span title="${esc(s.name)}">${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name.split(' // ')[0])}</span><em class="swap-chip">${s.dup ? 'extra copy' : `${kind === 'out' ? '−' : '+'}${s.qty} ${esc(LABELS[s.gap] || s.type)}`}</em></a></li>`).join('')}${
+      <ul>${items.map(s => `<li><a href="#${rowId(s)}" class="swap-card">${pic(s.card, 'swap-big', '(min-width: 700px) 150px, 80px')}<span title="${esc(s.name)}">${s.qty > 1 ? `${s.qty} × ` : ''}${esc(s.name.split(' // ')[0])}${s.dup ? ' (extra copy)' : ''}</span><em class="swap-chip">${s.dup ? 'extra copy' : `${kind === 'out' ? '−' : '+'}${s.qty} ${esc(LABELS[s.gap] || s.type)}`}</em></a></li>`).join('')}${
         items.length > 4 ? `<li class="swap-more-li"><a class="swap-more" href="#swaps-${kind === 'out' ? 'cut' : 'add'}">+${items.length - 3} more ${kind === 'out' ? 'to cut' : 'to add'}, below</a></li>` : ''}</ul>
     </div>`;
   };
