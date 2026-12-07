@@ -940,6 +940,19 @@ test('a doubled card the player kept stays, and a doubled name the app cannot fi
   assert.ok(!unknown.cuts.some(c => c.dup), names(unknown.cuts).join(', '));
 });
 
+test('when the extra copy leaves a row further under the average, the count line says so', () => {
+  // 10 cards with Lightning Greaves twice; Artifacts run 3 against an average of 4. The extra Greaves goes and
+  // Artifacts drop to 2: the line must not say that no swap widens a gap.
+  const O = { identity: ['R'], target: 10, avg: ['5 Mountain', '1 Sol Ring', '1 Mind Stone', '1 Arcane Signet', '1 Skullclamp', '1 Lightning Bolt'],
+    main: ['6 Mountain', '1 Sol Ring', '2 Lightning Greaves', '1 Lightning Bolt'] };
+  const r = swaps(O);
+  assert.ok(r.cuts.some(c => c.dup), names(r.cuts).join(', '));
+  const line = countLine(r);
+  assert.ok(r.widened.length, JSON.stringify(r.recount));
+  assert.match(line, /goes from \d+ to \d+ \(average \d+\): the extra copy had to go\./);
+  assert.ok(!(r.widened.length && /widens one/.test(line)), line);
+});
+
 test('a card whose text allows up to N copies (Seven Dwarves) is not cut as a doubled card', () => {
   const base = CARD_MAP.get('lightning greaves');
   CARD_MAP.set('seven dwarves', { ...base, name: 'Seven Dwarves', type_line: 'Creature — Dwarf', mana_cost: '{1}{R}', cmc: 2,

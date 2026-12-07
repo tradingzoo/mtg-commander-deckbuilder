@@ -351,6 +351,14 @@ export function suggestSwaps(input) {
   const attacker = cmdrCards.some(c => /\bwhenever [^.]*\battacks\b/i.test(c.oracle_text || ''));
   const ENGINE = /\badditional combat\b|\btriggers an additional time\b|\bdouble all damage\b|\bdeals double that damage\b/i;
   const isEngine = (c) => attacker && !!c.card && ENGINE.test(textOf(c));
+  // A wipe that hits every creature, yours too, said plainly when the commander counts its own type (Blasphemous
+  // Act kills the Dwarves Dáin counts); a one-sided wipe or one that names a type says nothing here.
+  const ONE_SIDED = /\byou don't control\b|\byour opponents control\b|\ban opponent controls\b|\bopponents? controls?\b/i;
+  const wipesTribe = (c) => {
+    if (!tribe || !c.roles.includes('Board wipes') || !hitsCreatures(c) || ONE_SIDED.test(textOf(c)) || CHOSEN_TYPE.test(textOf(c))) return '';
+    if (!/\b(?:each|all) creatures?\b|\beach creature\b/i.test(textOf(c))) return '';
+    return tribeCount >= 3 ? `It hits your own creatures too, your ${tribeCount} ${tribePlural} among them.` : '';
+  };
   const spares = (c) => {
     if (!c.roles.includes('Board wipes') || !/\bchoose a creature type\b|\bof the chosen type\b/i.test(textOf(c))) return '';
     let best = null;
@@ -650,6 +658,7 @@ export function suggestSwaps(input) {
     for (const k of fills) if (k !== primary) why.push(`Also ${ONE[k]}: ${numbers(k)}.`);
     if (c.side) why.push('In your sideboard.');
     if (!c.basic && lessPlayed(c)) why.push('Less played: few decks run it, so opponents expect it less.');
+    { const w = wipesTribe(c); if (w) why.push(w); }
     if (c.roles.includes('Board wipes') && !hitsCreatures(c)) why.push(/artifacts? and enchantments?/i.test(textOf(c)) ? 'It clears artifacts and enchantments, not creatures.' : 'It does not clear creatures.');
     if (c.roles.length && c.cmc >= LATE && !CHEAPENS.test(textOf(c))) why.push(`It costs ${c.cmc} mana, so it comes late in a game.`);
     if (!c.basic) { const b = backing(c, 0); if (b) why.push(b); }
@@ -875,6 +884,7 @@ export function suggestSwaps(input) {
   const ideaOf = (c, kind, row = null) => {
     const why = ownWhy(c, row);
     if (c.side) why.push('In your sideboard.');
+    { const w = wipesTribe(c); if (w) why.push(w); }
     const less = !c.basic && lessPlayed(c);
     if (less) why.push('Less played: few decks run it, so opponents expect it less.');
     if (c.roles.length && c.cmc >= LATE && !CHEAPENS.test(textOf(c))) why.push(`It costs ${c.cmc} mana, so it comes late in a game.`);
@@ -973,8 +983,11 @@ export function suggestSwaps(input) {
     couldGoSoft = couldGo.length > 0;
     for (const x of couldGo) settle(x);
   }
+  // Rows the swaps left further under the average than the list started (a doubled card's extra copy can do it).
+  const widened = ROWS.filter(k => count(k) < rows[k].mine && count(k) < rows[k].avg)
+    .map(k => ({ key: k, label: LABELS[k], before: rows[k].mine, after: count(k), avg: rows[k].avg }));
   return {
-    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo, couldGoSoft,
+    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo, couldGoSoft, widened,
     cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
     after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
     quiet, tribe, tribePlural, cmdrShort, kept: keep.size, skipped: skip.size, overLeft, blocked, unforced, plan, ideas, options,
@@ -1003,6 +1016,8 @@ export function countLine(r) {
   const moves = r.cutQty && r.addQty ? `${r.cutQty} out, ${r.addQty} in` : r.addQty ? `${r.addQty} in, none out` : `${r.cutQty} out, none in`;
   const lands = r.after === t ? (r.size.total === t ? `you stay at ${t} cards` : `that brings you to ${t} cards`)
     : r.after > t ? `that leaves you at ${r.after} cards, ${r.after - t} over` : `that leaves you at ${r.after} cards, ${t - r.after} under`;
+  const w = r.widened || [];
+  if (w.length) return `${moves}: ${lands}. ${w.map(x => `${x.label} goes from ${x.before} to ${x.after} (average ${x.avg})`).join('; ')}: ${r.cuts.some(c => c.dup) ? 'the extra copy had to go' : `the list had to get down to ${t}`}.`;
   return `${moves}: ${lands}, and no swap opens a new gap or widens one.`;
 }
 
