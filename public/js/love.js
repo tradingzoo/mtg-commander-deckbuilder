@@ -118,7 +118,7 @@ export const TIE_WORDS = {
     // leaves is not a blink, and neither is a Saga or Galleon that exiles itself to "return it ... transformed".
     care: BLINK,
     isCard: (t) => /\bWhen CARDNAME enters\b/.test(t),
-    has: (c) => BLINK.test(text(c)) || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
+    has: (c) => BLINK.test(ownText(c)) || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
     clause: '(o:"return it to the battlefield" or o:"return that card to the battlefield" or o:"return those cards to the battlefield" or o:"return them to the battlefield") -o:transformed',
   },
   draw: {
@@ -189,7 +189,8 @@ export function caresAbout(card) {
   if (ownEquipment) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
   if (/\bVehicle\b/.test(card.type_line || '')) t = t.replace(/^crew\b.*$/gim, ' ');
   // A blink's own "Exile target creature you control" reads like removal, so blink is read on the whole text.
-  const whole = text(card);
+  // Quoted abilities given to another card (Feign Death) are not the card's own, so they are left out.
+  const whole = ownText(card);
   return ORDER.filter(w => TIE_WORDS[w].care.test(w === 'blink' ? whole : t)).slice(0, 3);
 }
 
@@ -200,7 +201,7 @@ export function caresWord(card, w) {
   let t = careText(text(card)).replace(/[^.\n]*\bcan't attack\b[^.\n]*[.\n]?/gi, ' ');
   if (/\bEquipment\b/.test(card.type_line || '')) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
   // Same as caresAbout: a blink's "Exile target creature you control" is read on the whole text.
-  return TIE_WORDS[w].care.test(w === 'blink' ? text(card) : t);
+  return TIE_WORDS[w].care.test(w === 'blink' ? ownText(card) : t);
 }
 const isWord = (card, w) => Boolean(card && TIE_WORDS[w] && ((TIE_WORDS[w].is && TIE_WORDS[w].is.test(card.type_line || '')) || (TIE_WORDS[w].isCard && TIE_WORDS[w].isCard(ownText(card), card))));
 // The card's own abilities: an ability it gives other things in quotes (Goldspan's Treasures) is not what it is.
@@ -277,7 +278,8 @@ const DOES = [
   [/additional combat phase/i, () => ['combat'], () => 'gives extra combats'],
   [/whenever equipped creature attacks/i, () => ['attack'], () => 'triggers each time the equipped creature attacks'],
   [/whenever (?:CARDNAME|this creature|a creature you control|another creature you control) attacks/i, () => ['attack'], () => 'triggers when it attacks'],
-  [/phases? out|(?:gains?|have) (?:hexproof|indestructible|protection)/i, () => [], () => 'protects your creatures'],
+  // Phasing out your own things protects them; Oubliette phases out an opponent's creature, which is removal.
+  [/\byou control\b[^.]*\bphases? out\b|(?:gains?|have) (?:hexproof|indestructible|protection)/i, () => [], () => 'protects your creatures'],
   [/can't attack you\b[^.]*\bunless\b/i, () => [], () => 'makes attacking you cost mana'],
   [BLINK, () => ['blink'], () => 'exiles and returns permanents (blink)'],
   // Playing lands from the graveyard (Crucible of Worlds) is about lands: the land word says it better.

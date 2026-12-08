@@ -6,7 +6,7 @@ import {
   playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS, NOT_BLINK_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -354,4 +354,12 @@ test('love: dying and coming back, returning transformed or boosting tokens is n
     assert.equal(caresAbout(W[n]).includes('blink'), true, `${n} blinks`);
     assert.equal(caresWord(W[n], 'blink'), true, `${n} blinks (caresWord)`);
   }
+});
+
+test('love: "protects your creatures" only for phasing out your own permanents, not Oubliette', () => {
+  const P = PROTECT_CARDS;
+  const says = (n) => doesWhat(P[n]).map(d => d.phrase).includes('protects your creatures');
+  assert.equal(says('Oubliette'), false, 'Oubliette phases out an opponent\'s creature');
+  assert.equal(says("Teferi's Protection"), true);
+  assert.equal(says('Clever Concealment'), true);
 });

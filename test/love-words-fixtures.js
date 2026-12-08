@@ -322,3 +322,37 @@ export const NOT_BLINK_CARDS = {
   ]
  }
 };
+
+// Real Scryfall rules text (fetched 8 Dec 2026): phasing out your own permanents protects them; Oubliette's does not.
+export const PROTECT_CARDS = {
+ "Oubliette": {
+  "name": "Oubliette",
+  "type_line": "Enchantment",
+  "oracle_text": "When this enchantment enters, target creature phases out until this enchantment leaves the battlefield. Tap that creature as it phases in this way. (Auras and Equipment phase out with it. While permanents are phased out, they're treated as though they don't exist.)",
+  "mana_cost": "{1}{B}{B}",
+  "cmc": 3,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Teferi's Protection": {
+  "name": "Teferi's Protection",
+  "type_line": "Instant",
+  "oracle_text": "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out. (While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)\nExile Teferi's Protection.",
+  "mana_cost": "{2}{W}",
+  "cmc": 3,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Clever Concealment": {
+  "name": "Clever Concealment",
+  "type_line": "Instant",
+  "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nAny number of target nonland permanents you control phase out. (Treat them and anything attached to them as though they don't exist until your next turn.)",
+  "mana_cost": "{2}{W}{W}",
+  "cmc": 4,
+  "color_identity": [
+   "W"
+  ]
+ }
+};
