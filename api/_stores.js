@@ -49,12 +49,34 @@ const money = (s) => { const n = Number(String(s).replace(/[^0-9.]/g, '')); retu
 export const BUSY_WAIT_MS = { max: 5000, default: 3000, again: 10000 };
 
 // Paced mode (the Deals page's singles, which check 100 cards in a row): one request at a time per store site, at
-// least PACE.gapMs after the last one finished. A site that answers 429 gets PACE.slowGapMs between requests for the
-// next PACE.slowForMs, and a slow site gets PACE.timeoutMs to answer (not 8 s), since a batch has 300 s.
+// least PACE.gapMs after the last one finished, and a slow site gets PACE.timeoutMs to answer (not 8 s), since a
+// batch has 300 s. Shops that limit visitors (1st Pick, Playmantis, Good Games) count requests per minute: their 429s
+// came about once a minute at a steady pace. So the first 429 from a site sets its budget: PACE.share of the requests
+// it took in the last PACE.windowMs, never fewer than PACE.minBudget. From then on, for PACE.budgetForMs (longer
+// than a whole run), that site gets at most that many requests per window; another 429 cuts the budget again.
+// This lives in one server's memory: two batches answered by two Vercel servers at once each keep their own count.
 // The Cards page (one card, a few requests per store) isn't paced.
-export const PACE = { gapMs: 300, slowGapMs: 1000, slowForMs: 30000, timeoutMs: 15000 };
-const slowUntil = new Map(); // host -> time until which that site is asked slowly
-export const clearPace = () => slowUntil.clear();
+export const PACE = { gapMs: 300, timeoutMs: 15000, windowMs: 60000, share: 0.8, minBudget: 10, budgetForMs: 20 * 60000 };
+const sites = new Map(); // host -> { hits: [request start times], budget, until }
+const site = (host) => { if (!sites.has(host)) sites.set(host, { hits: [], budget: 0, until: 0 }); return sites.get(host); };
+const prune = (st, now) => { while (st.hits.length && st.hits[0] <= now - PACE.windowMs) st.hits.shift(); };
+export const clearPace = () => sites.clear();
+export const paceOf = (host) => ({ ...site(host), hits: site(host).hits.length });
+function noteHit(host) { const st = site(host); const now = Date.now(); prune(st, now); st.hits.push(now); }
+function noteBusy(host) {
+  const st = site(host); const now = Date.now(); prune(st, now);
+  const from = st.until > now ? st.budget : st.hits.length;
+  st.budget = Math.max(PACE.minBudget, Math.floor(from * PACE.share));
+  st.until = now + PACE.budgetForMs;
+}
+async function underBudget(host) {
+  const st = site(host);
+  for (;;) {
+    const now = Date.now(); prune(st, now);
+    if (st.until <= now || st.hits.length < st.budget) return;
+    await new Promise(r => setTimeout(r, st.hits[0] + PACE.windowMs - now + 5));
+  }
+}
 export const paced = new AsyncLocalStorage();
 const lanes = new Map(); // host -> promise of the last request's turn
 function turn(host) {
@@ -62,7 +84,7 @@ function turn(host) {
   let release;
   const mine = new Promise(r => { release = r; });
   lanes.set(host, prev.then(() => mine));
-  return prev.then(() => ({ done: () => setTimeout(release, (slowUntil.get(host) || 0) > Date.now() ? PACE.slowGapMs : PACE.gapMs) }));
+  return prev.then(() => underBudget(host)).then(() => ({ done: () => setTimeout(release, PACE.gapMs) }));
 }
 
 // Each request a store reader makes; a lost one (error, timeout, still busy) is counted in `lost` for the caller.
@@ -78,8 +100,10 @@ async function getNow(url, accept, triesLeft, timeoutMs, tried = 0) {
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   let wait = 0;
   try {
+    const host = new URL(url).hostname;
+    if (paced.getStore()) noteHit(host);
     const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': USER_AGENT, Accept: accept } });
-    if (r.status === 429) slowUntil.set(new URL(url).hostname, Date.now() + PACE.slowForMs);
+    if (r.status === 429 && paced.getStore()) noteBusy(host);
     if (r.status === 429 && tried < triesLeft) {
       const after = Number(r.headers.get('retry-after')) * 1000;
       wait = tried ? BUSY_WAIT_MS.again : Math.min(BUSY_WAIT_MS.max, after > 0 ? after : BUSY_WAIT_MS.default);
@@ -89,6 +113,7 @@ async function getNow(url, accept, triesLeft, timeoutMs, tried = 0) {
     }
   } finally { clearTimeout(t); }
   await new Promise(res => setTimeout(res, wait));
+  if (paced.getStore()) await underBudget(new URL(url).hostname);
   return getNow(url, accept, triesLeft, timeoutMs, tried + 1);
 }
 

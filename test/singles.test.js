@@ -295,11 +295,11 @@ test('paced: one request at a time per store site, spaced; a lost product page m
   }
 });
 
-test('paced: after a 429 a store is asked more slowly for a while', async () => {
-  const { PACE, BUSY_WAIT_MS } = await import('../api/_stores.js');
+test('paced: a shop\'s first 429 sets a per-minute budget under the rate it took, kept for the rest of the run', async () => {
+  const { PACE, BUSY_WAIT_MS, paceOf } = await import('../api/_stores.js');
   const { singlesBatch, clearSinglesMemo } = await import('../api/_singles.js');
   const keep = { ...PACE }, keepBusy = { ...BUSY_WAIT_MS };
-  Object.assign(PACE, { gapMs: 5, slowGapMs: 80, slowForMs: 60000 });
+  Object.assign(PACE, { gapMs: 0, windowMs: 300, share: 0.8, minBudget: 2 });
   BUSY_WAIT_MS.default = 5;
   clearSinglesMemo();
   const inner = globalThis.fetch;
@@ -310,9 +310,19 @@ test('paced: after a 429 a store is asked more slowly for a while', async () => 
   };
   try {
     mockStores.busyOnce = 1;
-    await singlesBatch(['Gimli of the Glittering Caves'], { region: 'th', fx: { usdToThb: 32.5 }, day: DAY });
-    assert.equal(starts.length, 3, '429 on the search, the search again, then the product page');
-    assert.ok(starts[2] - starts[1] >= 75, `next request waited ${starts[2] - starts[1]} ms, want the slow gap`);
+    await singlesBatch(['Gimli of the Glittering Caves', 'Sol Ring', 'Command Tower'], { region: 'th', fx: { usdToThb: 32.5 }, day: DAY });
+    const fp = paceOf('1stpickhs-onlineshop.com');
+    assert.equal(fp.budget, 2, '1 request in the window when it said "slow down": budget = the minimum, 2');
+    assert.ok(fp.until > Date.now() + 60000, 'kept long after this batch');
+    assert.ok(starts.length >= 5, `${starts.length} requests to 1st Pick`);
+    for (let i = 0; i + 2 < starts.length; i++) {
+      assert.ok(starts[i + 2] - starts[i] >= 290, `3 requests within ${starts[i + 2] - starts[i]} ms: over the budget of 2 per 300 ms`);
+    }
+    // A shop that is already on a budget and says "slow down" again gets a smaller one.
+    Object.assign(PACE, { minBudget: 1 });
+    mockStores.busyOnce = 1;
+    await singlesBatch(['Sol Ring'], { region: 'th', fx: { usdToThb: 32.5 }, day: DAY });
+    assert.equal(paceOf('1stpickhs-onlineshop.com').budget, 1, '2 x 0.8, rounded down');
   } finally {
     globalThis.fetch = inner;
     mockStores.busyOnce = 0;
@@ -346,7 +356,7 @@ test('paced: a shop that says "slow down" twice gets one more, longer wait befor
   const { PACE, BUSY_WAIT_MS } = await import('../api/_stores.js');
   const { singlesBatch, clearSinglesMemo } = await import('../api/_singles.js');
   const keep = { ...PACE }, keepBusy = { ...BUSY_WAIT_MS };
-  Object.assign(PACE, { gapMs: 5, slowGapMs: 5 });
+  Object.assign(PACE, { gapMs: 5 });
   Object.assign(BUSY_WAIT_MS, { default: 5, again: 40 });
   clearSinglesMemo();
   try {
