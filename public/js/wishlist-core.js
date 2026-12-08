@@ -71,8 +71,10 @@ export function tidyPaste(text) {
 // comma too ("Cloud, Midgar Mercenary" alone is one card), so it is split with Scryfall's help (splitCommaList).
 // -> the pieces, or null.
 export function commaPieces(text) {
-  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const lines = String(tidyPaste(text) || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (lines.length !== 1) return null;
+  // A line from a deck list ("1 Krenko, Mob Boss", "Krenko, Mob Boss (DDT) 52") is one card, comma and all.
+  if (/^\d+\s*x?\s/i.test(lines[0]) || /\([A-Za-z0-9]{2,6}\)(?:\s+[0-9a-z★-]+)?(?:\s+\*[^*]+\*)*\s*$/i.test(lines[0])) return null;
   const parts = lines[0].split(/\s*[,;]\s*/).map(cleanName).filter(Boolean);
   return parts.length >= 2 ? parts : null;
 }
@@ -260,9 +262,16 @@ export function languageOf(listing, cardName = '') {
 
 // Copies that are not the playable card: oversized, Art Series, tokens, gold-bordered and Collectors' Edition
 // cards (not legal), playtest cards and proxies. They never show as a copy to buy.
-const NOT_PLAYABLE = /\boversized\b|\bart series\b|(?<!(?:alternate|alternative|alt|full|extended|borderless)[\s-])\bart card\b|\btoken\b|\bgold[\s-]*border(?:ed)?\b|\bcollectors'?\s*edition\b|\binternational edition\b|\bworld championship\b|\bplaytest\b|\bproxy\b|\bjumbo\b|\bnot tournament legal\b/i;
+const NOT_PLAYABLE = /\boversized\b|\bart series\b|\btoken\b|\bgold[\s-]*border(?:ed)?\b|\bcollectors'?\s*edition\b|\binternational edition\b|\bworld championship\b|\bplaytest\b|\bproxy\b|\bjumbo\b|\bnot tournament legal\b/i;
+// "Art card" alone is an Art Series card; "Alternate Art Card" or "Full Art Card" is a playable copy. (Checked by
+// hand rather than with a look-behind, which older iPhones cannot read.)
+const ART_CARD = /(\b[a-z]+[\s-])?\bart card\b/gi;
+const PLAYABLE_ART = /^(?:alternate|alternative|alt|full|extended|borderless)[\s-]$/i;
 export function notPlayable(listing, cardName = '') {
-  return NOT_PLAYABLE.test(textOf(listing, cardName));
+  const t = textOf(listing, cardName);
+  if (NOT_PLAYABLE.test(t)) return true;
+  for (const m of t.matchAll(ART_CARD)) if (!PLAYABLE_ART.test(m[1] || '')) return true;
+  return false;
 }
 
 // The art version a store's listing names, or null for a regular copy. Foil alone is not an alt art.

@@ -101,13 +101,16 @@ async function check(name, reg) {
     }
     const entry = { card: slimCard(d.card), picks: pickCopies(d, printings), online: onlineEstimate(d), printNote, region: reg, t: Date.now() };
     // The finder spells the name properly ("sol rin" -> "Sol Ring"): keep that on the list.
+    // If the corrected name cannot be saved (storage full or blocked), the answer stays under the name on the list,
+    // so the card is not asked for again and again.
+    let kept = name;
     if (wishKey(d.card.name) !== wishKey(name) || d.card.name !== name) {
       const next = renameCard(cards, name, d.card.name);
-      if (next !== cards) save(next);
+      if (next === cards || save(next)) kept = d.card.name;
     }
-    if (storage) { try { storage.setItem('cdb.wish.prices', JSON.stringify(storePrice(readPrices(storage), reg, d.card.name, entry))); } catch { /* the answer still shows */ } }
+    if (storage) { try { storage.setItem('cdb.wish.prices', JSON.stringify(storePrice(readPrices(storage), reg, kept, entry))); } catch { /* the answer still shows */ } }
     results.delete(key);
-    results.set(`${reg}|${wishKey(d.card.name)}`, { state: 'done', entry });
+    results.set(`${reg}|${wishKey(kept)}`, { state: 'done', entry });
   } catch (e) {
     results.set(key, { state: 'error', error: e.message || 'Could not check the stores. Try again in a minute.', notFound: !!e.notFound });
   }

@@ -38,7 +38,7 @@ const TARGETS = [
 
 function boxHtml(name, i) {
   const on = hasWish(cards, name);
-  return `<label class="wish-mark${i ? ' n2' : ''}" title="Wishlist"><input type="checkbox" class="wish-box" data-card="${esc(name)}"${on ? ' checked' : ''}><span class="sr">Wishlist: ${esc(name)}</span></label>`;
+  return `<label class="wish-mark${i ? ' n2' : ''}" title="Wishlist: ${esc(name)}"><input type="checkbox" class="wish-box" data-card="${esc(name)}"${on ? ' checked' : ''}><span class="sr">Wishlist: ${esc(name)}</span></label>`;
 }
 
 // One pass over the page: tiles without boxes get them. A tile that already has its box is skipped, so the box's

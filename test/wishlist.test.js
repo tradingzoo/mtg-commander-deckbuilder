@@ -427,3 +427,12 @@ test('"Alternate Art Card" and "Full Art Card" are playable copies; an Art Serie
   assert.ok(notPlayable({ name: 'Sol Ring (Art Card)', set: 'Commander Masters Art Series' }, 'Sol Ring'));
   assert.ok(notPlayable({ name: 'Sol Ring', set: 'Art Card' }, 'Sol Ring'));
 });
+
+test('a deck-list line for a card with a comma stays one card (Krenko, Mob Boss)', () => {
+  for (const line of ['1 Krenko, Mob Boss', 'Krenko, Mob Boss (DDT) 52', '1x Krenko, Mob Boss (DDT) 52 *F*', '1 Cloud, Midgar Mercenary']) {
+    assert.equal(commaPieces(line), null, line);
+    assert.equal(namesFromText(line).length, 1, line);
+  }
+  assert.deepEqual(namesFromText('1x Krenko, Mob Boss (DDT) 52 *F*'), ['Krenko, Mob Boss']);
+  assert.deepEqual(commaPieces('Sol Ring, Skullclamp, Arcane Signet'), ['Sol Ring', 'Skullclamp', 'Arcane Signet']);
+});
