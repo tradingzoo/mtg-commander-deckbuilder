@@ -637,6 +637,13 @@
     }
   }
 
+  /* ---------- page cross-fades (style.css @view-transition) are skipped under Motion: calm ---------- */
+  /* CSS can only gate them on the system's reduced-motion setting; the Theme panel's "calm" is an attribute on <html>,
+     so the old and new page each drop the transition here (pageswap on the page you leave, pagereveal on the new one). */
+  function noFadeIfCalm(e) { if (e.viewTransition && root.getAttribute('data-motion') === 'calm') e.viewTransition.skipTransition(); }
+  win.addEventListener('pageswap', noFadeIfCalm);
+  win.addEventListener('pagereveal', noFadeIfCalm);
+
   /* ---------- 3D tilt (mouse and phone), and the moving foil light ---------- */
   /* The Android app adds class "in-app" to <html>: it gets the fancy 3D (floating cards, depth, tilt to the phone).
      ?app=1 shows that version in a browser (kept for this visit). The website stays simple. */

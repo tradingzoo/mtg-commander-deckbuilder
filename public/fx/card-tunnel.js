@@ -93,6 +93,16 @@ void main() {
   float band = cuv.x * 0.85 + cuv.y * 0.5 - uSheen;
   vec3 foil = mix(vec3(1.0, 0.93, 0.78), vec3(0.80, 0.93, 1.0), clamp(cuv.y, 0.0, 1.0));
   col += foil * 0.17 * exp(-band * band / 0.014) + vec3(1.0) * 0.05 * exp(-band * band / 0.12);
+  // holographic foil (8 Dec 2026): spectral bands that shift as the card turns, strongest on the art box, faint on the
+  // rules text, plus a fine sparkle that glints where the light band passes
+  float art = smoothstep(0.43, 0.48, cuv.y) * (1.0 - smoothstep(0.88, 0.93, cuv.y));
+  float hue = fract(cuv.x * 1.1 + cuv.y * 0.7 + uSheen * 0.9);
+  vec3 spec = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col += spec * (0.10 + 0.16 * art) * (0.35 + lum) * (0.55 + 0.45 * exp(-band * band / 0.05));
+  vec2 g = floor(cuv * vec2(90.0, 126.0));
+  float sp = fract(sin(dot(g, vec2(12.9898, 78.233))) * 43758.5453);
+  col += vec3(1.0) * step(0.985, sp) * art * 0.55 * exp(-band * band / 0.03);
   col = mix(col, uFogCol, uFog);
   vec3 shadowCol = vec3(0.07, 0.08, 0.09);
   gl_FragColor = vec4((col * card + shadowCol * sh) * uFade, (card + sh) * uFade);
