@@ -13,7 +13,9 @@
 const root = document.documentElement;
 const WRAP = [
   '.combo figure img', '.defgrid img', '.ltiles img', '.loveimg img', '#gemsList img', '.strip img',
-  '#cardHead img.cardimg', '#dirHead > img', 'img.swap-big', 'img.swap-pic',
+  '#cardHead img.cardimg', '#dirHead > img', 'img.swap-big', 'img.swap-pic', 'img.wimg',
+  // zac's Dáin pages (guide, adds, artifacts, artifact picks): every card picture
+  'html[data-holo-page] .card img', 'html[data-holo-page] .dain img',
 ].join(', ');
 const BESIDE = '.afx-dk-front, .afx-seatcard img';
 const FOILS = ['rainbow', 'galaxy', 'etched'];
@@ -58,6 +60,16 @@ function beside(img) {
   img.after(s);
   track(host);
 }
+// The home page's hand of five cards: each card is placed by its .hc classes, so its foil layer takes the same classes
+// and lands exactly on it (and floats with it in the app look).
+function fanCard(img) {
+  const next = img.nextElementSibling;
+  if (next && next.classList.contains('holo-shine')) return;
+  const s = shine(foilFor(keyOf(img)));
+  s.classList.add('hc', 'hc-shine', ...[...img.classList].filter(c => /^hc\d$/.test(c)));
+  img.after(s);
+  track(img.parentElement);
+}
 function commander(cmdr) {
   if (!cmdr.querySelector(':scope > img')) return;
   cmdr.classList.add('holo-host', 'holo-cmdr');
@@ -70,6 +82,7 @@ function scan(node) {
   all(WRAP).forEach(wrap);
   all(BESIDE).forEach(beside);
   all('.cmdr').forEach(commander);
+  all('.fan > img.hc').forEach(fanCard);
   if (node.matches('.cmdr img') && node.parentElement) commander(node.parentElement);
 }
 
@@ -112,8 +125,8 @@ function leave() { if (!active) return; active.classList.remove('is-on'); rest(a
 function move(e) {
   if (calm() || e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
   const t = e.target instanceof Element ? e.target : null;
-  const pic = t && t.closest('.cmdr > img');
-  const host = t && (t.closest('.holo:not(.holo-big)') || (pic && pic.parentElement));
+  const pic = t && (t.closest('.cmdr > img') || t.closest('img.hc'));
+  const host = t && (t.closest('.holo:not(.holo-big)') || (pic && (pic.matches('img.hc') ? pic.nextElementSibling : pic.parentElement)));
   if (host !== active) { leave(); active = host || null; activeBox = pic || host; if (host) host.classList.add('is-on'); }
   if (!host) return;
   last = e;
@@ -144,8 +157,9 @@ function inspect(img) {
   const card = dlg.querySelector('.holo-big'), pic = card.querySelector('img');
   pic.src = big(img.currentSrc || img.src);
   pic.onerror = () => { pic.onerror = null; pic.src = img.currentSrc || img.src; };   // no large picture: the one on the page
-  pic.alt = img.alt || 'Card';
-  dlg.setAttribute('aria-label', img.alt ? `${img.alt}, large` : 'Card, large');
+  const name = img.alt || img.closest('[class*="row"], li, article, figure, .cmdr')?.querySelector('h2, h3, figcaption, .tname')?.textContent?.trim() || 'Card';
+  pic.alt = name;
+  dlg.setAttribute('aria-label', `${name}, large`);
   card.querySelector('.holo-shine').dataset.foil = foilFor(keyOf(img));
   rest(card);
   dlg.showModal();
