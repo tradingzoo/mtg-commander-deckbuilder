@@ -89,7 +89,7 @@ function topBand() {
 async function cardTunnel() {
   const figure = document.querySelector('.hero .hand');
   if (!figure || figure.querySelector('.afx-tunnel')) { signalReady(); return; }
-  if (reducedMotion()) { signalReady(); return; }    // the still fanned hand stays: that is the fallback
+  if (reducedMotion()) { figure.classList.add('afx-nogl'); signalReady(); return; }    // the still fanned hand shows instead: that is the fallback
 
   const stage = document.createElement('div');
   stage.className = 'afx-tunnel';

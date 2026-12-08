@@ -665,6 +665,12 @@
     document.head.appendChild(el('link', { rel: 'stylesheet', href: '/app-fx.css', id: 'appFxCss' }));
     try { import('/js/app-fx.js').catch(function () {}); } catch (e) { /* no module support: skip the extras */ }
   }
+  /* holographic foil on every card picture, both looks (zac, 8 Dec 2026): public/holo.css, public/js/holo.js */
+  function holo() {
+    if (document.getElementById('holoCss')) return;
+    document.head.appendChild(el('link', { rel: 'stylesheet', href: '/holo.css', id: 'holoCss' }));
+    try { import('/js/holo.js').catch(function () {}); } catch (e) { /* no module support: plain pictures */ }
+  }
   /* the phone bar steps aside while the search form is on screen (it covered Bracket, Budget and the button) */
   function searchWatch() {
     var f = document.getElementById('search');
@@ -675,7 +681,7 @@
      files are put in a cache here, and the tracker opens offline in the new look. */
   function warmCache() {
     if (!('caches' in win) || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
-    var files = ['/theme.css', '/js/theme.js', '/app-fx.css', '/js/app-fx.js', '/fonts/bricolage-grotesque-latin-variable-wght.woff2',
+    var files = ['/theme.css', '/js/theme.js', '/app-fx.css', '/js/app-fx.js', '/holo.css', '/js/holo.js', '/fonts/bricolage-grotesque-latin-variable-wght.woff2',
       '/fonts/plus-jakarta-sans-latin-variable-wght.woff2', '/img/land/m-twilight-1920.webp', '/img/land/m-twilight-1920.avif', '/img/land/m-twilight-depth.webp',
       '/img/land/island-1920.webp', '/img/land/island-1920.avif', '/img/mana/W.svg', '/img/mana/U.svg', '/img/mana/B.svg', '/img/mana/R.svg', '/img/mana/G.svg', '/img/mana/C.svg',
       /* the tracker's art for games without commanders (local, so it shows offline) */
@@ -694,7 +700,7 @@
   }
   function start() {
     band(); win.addEventListener('resize', band); document.addEventListener('click', function () { setTimeout(band, 60); });
-    appFx(); addButton(); searchWatch(); setTimeout(warmCache, 2500); build(); watchPips(); tilt();
+    appFx(); holo(); addButton(); searchWatch(); setTimeout(warmCache, 2500); build(); watchPips(); tilt();
     apply();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

@@ -513,3 +513,5 @@ html #gameList > p.muted:only-child, html #statsBox > p.muted:only-child, html[d
   background-image: url(/img/mana/W.svg), url(/img/mana/U.svg), url(/img/mana/B.svg), url(/img/mana/R.svg), url(/img/mana/G.svg);
   background-size: 26px 26px; background-repeat: no-repeat;
   background-position: 1.1rem calc(100% - 1rem), calc(1.1rem + 34px) calc(100% - 1rem), calc(1.1rem + 68px) calc(100% - 1rem), calc(1.1rem + 102px) calc(100% - 1rem), calc(1.1rem + 136px) calc(100% - 1rem); }
+/* 8 Dec 2026: arriving from the deckbuilder or Card Finder cross-fades (cross-page View Transitions, where supported) */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
