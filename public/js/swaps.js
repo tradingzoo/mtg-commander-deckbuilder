@@ -220,7 +220,17 @@ const doesLine = (c, role) => {
     const first = text.split('\n')[0].replace(/\btarget\b/g, 'each');
     return `${ROLE_VERB[role]} when overloaded: "${quoteOf(first)}"`;
   }
-  return said ? `${ROLE_VERB[role]}: "${quoteRole(said, c.card, role)}"` : ROLE_DOES[role];
+  return said ? `${wipeVerb(role, said)}: "${quoteRole(said, c.card, role)}"` : ROLE_DOES[role];
+};
+// A wipe is said as what it does: a few points of damage sweeps small creatures (Easy Pickings deals 1), and a
+// one-sided one hits only the opponents' side. "It clears the board" is kept for the rest.
+const wipeVerb = (role, said) => {
+  if (role !== 'Board wipes') return ROLE_VERB[role];
+  const dmg = /\bdeals? (\d+) damage to each creature\b/i.exec(said);
+  const theirs = /\beach creature (?:your opponents control|you don't control)\b|\bcreatures? your opponents control\b/i.test(said);
+  if (dmg && Number(dmg[1]) <= 3) return theirs ? "It sweeps your opponents' small creatures" : 'It sweeps small creatures';
+  if (theirs) return "It clears your opponents' side of the board";
+  return ROLE_VERB[role];
 };
 export const LESS_PLAYED = 0.25;   // under this share of the commander's decks, an add is marked "less played"
 // Fewer decks first; a card EDHREC does not list (a basic land, or no numbers) comes after every listed one.
@@ -549,7 +559,7 @@ function suggestOnce(input) {
       if ((c.synergy || 0) < 0 && !c.side && !c.basic) continue;
       const fills = rowsFor(c).filter(k => short(k) > 0);
       if (!fills.length) continue;
-      out.push({ c, fills, rank: [-partWipe(c, fills), -ownWipe(c, fills), fills.length, -late(c, fills), -strain(c), band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
+      out.push({ c, fills, rank: [-partWipe(c, fills), -ownWipe(c, fills), fills.length, -late(c, fills), -strain(c), !c.basic && lessPlayed(c) ? 1 : 0, band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };

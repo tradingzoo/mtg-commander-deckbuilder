@@ -1193,3 +1193,28 @@ test('after Skip empties a row, the line names the rows that still have cards an
   const line = leftoverLines(r).join(' ');
   assert.doesNotMatch(line, /Cards that would fill (?:it|them) are below/, line);
 });
+
+test('classifier: a draw that needs a second copy of a legendary card is not card draw (Key to the Side-Door)', () => {
+  const key = { name: 'Key to the Side-Door', type_line: 'Legendary Artifact', mana_cost: '{2}', cmc: 2,
+    oracle_text: "{2}, {T}: Target creature can't be blocked this turn.\n{1}, {T}, Discard a legendary card with the same name as a legendary permanent you control: Draw two cards." };
+  assert.ok(!rolesOf(key).has('Card draw'), [...rolesOf(key)].join(', '));
+  // A plain "Discard a card: Draw a card" still draws.
+  assert.ok(rolesOf({ name: 'Looter', type_line: 'Artifact', mana_cost: '{1}', cmc: 1, oracle_text: '{T}, Discard a card: Draw a card.' }).has('Card draw'));
+});
+
+test('a small one-sided wipe is said as what it does, not "clears the board" (Easy Pickings deals 1)', () => {
+  const base = CARD_MAP.get('blasphemous act');
+  CARD_MAP.set('easy sweep', { ...base, name: 'Easy Sweep', mana_cost: '{1}{R}', cmc: 2, type_line: 'Sorcery',
+    oracle_text: 'Easy Sweep deals 1 damage to each creature your opponents control.' });
+  try {
+    const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 8,
+      avg: ['5 Plains', '1 Sol Ring', '1 Blasphemous Act', '1 Easy Sweep'], main: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel'],
+      keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel'], pool: [played('Easy Sweep', 0.5, 0.1), played('Blasphemous Act', 0.5, 0.1)] });
+    const all = [...r.adds, ...(r.options || []).flatMap(o => o.items)];
+    const e = all.find(x => x.name === 'Easy Sweep');
+    assert.ok(e, all.map(x => x.name).join(', '));
+    assert.match(e.why[0], /^It sweeps your opponents' small creatures: "/);
+    const b = all.find(x => x.name === 'Blasphemous Act');
+    if (b) assert.match(b.why[0], /^It clears the board: "/);
+  } finally { CARD_MAP.delete('easy sweep'); }
+});

@@ -292,7 +292,10 @@ export function rolesOf(card) {
   }
 
   const drawsWho = [...text.matchAll(RX.drawsWho)].some(m => /^(?:player|then)$/.test(m[1]));
-  if (RX.draw.test(text) || drawsWho || RX.impulse.test(text) || RX.dig.test(text) || RX.setAside.test(text)) roles.add('Card draw');
+  // A draw that costs a second copy of a legendary card (Key to the Side-Door: "Discard a legendary card with the
+  // same name as a legendary permanent you control: Draw two cards") never happens in a singleton deck.
+  const drawText = text.split('\n').filter(l => !/\bDiscard a legendary card with the same name as\b/i.test(l)).join('\n');
+  if (RX.draw.test(drawText) || drawsWho || RX.impulse.test(text) || RX.dig.test(text) || RX.setAside.test(text)) roles.add('Card draw');
 
   // Not removal: your own permanent, or one that comes straight back (Flickerwisp). Oblivion Ring's "when this leaves" still counts.
   const kill = (rx) => parts.some((p, i) => rx.test(p) && !/graveyard/.test(p) && !RX.ownThing.test(p) && !/\bthen return\b/.test(p) && !RX.comesBack.test(parts[i + 1] || ''));
