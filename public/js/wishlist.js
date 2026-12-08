@@ -51,10 +51,19 @@ function save(next) {
 
 function slimCard(c) { return { name: c.name, type_line: c.type_line || '', image: c.image || null, scryfall_uri: c.scryfall_uri || null }; }
 
-async function fetchJson(url) {
-  const r = await fetch(url);
-  const d = await r.json().catch(() => ({}));
-  return { ok: r.ok, status: r.status, d };
+// A busy Scryfall or store (429, 502, 503) usually answers a few seconds later: two more tries, 3 s and 8 s apart,
+// before the card shows "Try again".
+async function fetchJson(url, waits = [3000, 8000]) {
+  for (let i = 0; ; i++) {
+    let r = null, d = {};
+    try { r = await fetch(url); d = await r.json().catch(() => ({})); } catch { r = null; }
+    const busy = !r || r.status === 429 || r.status === 502 || r.status === 503;
+    if (!busy || i >= waits.length) {
+      if (!r) throw new Error('Could not reach the card finder. Check the connection and try again.');
+      return { ok: r.ok, status: r.status, d };
+    }
+    await new Promise(res => setTimeout(res, waits[i]));
+  }
 }
 
 async function check(name) {
@@ -72,7 +81,7 @@ async function check(name) {
     let printNote = '';
     if (needs) {
       try {
-        const p = await fetchJson(`/api/printings?name=${encodeURIComponent(front)}`);
+        const p = await fetchJson(`/api/printings?name=${encodeURIComponent(front)}`, [3000]);
         if (p.ok) printings = p.d.printings || []; else printNote = 'Scryfall did not answer, so some art versions may show as regular copies.';
       } catch { printNote = 'Scryfall did not answer, so some art versions may show as regular copies.'; }
     }
