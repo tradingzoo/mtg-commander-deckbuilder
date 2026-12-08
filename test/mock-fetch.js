@@ -3,7 +3,7 @@ import { CARDS, EDHREC, COMBOS, LOVE_TIES } from './fixtures.js';
 import { ARCHIDEKT_JESKA, ARCHIDEKT_TNT } from './deck-fixtures.js';
 import { cardKey } from '../public/js/combos.js';
 import { MOCK_PRICES, MOCK_PRINTS } from './price-fixtures.js';
-import { TOP_NAMES, SINGLES_PRINTS, SABAI_SOLRING_HTML } from './singles-fixtures.js';
+import { TOP_NAMES, SINGLES_PRINTS, SABAI_SOLRING_HTML, GIMLI_SINGLES_PRINTS } from './singles-fixtures.js';
 import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED, GOODGAMES_SEALED, WARGAMERS_SEALED } from './sealed-fixtures.js';
 import { GIMLI, GIMLI_PRINTS, FIRSTPICK_SUGGEST, FIRSTPICK_PRODUCT, YANNICK_HTML, YANNICK_SOLD_OUT_HTML, SABAI_HTML, FX, POWER9_SUGGEST, POWER9_PRODUCT, LEVELMAX_HTML, NOX_SINGLES, NOX_FOILS,
   GOODGAMES_SUGGEST, GOODGAMES_PRODUCT, RAPTOR_SEARCH_HTML, RAPTOR_PRODUCT, PLAYMANTIS_PRODUCT, WONDERLAND_SUGGEST, WONDERLAND_FF_PRODUCT } from './store-fixtures.js';
@@ -24,7 +24,7 @@ function findCard(name) {
 export const calls = [];
 // Flip these in tests to see how the card finder copes with a store that is down or sold out.
 // Singles deals: Scryfall's top-card list or its printings search down.
-export const mockSingles = { topDown: false, printsDown: false, topBusyOnce: 0 };
+export const mockSingles = { topDown: false, printsDown: false, topBusyOnce: 0, findRealPrints: false };
 export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false, busyOnce: 0, busyAlways: false };
 const html = (body) => new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
 // Flip these in tests to see how the price route copes with Scryfall down, busy or answering in pages,
@@ -112,7 +112,11 @@ export function installMockFetch() {
     }
     if (u.hostname === 'noxtcg.com' && u.pathname === '/api/products') return json(200, NOX_SEALED);
     if (u.hostname === 'www.tomorrowlion.com' && u.pathname === '/sealed') return html(LEVELMAX_SEALED);
-    if (u.hostname === 'yannickthegathering.com' && u.pathname === '/collections/s/mtg-sealed') return html(YANNICK_SEALED);
+    if (u.hostname === 'yannickthegathering.com' && u.pathname === '/collections/s/mtg-sealed') {
+      // Like the real shop: it can claim more products than its pages hold; pages past mockStores.yannickPages are 404.
+      if (mockStores.yannickPages && Number(u.searchParams.get('page') || 1) > mockStores.yannickPages) return new Response('Not found', { status: 404 });
+      return html(mockStores.yannickTotal ? YANNICK_SEALED.replace(/\d+(\s*(?:<!-- -->)?\s*products)/, `${mockStores.yannickTotal}$1`) : YANNICK_SEALED);
+    }
     if (u.hostname === 'sabaicards.com' && u.pathname === '/products/sealed') {
       return mockStores.sabaiDown ? new Response('Forbidden', { status: 403 }) : html(SABAI_SEALED);
     }
@@ -179,7 +183,7 @@ export function installMockFetch() {
         return json(404, { object: 'error', code: 'not_found' });
       }
       if (u.pathname === '/cards/search' && /gimli of the glittering caves/i.test(u.searchParams.get('q') || '')) {
-        return json(200, { object: 'list', data: GIMLI_PRINTS });
+        return json(200, { object: 'list', data: mockSingles.findRealPrints ? GIMLI_SINGLES_PRINTS : GIMLI_PRINTS });
       }
       if (u.pathname === '/cards/named' && /^gimli/i.test(u.searchParams.get('fuzzy') || '')) return json(200, GIMLI);
       if (u.pathname === '/cards/collection') {

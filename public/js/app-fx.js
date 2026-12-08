@@ -26,7 +26,7 @@ function start() {
   root.classList.add('afx-app');
   livingBg();
   if (CARD_FINDER) { root.classList.add('afx-finder'); heroWords('.hero-finder .lede'); topBand(); finderRing(); foundCard(); }
-  else if (FINDER_PAGE) { topBand(); signalReady(); }       // Sealed and Deals: the app look is on, lift the cover
+  else if (FINDER_PAGE) { root.classList.add('afx-finder-page'); heroWords('.hero-finder .lede'); topBand(); signalReady(); }  // Sealed and Deals: the intro is cut to one line, so it gets More too
   if (TRACKER_PAGE) { root.classList.add('afx-tracker'); seatCards(); panelArt(); }
   if (!DECK_PAGE) return;
   root.classList.add('afx');
