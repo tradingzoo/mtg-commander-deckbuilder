@@ -96,6 +96,14 @@ try {
       if (dk.length) fails.push(`${tag} website look dark where light mode wants light: ${dk.join(', ')}`);
       // The hero is a gradient, so check its text instead: light text means a dark band.
       if (await web.$eval('.hero', el => { const [r, g, b] = getComputedStyle(el).color.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 128; })) fails.push(`${tag} website look hero band is dark (light text)`);
+      // Finder pages, website look: the headline and intro sit on the glass panel, not straight on the photo (8 Dec 2026).
+      for (const pg of ['find.html', 'find-sealed.html', 'find-deals.html']) {
+        await web.goto(`http://localhost:${PORT}/${pg}?app=0`);
+        const onPanel = await web.evaluate(() => { const wr = document.querySelector('.hero .wrap'), c = document.querySelector('.hero .hero-copy'); if (!wr || !c) return true;
+          const b = getComputedStyle(wr, '::before'), row = Number(getComputedStyle(c).gridRowStart);
+          return b.content !== 'none' && Number(b.gridRowStart) <= row && Number(b.gridRowEnd) > row; });
+        if (!onPanel) fails.push(`${tag} website look ${pg}: the headline sits straight on the photo (not on its panel)`);
+      }
       await web.close();
       // Everyone else gets the app look by default.
       await p.goto(`http://localhost:${PORT}/`);
@@ -414,6 +422,10 @@ try {
       await p.waitForSelector('#results:not([hidden]) .store', { timeout: 5000 });
       const fsp = await spill(p, w);
       if (fsp.length) fails.push(`${tag} finder results spill: ${fsp.join(', ')}`);
+      // "Prices to compare" is one card: its store list and note are not boxed again inside it (8 Dec 2026), and no
+      // words touch the card's sides.
+      const boxed = await p.$$eval('#onlineList > *', els => els.filter(e => parseFloat(getComputedStyle(e).borderTopWidth) > 0).map(e => e.tagName + '.' + e.className));
+      if (boxed.length) fails.push(`${tag} finder price list boxed inside its card: ${boxed.join(', ')}`);
       const ftaps = await smallTaps(p, 'header.top a, .rswitch button, .store > a.note');
       if (ftaps.length) fails.push(`${tag} finder small tap areas: ${ftaps.join(', ')}`);
       await p.waitForTimeout(700); // let the fade-in finish
