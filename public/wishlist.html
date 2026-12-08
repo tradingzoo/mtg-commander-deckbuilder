@@ -9,26 +9,28 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Figtree:wght@400;500;600;700&display=swap">
+  <link rel="preload" href="/fonts/bricolage-grotesque-latin-variable-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-variable-wght.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
+  <script src="/js/theme.js"></script><!-- the saved look, before the page paints (same as the other pages) -->
   <link rel="stylesheet" href="/wishlist.css">
 </head>
 <body class="wishpage">
   <header class="top">
     <div class="wrap">
       <a class="brand" href="/">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="17" height="24" rx="3" fill="#c08a2a"/><rect x="10" y="6" width="17" height="24" rx="3" fill="#f2f1ec" stroke="#0f1a16" stroke-width="1.5"/></svg>
+        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--brand)"/></linearGradient><linearGradient id="lgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--brand)"/><stop offset=".55" style="stop-color:var(--c2)"/><stop offset="1" style="stop-color:var(--c1)"/></linearGradient></defs><rect x="5.5" y="8" width="17" height="24" rx="3" transform="rotate(-14 14 20)" fill="url(#lgA)"/><rect x="6.8" y="9.6" width="14.4" height="20.8" rx="2" transform="rotate(-14 14 20)" fill="none" stroke="#fff" stroke-opacity=".45"/><rect x="15.5" y="6.5" width="18" height="25" rx="3" transform="rotate(9 24.5 19)" fill="#fff" stroke="url(#lgB)" stroke-width="2.2"/><g transform="rotate(9 24.5 19)"><path d="M24.6 13.2l1.1 2.6 2.7.3-2 1.9.5 2.7-2.3-1.4-2.4 1.3.6-2.7-2-1.8 2.7-.4z" fill="url(#lgB)"/><rect x="19" y="26" width="11" height="1.6" rx=".8" fill="url(#lgA)" opacity=".55"/></g></svg>
         Commander Deckbuilder
       </a>
       <a class="hdr-pill" href="/find.html" data-keep-region>Find a card</a>
     </div>
   </header>
 
-  <section class="hero">
+  <main id="main">
+  <section class="hero hero-finder hero-wish">
+    <div class="hero-land" aria-hidden="true"><i class="land land-a"></i><i class="land land-b"></i></div>
     <div class="wrap">
-      <div>
+      <div class="hero-copy">
         <div class="rswitch" role="group" aria-label="Which stores">
           <button type="button" value="th" aria-pressed="true">Thailand</button>
           <button type="button" value="au" aria-pressed="false">Brisbane</button>
@@ -74,6 +76,8 @@
       <ul id="wishList" class="wlist"></ul>
     </div>
   </section>
+
+  </main>
 
   <footer>
     <div class="wrap">

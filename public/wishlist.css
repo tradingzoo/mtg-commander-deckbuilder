@@ -139,3 +139,15 @@ header.top:has(#sectionLinks:not([hidden])) .hdr-pill.wish-pill { padding-inline
 /* The section links keep their full width; the brand may take two lines instead of being cut off. */
 header.top:has(#sectionLinks:not([hidden])) nav.links { flex-shrink: 0; }
 header.top:has(#sectionLinks:not([hidden])) .brand { white-space: normal; line-height: 1.05; }
+
+/* Phones: the header holds Theme, the Wishlist star and Find a card, so the brand's words get smaller, and on the
+   narrowest phones (under 360 px) only its logo shows (the words stay for screen readers). Checked 320-560 px. */
+@media (max-width: 440px) { header.top:has(.hdr-links) .brand { font-size: .78rem; } }
+@media (max-width: 359px) { header.top:has(.hdr-links) .brand { font-size: 0; gap: 0; } header.top:has(.hdr-links) .brand svg { margin: 0; } }
+
+/* Wishlist hero in the site's finder layout: words, then the add box, the paste box and the status line, one column. */
+.hero-wish .wrap > .wpaste { grid-column: 1; grid-row: 3; }
+.hero-wish .wrap > #wishStatus { grid-column: 1; grid-row: 4; padding-bottom: .8rem; }
+/* The site's app look shows one line of a hero's words with a "More" button; this page has no such button and
+   its words say how to add cards, so they show in full. */
+html body.wishpage .hero .lede { display: block; -webkit-line-clamp: unset; overflow: visible; }

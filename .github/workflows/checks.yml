@@ -47,7 +47,9 @@ jobs:
       # How long each part may run before it is stopped. Normal times: 3 s, 30 s, 45 s, a few seconds, and about 75 s for the wishlist bot.
       UNIT_LIMIT: 3m
       INSTALL_LIMIT: 6m
-      BOT_LIMIT: 4m
+      # The layout bot took about 3 min 40 s on main by 8 Dec 2026 (the sections added since), and the app look's
+      # extra website-look visits add about 20 s, so it gets 6 minutes.
+      BOT_LIMIT: 6m
       PAGES_LIMIT: 3m
       WISH_LIMIT: 3m
     steps:

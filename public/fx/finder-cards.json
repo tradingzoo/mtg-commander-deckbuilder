@@ -1,0 +1,95 @@
+{
+ "source": "Scryfall search (newest regular printing, no Universes Beyond), 6 Dec 2026. Card art (c) Wizards of the Coast; artists listed per card.",
+ "cards": [
+  {
+   "name": "Sol Ring",
+   "artist": "Titus Lunter",
+   "normal": "https://cards.scryfall.io/normal/front/8/e/8ee443cc-e17a-493b-9c93-1f9e141a30e4.jpg?1789644446"
+  },
+  {
+   "name": "Arcane Signet",
+   "artist": "Josu Solano",
+   "normal": "https://cards.scryfall.io/normal/front/c/6/c6b6117c-faab-4bbb-b851-07bd8061ef03.jpg?1789644435"
+  },
+  {
+   "name": "Lightning Greaves",
+   "artist": "Adrián Rodríguez Pérez",
+   "normal": "https://cards.scryfall.io/normal/front/0/8/08005be9-fbf4-43e6-a742-b1fb8196c4a5.jpg?1783903738"
+  },
+  {
+   "name": "Swords to Plowshares",
+   "artist": "Jesper Ejsing",
+   "normal": "https://cards.scryfall.io/normal/front/f/7/f7e12477-d59f-442b-a678-1be746d0b7be.jpg?1789599810"
+  },
+  {
+   "name": "Cyclonic Rift",
+   "artist": "Isis",
+   "normal": "https://cards.scryfall.io/normal/front/d/f/dfb7c4b9-f2f4-4d4e-baf2-86551c8150fe.jpg?1783913339"
+  },
+  {
+   "name": "Rhystic Study",
+   "artist": "Tatiana Kirgetova",
+   "normal": "https://cards.scryfall.io/normal/front/9/f/9f37c5b6-a59c-45cd-9a99-e9357fe9ea1b.jpg?1783919146"
+  },
+  {
+   "name": "Smothering Tithe",
+   "artist": "Mark Behm",
+   "normal": "https://cards.scryfall.io/normal/front/2/3/2309fb66-3aa0-4ec5-9a8e-5a0caa19c270.jpg?1783915569"
+  },
+  {
+   "name": "Cultivate",
+   "artist": "Justyna Dura",
+   "normal": "https://cards.scryfall.io/normal/front/f/1/f1cc00f9-ae7b-4f7b-95f2-bc5c00e4bd72.jpg?1783903767"
+  },
+  {
+   "name": "Counterspell",
+   "artist": "Zack Stella",
+   "normal": "https://cards.scryfall.io/normal/front/8/3/83390164-f00b-4be1-9cec-5de088c9debc.jpg?1789752902"
+  },
+  {
+   "name": "Command Tower",
+   "artist": "Josu Solano",
+   "normal": "https://cards.scryfall.io/normal/front/1/a/1ac6cb62-45da-4e9a-84c6-09e6eacf0664.jpg?1789644465"
+  },
+  {
+   "name": "Beast Within",
+   "artist": "Jesper Ejsing",
+   "normal": "https://cards.scryfall.io/normal/front/c/d/cd6d61e9-239d-472b-a603-94290efbdad9.jpg?1789753258"
+  },
+  {
+   "name": "Chaos Warp",
+   "artist": "Trevor Claxton",
+   "normal": "https://cards.scryfall.io/normal/front/7/b/7bd1cdd2-9f55-49ee-9787-131f353e3ad0.jpg?1789753074"
+  },
+  {
+   "name": "Swiftfoot Boots",
+   "artist": "Svetlin Velinov",
+   "normal": "https://cards.scryfall.io/normal/front/c/1/c193aab3-e53a-40ff-bd30-892170a88ff9.jpg?1789753350"
+  },
+  {
+   "name": "Skullclamp",
+   "artist": "Luca Zontini",
+   "normal": "https://cards.scryfall.io/normal/front/c/b/cb3d9604-ed75-49b6-be67-bd66cddaa971.jpg?1793498062"
+  },
+  {
+   "name": "Eternal Witness",
+   "artist": "Chris Rahn",
+   "normal": "https://cards.scryfall.io/normal/front/0/5/05c1ce9a-2d66-4815-aead-91257fe1ff74.jpg?1783905591"
+  },
+  {
+   "name": "Path to Exile",
+   "artist": "Todd Lockwood",
+   "normal": "https://cards.scryfall.io/normal/front/2/2/22e08a78-55b7-46b0-bd1a-a51548fc1861.jpg?1789599789"
+  },
+  {
+   "name": "Fierce Guardianship",
+   "artist": "Randy Vargas",
+   "normal": "https://cards.scryfall.io/normal/front/f/8/f8678852-7f4a-4b30-9f0b-0719489f442e.jpg?1783915563"
+  },
+  {
+   "name": "Dockside Extortionist",
+   "artist": "Lie Setiawan",
+   "normal": "https://cards.scryfall.io/normal/front/a/e/ae1a83c2-2d44-41ed-813f-f05c44b087f3.jpg?1783913644"
+  }
+ ]
+}

@@ -45,7 +45,8 @@ const boxes = (p, scope, nameSel) => p.evaluate(([scope, nameSel]) => [...docume
   }
   return {
     card: m.querySelector('input').dataset.card,
-    w: Math.round(r.width), h: Math.round(r.height),
+    // Layout size (offsetWidth/Height): a panel's entrance animation scales it for a moment, which is not the tap size.
+    w: Math.round(m.offsetWidth), h: Math.round(m.offsetHeight),
     right: Math.round(h.right - r.right), top: Math.round(r.top - h.top),
     covers, hasName: !!n,
     hidden: !r.width,
