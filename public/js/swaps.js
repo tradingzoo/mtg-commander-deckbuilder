@@ -87,6 +87,12 @@ const firstAbility = (c) => {
   // The line that makes it worth having (a trigger, a keyword it grants) before a bare stat or "attach it" line.
   const ok = ls.filter(l => !DRAWBACK.test(l));
   const pick = ok.find(l => BIG.test(l) && !BARE.test(l)) || ok.find(l => !BARE.test(l)) || ok[0];
+  // "As this enchantment enters, choose a creature type." says little alone: the line it powers comes with it
+  // (Collective Inferno doubles the chosen type's damage).
+  if (pick && /\bchoose a creature type\.$/i.test(pick)) {
+    const next = ls[ls.indexOf(pick) + 1];
+    if (next) return `${pick} ${next}`;
+  }
   if (pick) return pick;
   // Only a drawback: the keyword line that switches it off comes with it, reminder and all (Bombur's Storied).
   const raw = textOf(c).split('\n').map(l => l.trim()).filter(Boolean);
@@ -237,7 +243,7 @@ const doesLine = (c, role) => {
   const text = c.card?.oracle_text || '';
   if (!said && role === 'Board wipes' && /^Overload\b/m.test(text)) {
     const first = text.split('\n')[0].replace(/\btarget\b/g, 'each');
-    return `${ROLE_VERB[role]} when overloaded: "${quoteOf(first)}"`;
+    return `${wipeVerb(role, first)} when overloaded: "${quoteOf(first)}"`;
   }
   return said ? `${wipeVerb(role, said)}: "${quoteRole(said, c.card, role)}"` : ROLE_DOES[role];
 };
@@ -246,9 +252,20 @@ const doesLine = (c, role) => {
 const wipeVerb = (role, said) => {
   if (role !== 'Board wipes') return ROLE_VERB[role];
   const dmg = /\bdeals? (\d+) damage to each creature\b/i.exec(said);
-  const theirs = /\beach creature (?:your opponents control|you don't control)\b|\bcreatures? your opponents control\b/i.test(said);
+  const theirs = /\byour opponents control\b|\byou don't control\b/i.test(said);
   if (/\battacking creatures target player controls\b/i.test(said)) return "It exiles one player's attackers";
   if (dmg && Number(dmg[1]) <= 3) return theirs ? "It sweeps your opponents' small creatures" : 'It sweeps small creatures';
+  // A wipe of things other than creatures names them (Ori: artifacts and enchantments; Vandalblast: artifacts).
+  // Only the first sentence, past its trigger and the card's own name ("When this enchantment enters, it deals X
+  // damage to each creature" hits creatures). A modal spell keeps the plain line: one mode is not the whole card.
+  const body = /^Choose\b/i.test(said) ? '' : said.split(/(?<=\.)\s/)[0]
+    .replace(/^(?:When|Whenever|At)\b[^,]*,\s*/i, '').replace(/\bthis (?:creature|artifact|enchantment)\b/gi, '');
+  const kinds = !body || /\bpermanents?\b/i.test(body) ? [] : ['creature', 'artifact', 'enchantment', 'planeswalker']
+    .filter(w => new RegExp(`\\b${w}s?\\b`, 'i').test(body));
+  if (kinds.length && !(kinds.length === 1 && kinds[0] === 'creature')) {
+    const list = kinds.map(w => `${w}s`).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    return theirs ? `It clears your opponents' ${list}` : `It clears all ${list}`;
+  }
   if (theirs) return "It clears your opponents' side of the board";
   return ROLE_VERB[role];
 };
@@ -327,7 +344,7 @@ function suggestOnce(input) {
   // All decks' numbers, when a direction is picked: a direction of 43 decks cannot say a card is untied, but all of
   // the commander's decks can, so the same card goes in every direction (The Queen of Dale on zac's 6 Dec list).
   const allStats = new Map();
-  for (const p of input.allPool || []) { const k = key(p.name); if (!allStats.has(k) && p.of > 0) allStats.set(k, Number(p.synergy) || 0); }
+  for (const p of input.allPool || []) { const k = key(p.name); if (!allStats.has(k) && p.of > 0) allStats.set(k, { synergy: Number(p.synergy) || 0, share: p.decks / p.of }); }
   const allSample = Math.max(0, ...(input.allPool || []).map(p => p.of || 0));
   const rowsFor = (c) => [...c.roles, c.type].filter(k => rows[k]);   // every row a card counts in
 
@@ -447,7 +464,10 @@ function suggestOnce(input) {
     if (more && /\bchoose\b/i.test(more)) {
       const ls = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim()).filter(Boolean);
       const next = ls.slice(ls.indexOf(more) + 1).find(l => !/^\{T\}: Add \{[WUBRGC]\}\.$/.test(l));
-      if (next) return `A land that does more than make mana: "${quoteOf(`${more} ${next}`)}"`;
+      // Too long for both: the type is chosen as it enters, and the line it powers is quoted whole enough to tell two
+      // such lands apart (Unclaimed Territory against Secluded Courtyard).
+      if (next) return `${more.length + next.length < 138 ? `A land that does more than make mana: "${quoteOf(`${more} ${next}`)}"`
+        : `A land that names a creature type as it enters: "${quoteOf(next)}"`}`;
     }
     if (more) return `A land that does more than make mana: "${quoteOf(more)}"`;
     // A dual land: its colours, and when it comes in untapped, in its own words.
@@ -611,7 +631,11 @@ function suggestOnce(input) {
   const staple = (c) => c.share != null && !c.basic && c.share - (c.synergy || 0) >= STAPLE;
   // A card most of this commander's own decks run, or one tied to it far above other decks (The Arkenstone for Dáin:
   // 74% of its decks, synergy +0.67). A surplus count never outweighs that.
-  const leanedOn = (c) => c.share != null && !c.basic && (c.share >= LEAN_SHARE || (c.synergy || 0) >= LEAN_SYNERGY);
+  // A direction of under 100 decks borrows all decks' numbers too: The Arkenstone sits in 6 of Dáin's 14 Aggro decks
+  // but 74% of all its decks, so it is leaned on in every direction.
+  const leanedOn = (c) => !c.basic && ((c.share != null && (c.share >= LEAN_SHARE || (c.synergy || 0) >= LEAN_SYNERGY))
+    || (sample < TIE_SAMPLE && allSample >= TIE_SAMPLE && allStats.has(c.key)
+      && (allStats.get(c.key).share >= LEAN_SHARE || allStats.get(c.key).synergy >= LEAN_SYNERGY)));
   // Why a card of the list may not go, or '' when it may. The same words explain, after the swaps, why nothing
   // else could make room (see `blocked` below), so the block never claims a reason the code did not use.
   //   favourite one of the app's favourites (never cut)
@@ -657,7 +681,7 @@ function suggestOnce(input) {
   // With no EDHREC numbers at all (offline), only the card's role and the average list can speak.
   const untied = (c) => !inAvg.has(c.key) && (c.share != null ? (c.synergy || 0) <= 0
     : !stats.size || sample >= TIE_SAMPLE
-      || (allSample >= TIE_SAMPLE && (allStats.has(c.key) ? allStats.get(c.key) <= 0 : true)));
+      || (allSample >= TIE_SAMPLE && (allStats.has(c.key) ? allStats.get(c.key).synergy <= 0 : true)));
   // Why nothing ties a card to this commander, in words ('' when that cannot be said).
   const tiedText = (c) => (!untied(c) ? '' : c.share != null ? `${cmdrShort}'s decks run it no more than other decks do`
     : stats.size && sample >= TIE_SAMPLE ? `EDHREC does not list it among ${cmdrShort}'s cards` : '');
@@ -686,10 +710,11 @@ function suggestOnce(input) {
       else if (!forSize && (c.roles.length || LAND_HELP.test(textOf(c)) || !untied(c))) tier = 0;
       // Over size: a card with no role and no tie to the commander goes before one of a role the list runs extra of.
       else if (forSize && !c.roles.length && !LAND_HELP.test(textOf(c)) && untied(c)) tier = 5;
-      // A card with a role never goes by itself, even over size: it is offered under "Could go" for the player to pick.
+      // A card with a role never goes by itself, even over size: it is offered under "Could go", and only the forced
+      // cut (zac, 7 Dec 2026: the top Could go card goes when the list is over size) takes it.
       else if (forSize && c.roles.length) tier = 0;
       // Over size, too, a card goes only with a reason of its own: nothing ties it to this commander. A card a small
-      // sample cannot judge (Ragavan on a 20-deck page) stays, and the player picks the cut.
+      // sample cannot judge (Ragavan on a 20-deck page) stays here; the forced cut below may still take it.
       else if (!untied(c)) tier = 0;
       else if (spare >= 1) tier = rows[c.type].diff >= GAP ? 3 : 2;
       else if (spare === 0) tier = 1;
@@ -868,9 +893,9 @@ function suggestOnce(input) {
         const spare = sparePicks().find(x => { if (full(cuts, x.c)) return false; applyCut(x); const bad = newGap(before); undoCut(x); return !bad; });
         if (!spare) {
           // Last: the list must still get to 99 (zac's choice on a decision card, 7 Dec 2026 23:07 UTC, "Cut the top
-          // Could go card"; the app picks rather than "pick that one yourself"). The card "Could go" would name first: nothing holds it (not a favourite, Keep,
-          // plan, tribe, engine, staple, answer the list needs or role it is short of) and nothing ties it to the
-          // commander. It says what it leaves, and Keep brings it back.
+          // Could go card"; the app picks rather than "pick that one yourself"). The card "Could go" names first, at any of
+          // its tiers (plan-held and the last resort included), or the last resort when Could go is empty; never a
+          // favourite or Keep. It says what it leaves, and Keep brings it back.
           const fk = (input.forced || []).find(f => mainCards.some(m => m.key === f.key && m.cutQty < 1 && !keep.has(f.key)));
           const last = fk && !full(cuts, { key: fk.key }) ? { c: mainCards.find(m => m.key === fk.key), tier: 0, extraRole: null } : null;
           if (!last) { stop = cuts.length >= MAX_ROWS ? 'cap' : 'size'; break; }
@@ -1015,7 +1040,8 @@ function suggestOnce(input) {
     : [];
   // Still over size and no card stood out to go: up to 3 cards that could, for the player to pick. Only cards nothing
   // holds (off the plan, not of the tribe, not an engine, a favourite, a Keep or a card the commander's decks lean
-  // on), and never a land. First a card with no role, then one with no tie to the commander. Nothing is cut for them.
+  // on), and never a land. First a card with no role, then one with no tie to the commander. Only the forced cut (the
+  // first of them, when the list is over size) takes one.
   const fillsRole = (c) => c.roles.length > 0 || LAND_HELP.test(textOf(c));
   const softGo = (c) => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other';
   let couldGo = total() > target
@@ -1070,7 +1096,7 @@ function suggestOnce(input) {
           // Never a card that works with one of his engines (Helm of the Host copies a creature each combat; with
           // Godo's extra combats that is his combo): a card that copies creatures stays while an engine is in the list.
           && !(engineInList && COPIES.test(textOf(c)))
-          // A card that fills a role (Skullclamp draws) has a reason of its own to stay: only cards that fill none.
+          // A card that fills a role (Skullclamp draws) is not offered here; only the last resort may take one.
           && !c.roles.length
           && c.roles.every(r => now(r) - 1 > -GAP) && (!rows[c.type] || now(c.type) - 1 > -GAP)
           && c.type !== 'Planeswalker' && !/\/\/.*\bLand\b/.test(c.card.type_line || '')
@@ -1098,7 +1124,7 @@ function suggestOnce(input) {
       if (!x.why?.length) return;
       if (!seen.has(x.why[0])) { seen.add(x.why[0]); return; }
       const t = String(x.card?.oracle_text || (x.card?.card_faces || []).map(f => f.oracle_text || '').join('\n')).replace(/\s*\([^)]*\)/g, '');
-      const extra = t.split('\n').map(l => l.trim()).find(l => l && /[.:]/.test(l) && !x.why[0].includes(l.slice(0, 30)) && !/^Equip(?: \{|—)/.test(l));
+      const extra = t.split('\n').map(l => l.trim()).find(l => l && /[.:]/.test(l) && !x.why[0].includes(l.slice(0, 30)) && !/^Equip(?: \{|—)/.test(l) && !/^\{T\}: Add \{[A-Z]\}\.$/.test(l));
       if (extra) x.why[0] = `${x.why[0]} Also: "${quoteOf(extra)}"`;
       seen.add(x.why[0]);
     };
@@ -1116,7 +1142,7 @@ function suggestOnce(input) {
       && c.roles.every(r => now(r) - 1 > -GAP) && (!rows[c.type] || now(c.type) - 1 > -GAP))
     .map(c => ({ c, rank: [inAvg.has(c.key) ? 0 : 1, -(c.synergy || 0), -(c.share || 0)] }))
     .sort(byRank)
-    .map(({ c }) => ({ key: c.key, name: c.name, why: [`You kept the cards that could go, so this is the one least tied to ${cmdrShort} among the rest. ${ownWhy(c, c.roles[0] || null)[0] || ''}`.trim()] }))[0] || null) : null;
+    .map(({ c }) => ({ key: c.key, name: c.name, why: [`Every card left has a reason to stay, so this is the one least tied to ${cmdrShort} among the rest. ${ownWhy(c, c.roles[0] || null)[0] || ''}`.trim()] }))[0] || null) : null;
   // Rows the swaps left further under the average than the list started (a doubled card's extra copy can do it).
   const widened = ROWS.filter(k => count(k) < rows[k].mine && count(k) < rows[k].avg)
     .map(k => ({ key: k, label: LABELS[k], before: rows[k].mine, after: count(k), avg: rows[k].avg }));
@@ -1174,16 +1200,16 @@ export function leftoverLines(r) {
   const withCards = r.unmet.filter(u => (r.options || []).some(o => o.key === u.key || o.items.some(i => i.type === u.key || (i.roles || []).includes(u.key))));
   const bare = r.unmet.filter(u => !withCards.includes(u));
   const pick = !withCards.length ? ''
-    : (bare.length ? ` Cards that would fill ${withCards.map(u => LABELS[u.key]).join(' and ')} are below: you pick what goes. None is left for ${bare.map(u => LABELS[u.key]).join(' or ')}${r.skipped ? ' (any you skipped come back below)' : ''}.`
+    : (bare.length ? ` Cards that would fill ${withCards.map(u => LABELS[u.key]).join(' and ')} are below: you pick what goes. None is left for ${bare.map(u => LABELS[u.key]).join(' or ')}${r.skipped ? ' (tap Bring back for any you skipped)' : ''}.`
       : ` Cards that would fill ${r.unmet.length === 1 ? 'it' : 'them'} are below: you pick what goes.`);
   const some = r.unmet.length === 1 ? 'it' : 'them';
   if (r.stop === 'cap') out.push('This is the first batch. Make these swaps, paste the new list and compare again for the rest.');
   else if (still && r.stop === 'pair') out.push(`Still short: ${still}. Nothing ${swapped ? 'else ' : ''}can make room: ${whyNot(r)}.${pick}`);
   else if (still && r.stop === 'size') out.push(`Still short: ${still}. Your list is over ${r.size.target}, so nothing comes in until a card goes.${pick}`);
   else if (still && pick) out.push(`Still short: ${still}.${pick}`);
-  else if (still && r.skipped) out.push(`Still short: ${still}. The cards that would fill ${some} are skipped: bring them back below.`);
+  else if (still && r.skipped) out.push(`Still short: ${still}. The cards that would fill ${some} are skipped: tap Bring back to see them.`);
   else if (still) out.push(`Still short: ${still}. Your sideboard and EDHREC's page hold no card for ${some} that fits your colours and bracket.`);
-  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing ${r.cuts.length ? 'else ' : ''}can go: ${whyNot(r)}. Pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself${!r.couldGo?.length ? '' : r.couldGoSoft ? `: ${r.couldGo.length === 1 ? 'the card' : 'the cards'} with the weakest reason to stay ${r.couldGo.length === 1 ? 'is' : 'are'} below` : `: ${r.couldGo.length === 1 ? 'one that could go is' : `${r.couldGo.length} that could go are`} below`}.${r.kept && !r.couldGo?.length ? ' Or remove a Keep and the app cuts again.' : ''}`);
+  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing ${r.cuts.length ? 'else ' : ''}can go: ${whyNot(r)}. Pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself${!r.couldGo?.length ? '' : r.couldGoSoft ? `: ${r.couldGo.length === 1 ? 'the card' : 'the cards'} with the weakest reason to stay ${r.couldGo.length === 1 ? 'is' : 'are'} below` : `: ${r.couldGo.length === 1 ? 'one that could go is' : `${r.couldGo.length} that could go are`} below`}.${r.kept && !r.couldGo?.length ? ' Or tap Bring back and the app cuts again.' : ''}`);
   const over = (r.overLeft || []).map(o => `${o.label} (${o.count}, average ${o.avg})`).join(', ');
   if (over && r.stop !== 'cap' && (r.adds.length || r.cuts.length)) out.push(`Still over: ${over}. That alone is no reason to cut.`);
   if (r.slotsLeft > 0 && r.stop !== 'cap') out.push(`${plural(r.slotsLeft, 'slot')} still open: no card in your sideboard or on EDHREC's page fills a row you are under on.`);

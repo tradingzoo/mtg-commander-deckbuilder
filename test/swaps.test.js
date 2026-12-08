@@ -809,7 +809,7 @@ test('over size with nothing that can go: the line says so, and never blames the
   assert.equal(r.stop, 'size');
   assert.deepEqual(leftoverLines(r), [
     'Still short: Ramp (2 more). Your list is over 10, so nothing comes in until a card goes. Cards that would fill it are below: you pick what goes.',
-    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself. Or remove a Keep and the app cuts again.',
+    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself. Or tap Bring back and the app cuts again.',
   ]);
   assert.ok(!leftoverLines(r).some(l => /hold no card/.test(l)));
   // Every card has a reason to stay: Lightning Bolt is the only answer (the answers rule holds it), Sol Ring the only
@@ -957,6 +957,33 @@ test('a small direction borrows all decks\' numbers for the tie test, so a card 
   // A card all decks DO tie to the commander stays in the small direction too.
   const tied = swaps({ ...base, allPool: [played('Bonesplitter', 0.4, 0.2, 200), played('Lightning Bolt', 0.5, 0.1, 200)] });
   assert.ok(!names(tied.cuts).includes('Bonesplitter'), names(tied.cuts).join(', '));
+});
+
+test('a small direction borrows all decks\' numbers for the lean rule too (The Arkenstone in 6 of 14 Aggro decks, 74% of all)', () => {
+  const base = { target: 6, identity: ['R', 'W'], avg: ['4 Mountain', '1 Lightning Bolt', '1 Chaos Warp'], main: ['5 Mountain', '1 Bonesplitter'],
+    pool: [played('Bonesplitter', 0.4, 0, 14), played('Lightning Bolt', 0.5, 0.1, 14), played('Chaos Warp', 0.5, 0.1, 14)] };
+  assert.ok(names(swaps(base).cuts).includes('Bonesplitter'), names(swaps(base).cuts).join(', '));
+  const leaned = swaps({ ...base, allPool: [played('Bonesplitter', 0.74, 0.67, 200), played('Lightning Bolt', 0.5, 0.1, 200)] });
+  assert.ok(!names(leaned.cuts).includes('Bonesplitter'), names(leaned.cuts).join(', '));
+});
+
+test('a wipe of artifacts or enchantments names them, one-sided or overloaded (Ori, Vandalblast)', () => {
+  const base = CARD_MAP.get('blasphemous act');
+  CARD_MAP.set('ori sweep', { ...base, name: 'Ori Sweep', mana_cost: '{3}{W}', cmc: 4, type_line: 'Sorcery',
+    oracle_text: 'Destroy all artifacts and enchantments your opponents control.' });
+  CARD_MAP.set('blast all', { ...base, name: 'Blast All', mana_cost: '{R}', cmc: 1, type_line: 'Sorcery',
+    oracle_text: "Destroy target artifact you don't control.\nOverload {4}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")" });
+  try {
+    const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 9,
+      avg: ['5 Plains', '1 Sol Ring', '1 Blasphemous Act', '1 Ori Sweep', '1 Blast All'], main: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel'],
+      keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel'], pool: [played('Ori Sweep', 0.5, 0.1), played('Blast All', 0.5, 0.1), played('Blasphemous Act', 0.5, 0.1)] });
+    const all = [...r.adds, ...(r.options || []).flatMap(o => o.items)];
+    const o = all.find(x => x.name === 'Ori Sweep');
+    assert.ok(o); assert.match(o.why[0], /^It clears your opponents' artifacts and enchantments: "/);
+    const v = all.find(x => x.name === 'Blast All');
+    assert.ok(v); assert.match(v.why[0], /^It clears your opponents' artifacts when overloaded: "/);
+    assert.ok(o || v, all.map(x => x.name).join(', '));
+  } finally { CARD_MAP.delete('ori sweep'); CARD_MAP.delete('blast all'); }
 });
 
 test('over size, an answer the answers rule holds is never the size cut, nor offered', () => {
@@ -1195,8 +1222,16 @@ test('after Skip empties a row, the line names the rows that still have cards an
   assert.doesNotMatch(line, /Cards that would fill (?:it|them) are below/, line);
 });
 
+test('classifier: Treasure that cannot be sacrificed is not ramp (Quark, Humble Proprietor)', () => {
+  const quark = { name: 'Quark, Humble Proprietor', type_line: 'Legendary Creature — Ferengi Rogue', mana_cost: '{2}{R}', cmc: 3,
+    oracle_text: "You can't sacrifice Treasure tokens.\nAt the beginning of each upkeep, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")" };
+  assert.ok(!rolesOf(quark).has('Ramp'), [...rolesOf(quark)].join(', '));
+  // Plain Treasure still ramps.
+  assert.ok(rolesOf({ name: 'Treasure Maker', type_line: 'Sorcery', mana_cost: '{R}', cmc: 1, oracle_text: 'Create two Treasure tokens.' }).has('Ramp'));
+});
+
 test('classifier: a draw that needs a second copy of a legendary card is not card draw (Key to the Side-Door)', () => {
-  const key = { name: 'Key to the Side-Door', type_line: 'Legendary Artifact', mana_cost: '{2}', cmc: 2,
+  const key = { name: 'Key to the Side-Door', type_line: 'Artifact', mana_cost: '{2}', cmc: 2,
     oracle_text: "{2}, {T}: Target creature can't be blocked this turn.\n{1}, {T}, Discard a legendary card with the same name as a legendary permanent you control: Draw two cards." };
   assert.ok(!rolesOf(key).has('Card draw'), [...rolesOf(key)].join(', '));
   // A plain "Discard a card: Draw a card" still draws.

@@ -287,7 +287,9 @@ export function rolesOf(card) {
     const back = lines.findIndex(l => /\bthis land\b|\benters tapped\b/.test(l));
     if (back >= 0) rampText = lines.slice(0, back).join('\n');
   }
-  if (type !== 'Land' && !neuter && (RX.manaAbility.test(rampText) || RX.landToBattlefield.test(rampText) || RX.extraLand.test(rampText) || RX.treasure.test(rampText))) {
+  if (type !== 'Land' && !neuter && (RX.manaAbility.test(rampText) || RX.landToBattlefield.test(rampText) || RX.extraLand.test(rampText)
+    // Treasure that cannot be sacrificed makes no mana (Quark, Humble Proprietor: "You can't sacrifice Treasure tokens.").
+    || (RX.treasure.test(rampText) && !/\byou can't sacrifice treasure\b/i.test(rampText)))) {
     roles.add('Ramp');
   }
 
