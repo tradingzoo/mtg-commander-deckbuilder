@@ -130,7 +130,9 @@ function commit(decks, tell = say) {
 function swap(draw) {
   if (calm() || !document.startViewTransition) { draw(); return; }
   S.fresh = null;   // the view transition eases the new row in; its own ease-in is for browsers without one
-  document.startViewTransition(draw);
+  // a second redraw before this one has eased in skips it; that is fine, so its promises must not report an error
+  const vt = document.startViewTransition(draw);
+  vt.ready.catch(() => {}); vt.finished.catch(() => {});
 }
 
 // ---------- saved decks: the list ----------

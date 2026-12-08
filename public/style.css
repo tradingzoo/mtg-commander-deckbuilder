@@ -907,9 +907,8 @@ html.in-app { overflow-x: clip; }
 #results::before { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 4.5rem, rgb(0 0 0 / .85) 40%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 4.5rem, rgb(0 0 0 / .85) 40%, transparent 100%); }
 #results::after { -webkit-mask-image: linear-gradient(108deg, transparent 40%, #000 68%), linear-gradient(180deg, transparent 0, #000 4.5rem, rgb(0 0 0 / .85) 40%, transparent 100%);
   mask-image: linear-gradient(108deg, transparent 40%, #000 68%), linear-gradient(180deg, transparent 0, #000 4.5rem, rgb(0 0 0 / .85) 40%, transparent 100%); }
-/* in the app the hero is compact: the saved-decks hint stays in the Saved decks section (it showed half-faded under the search) */
-html.in-app .hero .dk-quick-hint { display: none; }
-html.in-app .hero #deckQuick:has(.dk-quick-hint):not(:has(button)) { display: none; }
+/* in the app the hero is compact; the first-visit saved-decks line stays (it is the only place that tells a new visitor
+   decks can be saved: the Saved decks section is hidden until there is one), in full white so it does not look faded */
 
 /* self-look fixes (5 Dec): sharp land photos on phones (smaller photo area), readable credit, link contrast */
 @media (max-width: 699px) {
