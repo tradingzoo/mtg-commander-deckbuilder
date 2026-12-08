@@ -1,7 +1,8 @@
-// GET /api/find?name=Gimli of the Glittering Caves
-// Where to buy one card: Bangkok stores first (baht, stock), then online reference prices from Scryfall.
+// GET /api/find?name=Gimli of the Glittering Caves[&region=au]
+// Where to buy one card: local stores first (Thailand in baht by default, or Brisbane/Queensland in Australian
+// dollars with region=au), then online reference prices from Scryfall.
 import { send, query, getJson } from './_lib.js';
-import { STORES, checkStore } from './_stores.js';
+import { REGIONS, checkStore } from './_stores.js';
 
 const CACHE_SECONDS = 60 * 30; // store stock moves; half an hour keeps us polite without going stale
 
@@ -19,17 +20,21 @@ export function onlinePrices(prints) {
   };
 }
 
-// Free, keyless daily rates. Returns { usdToThb, eurToUsd } or nulls when the service is down.
+// Free, keyless daily rates. Returns { usdToThb, usdToAud, eurToUsd } or nulls when the service is down.
 export async function fxRates() {
   try {
     const r = await getJson('https://open.er-api.com/v6/latest/USD');
-    const thb = Number(r.body?.rates?.THB), eur = Number(r.body?.rates?.EUR);
-    return { usdToThb: thb > 10 && thb < 100 ? thb : null, eurToUsd: eur > 0.3 && eur < 3 ? 1 / eur : null };
-  } catch { return { usdToThb: null, eurToUsd: null }; }
+    const thb = Number(r.body?.rates?.THB), aud = Number(r.body?.rates?.AUD), eur = Number(r.body?.rates?.EUR);
+    return { usdToThb: thb > 10 && thb < 100 ? thb : null, usdToAud: aud > 0.8 && aud < 3 ? aud : null, eurToUsd: eur > 0.3 && eur < 3 ? 1 / eur : null };
+  } catch { return { usdToThb: null, usdToAud: null, eurToUsd: null }; }
 }
+
+export const regionOf = (req) => (query(req).get('region') === 'au' ? 'au' : 'th');
 
 export default async function handler(req, res) {
   const raw = (query(req).get('name') || '').trim().slice(0, 120);
+  const region = regionOf(req);
+  const { stores: STORES, currency } = REGIONS[region];
   if (raw.length < 2) return send(res, 400, { error: 'Type a card name.' });
 
   // 1. Pin down the real card name, so store searches and matching use the exact spelling.
@@ -57,7 +62,9 @@ export default async function handler(req, res) {
   const img = card.image_uris || card.card_faces?.[0]?.image_uris || {};
   send(res, 200, {
     card: { name, type_line: card.type_line || card.card_faces?.[0]?.type_line || '', image: img.normal || img.small || null, scryfall_uri: card.scryfall_uri },
-    stores: stores.sort((a, b) => (!!b.inStock - !!a.inStock) || ((a.cheapest ?? 1e9) - (b.cheapest ?? 1e9))),
+    region, currency,
+    // In stock and cheapest first; stores we can only link to go last.
+    stores: stores.sort((a, b) => (!!a.linkOnly - !!b.linkOnly) || (!!b.inStock - !!a.inStock) || ((a.cheapest ?? 1e9) - (b.cheapest ?? 1e9))),
     online: { ...onlinePrices(prints), ...fx },
     links: {
       hareruya: `https://www.hareruyamtg.com/en/products/search?product=${encodeURIComponent(front)}`,
