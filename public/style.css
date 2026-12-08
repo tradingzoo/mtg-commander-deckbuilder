@@ -662,6 +662,7 @@ footer a { color: var(--brand-2); }
   .swap-acts .swap-kept { flex-basis: 100%; margin: 0; }
   /* A long card name wraps inside its card instead of pushing the row (and the page) sideways. */
   .swap-acts { min-width: 0; }
+  #swapsSearch { white-space: normal; max-width: 100%; text-align: left; line-height: 1.25; padding-block: .5rem; }
   #swapsBack { white-space: normal; max-width: 100%; text-align: left; line-height: 1.25; padding-block: .5rem; }
   .btn.line { background: transparent; color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand-2); }
   .swap-quiet { display: grid; gap: .8rem; }
