@@ -226,6 +226,19 @@ try {
       await p.waitForFunction(() => document.querySelector('.chip[data-theme=""]')?.getAttribute('aria-pressed') === 'true' && /Showing all/.test(document.querySelector('#dirInfo').textContent), null, { timeout: 5000 })
         .catch(() => fails.push(`${tag} All decks did not go back`));
       if ((await p.evaluate(() => window.__themes.at(-1)))?.slug !== null) fails.push(`${tag} cdb:theme does not say all decks`);
+      // A saved deck keeps its direction: the core saved at Goblins says so, and Open while All decks is on screen goes back to Goblins.
+      if (tag === '375x812' || tag === '1366x768') {
+        const row = p.locator('#dkList li.dk-row', { hasText: 'Krenko · Goblins core' }).first();
+        if (!/Goblins/.test(await row.locator('.dk-meta').textContent().catch(() => ''))) fails.push(`${tag} the saved core's line does not name its direction`);
+        await row.locator('[data-act="open"]').click();
+        await p.waitForFunction(() => document.querySelector('.chip[data-theme="goblins"]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('#deckOpen').hidden && !document.querySelector('#go').disabled, null, { timeout: 8000 })
+          .catch(() => fails.push(`${tag} opening the Goblins core did not go back to Goblins`));
+        if (!/Goblins/.test(await p.textContent('#deckOpen'))) fails.push(`${tag} the open deck's line does not name its direction`);
+        await p.click('#dirChips .chip[data-theme=""]');
+        await p.waitForFunction(() => document.querySelector('.chip[data-theme=""]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('#go').disabled, null, { timeout: 5000 });
+        if (!/edited since/.test(await p.textContent('#deckOpen'))) fails.push(`${tag} another direction does not mark the open deck edited`);
+        await p.fill('#mydeck', '');
+      }
 
       await p.fill('#commander', 'https://edhrec.com/commanders/krenko-mob-boss/core');
       await p.click('#go');

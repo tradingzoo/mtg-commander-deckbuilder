@@ -110,11 +110,16 @@ $('#search').addEventListener('submit', async (e) => {
   const budget = $('#budget').value;
   // The direction: a chip tap, else one in an EDHREC link, else the one already chosen for this commander
   // (or remembered from the last visit). A different commander starts at all decks.
+  // Opening a saved deck asks for the direction it was saved at, through the form's data-theme ('' = all decks).
   const fromChip = nextTheme !== undefined;
   const last = store.get('last');
+  const asked = e.currentTarget.dataset.theme;
+  delete e.currentTarget.dataset.theme;
   let theme = fromChip ? nextTheme
-    : themeFromInput(input) || exampleTheme || (state.commander ? (state.commander.slug === slug ? state.theme : null)
-      : (last?.theme && slugFromInput(last.input || '') === slug ? last.theme : null)) || null;
+    : asked !== undefined ? asked
+      : themeFromInput(input) || exampleTheme || (state.commander ? (state.commander.slug === slug ? state.theme : null)
+        : (last?.theme && slugFromInput(last.input || '') === slug ? last.theme : null));
+  theme = theme || null;
   nextTheme = undefined;
   exampleTheme = null;
   // A chip tap reports in the Direction card, where the person is looking; a search reports under the form.
@@ -700,7 +705,7 @@ $('#coreSave').addEventListener('click', () => {
   const r = saveDeck(r0.decks, { kind: 'new' }, {
     name, text: moxgateText(core.result, core.commanders), input: state.lastInput,
     commander: data.commander?.name || data.slug, colors: data.commander?.color_identity || [],
-    slug: data.slug, bracket: data.bracket || '', budget: data.budget || '',
+    slug: data.slug, bracket: data.bracket || '', budget: data.budget || '', theme: state.theme || '', themeName: themeLabel(),
   });
   if (!r.ok) return setStatus(status, r.problem === 'max' ? 'That is the most decks this page keeps. Delete a saved deck first.' : 'Could not save the core.', true);
   const w = writeDecks(storage, r.decks);
