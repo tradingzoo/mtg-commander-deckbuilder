@@ -260,7 +260,7 @@ export function languageOf(listing, cardName = '') {
 
 // Copies that are not the playable card: oversized, Art Series, tokens, gold-bordered and Collectors' Edition
 // cards (not legal), playtest cards and proxies. They never show as a copy to buy.
-const NOT_PLAYABLE = /\boversized\b|\bart series\b|\bart card\b|\btoken\b|\bgold[\s-]*border(?:ed)?\b|\bcollectors'?\s*edition\b|\binternational edition\b|\bworld championship\b|\bplaytest\b|\bproxy\b|\bjumbo\b|\bnot tournament legal\b/i;
+const NOT_PLAYABLE = /\boversized\b|\bart series\b|(?<!(?:alternate|alternative|alt|full|extended|borderless)[\s-])\bart card\b|\btoken\b|\bgold[\s-]*border(?:ed)?\b|\bcollectors'?\s*edition\b|\binternational edition\b|\bworld championship\b|\bplaytest\b|\bproxy\b|\bjumbo\b|\bnot tournament legal\b/i;
 export function notPlayable(listing, cardName = '') {
   return NOT_PLAYABLE.test(textOf(listing, cardName));
 }

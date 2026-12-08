@@ -420,3 +420,10 @@ test('pastes with prices, tabs and a dash with no space', () => {
   assert.deepEqual(splitCommaList(commaPieces('Cloud, Midgar Mercenary'), known), ['Cloud, Midgar Mercenary']);
   assert.deepEqual(splitCommaList(commaPieces('Sol Ring, Skullclamp'), known), ['Sol Ring', 'Skullclamp']);
 });
+
+test('"Alternate Art Card" and "Full Art Card" are playable copies; an Art Series card is not', () => {
+  assert.ok(!notPlayable({ name: 'Sol Ring (Alternate Art Card)', set: 'Commander Masters' }, 'Sol Ring'));
+  assert.ok(!notPlayable({ name: 'Plains (Full Art Card)', set: 'Unfinity' }, 'Plains'));
+  assert.ok(notPlayable({ name: 'Sol Ring (Art Card)', set: 'Commander Masters Art Series' }, 'Sol Ring'));
+  assert.ok(notPlayable({ name: 'Sol Ring', set: 'Art Card' }, 'Sol Ring'));
+});
