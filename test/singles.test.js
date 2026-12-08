@@ -229,7 +229,7 @@ test('page: batches add up, repeats dropped, deals cut-off and status wording', 
   assert.deepEqual(list.map(x => x.title), ['A'], 'at or below only');
   assert.deepEqual(pick([...st.offers.values()], { mode: 'deals', within: 25 }).map(x => x.title), ['A', 'B']);
   assert.ok(matches(o('A', 30, 7.7), 'set #1'), 'search finds the printing');
-  assert.equal(singlesStatus(st, list, 'th'), 'Checking the top 100 Commander cards at 1 store… 10 of 100 cards done, 1 deal so far.');
+  assert.equal(singlesStatus(st, list, 'th'), 'Checking the top 100 Commander cards at 1 store… 10 of 100 cards done, 1 deal so far. A fresh check can take up to 10 minutes; deals show as they are found.');
   st.finished = true;
   assert.equal(singlesStatus(st, list, 'th'), "1 deal among 2 near-mint English copies matched to their US printing (top 10 of 100 Commander cards, 1 store). 90 cards couldn't be checked: try again in a minute. Not every card could be checked at Sabai Cards: see Stores checked below.");
   assert.deepEqual(singlesStoreText(st.stores.get('sabai')), { right: '7 in stock', note: "3 matched to a US printing · couldn't check 1 of 10 cards" });
