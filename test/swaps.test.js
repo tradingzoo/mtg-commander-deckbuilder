@@ -1140,6 +1140,7 @@ test('a card with X in its cost shows the X, not its mana value alone', async ()
   assert.equal(costWords({ cmc: 1, card: { mana_cost: '{X}{X}{R}' } }), '2X+1');       // Devastating Onslaught
   assert.equal(costWords({ cmc: 3, card: { mana_cost: '{1}{R}{W}' } }), '3');
   assert.equal(costWords({ cmc: 0, card: { mana_cost: '{X}' } }), 'X');
+  assert.equal(costWords({ cmc: 4, card: { mana_cost: '{2}{W}{W} // {X}{2}{W}' } }), '4');   // An Unexpected Party // At the Door
 });
 
 test('over size with nothing that stands out: the top Could go card is cut, says why, and Keep brings it back', () => {
@@ -1163,5 +1164,23 @@ test('over size with nothing that stands out: the top Could go card is cut, says
   } else {
     assert.fail(`not cut: cuts ${names(r.cuts).join(', ')}; could go ${r.couldGo.map(x => x.name).join(', ')}; stop ${r.stop}`);
   }
+  } finally { CARD_MAP.delete('esper sentinel'); }
+});
+
+test('over size when only weakest-reason cards are left: the top one is cut too, saying it has the weakest reason', () => {
+  // 11 for 10. Esper Sentinel draws, and card draw is level with the average (1 against 1): a role reason, the
+  // weakest one. zac (8 Dec 2026): the list always ends at 99. A card of the average list itself is never forced.
+  const base = { commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 10,
+    avg: ['6 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Lightning Greaves', '1 Skullclamp'],
+    main: ['6 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Lightning Greaves', '1 Esper Sentinel'],
+    keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel', 'Lightning Greaves'] };
+  CARD_MAP.set('esper sentinel', { ...CARD_MAP.get('skullclamp'), name: 'Esper Sentinel', mana_cost: '{W}', cmc: 1, type_line: 'Artifact Creature — Human Soldier',
+    oracle_text: "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is Esper Sentinel's power.", color_identity: ['W'] });
+  try {
+    const r = swaps(base);
+    assert.equal(r.after, 10, `cuts ${names(r.cuts).join(', ')}; could go ${r.couldGo.map(x => x.name).join(', ')}`);
+    const c = r.cuts.find(x => x.name === 'Esper Sentinel');
+    assert.ok(c, names(r.cuts).join(', '));
+    assert.match(c.why[0], /Press Keep to keep it and pick another\./);
   } finally { CARD_MAP.delete('esper sentinel'); }
 });
