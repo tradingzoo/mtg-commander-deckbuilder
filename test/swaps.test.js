@@ -1328,15 +1328,15 @@ test('plan quote: a trigger line before a keyword line (a Sword\'s combat-damage
 });
 
 test('a creature on a Creature row says its body (Bombur, Gentle Dreamer: a 3-mana 5/3 whose other line is a drawback)', () => {
-  const s = slim({ name: 'Bombur, Gentle Dreamer', type_line: 'Legendary Creature — Dwarf Bard', mana_cost: '{2}{W}', cmc: 3, power: '5', toughness: '3',
+  const s = slim({ name: 'Bombur, Gentle Dreamer', type_line: 'Legendary Creature — Dwarf Bard', mana_cost: '{2}{R}', cmc: 3, power: '5', toughness: '3',
     oracle_text: "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nBombur doesn't untap during your untap step unless you have an enduring story." });
   assert.equal(s.power, '5');
   assert.equal(s.toughness, '3');
   CARD_MAP.set('bombur, gentle dreamer', s);
   try {
-    const r = swaps({ identity: ['W'], target: 9, commander: 'Dáin of the Ancient Halls',
-      avg: ['5 Plains', '1 Sol Ring', '1 Bombur, Gentle Dreamer', '1 Mind Stone', '1 Thought Vessel'],
-      main: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel'], keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel'],
+    const r = swaps({ identity: ['R'], target: 9, commander: 'Dáin of the Ancient Halls',
+      avg: ['5 Mountain', '1 Sol Ring', '1 Bombur, Gentle Dreamer', '1 Mind Stone', '1 Thought Vessel'],
+      main: ['5 Mountain', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel'], keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel'],
       pool: [played('Bombur, Gentle Dreamer', 0.3, 0.2)] });
     const b = [...r.adds, ...(r.options || []).flatMap(o => o.items)].find(x => x.name === 'Bombur, Gentle Dreamer');
     assert.ok(b, JSON.stringify(r.gaps));
