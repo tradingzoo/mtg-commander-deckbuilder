@@ -1362,9 +1362,17 @@ test('a land says when it always enters tapped, and "only colourless" only when 
     const pw = pit.why.join(' ');
     assert.doesNotMatch(pw, /only colourless/, pw);
     assert.match(pw, /It enters tapped\./, pw);
+    // The strict review's two more (Scryfall text, 8 Dec 2026): a colour is chosen or any combination is added.
+    mk('Nykthos, Shrine to Nyx', 'Land', '{T}: Add {C}.\n{2}, {T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color.');
+    mk('Great Hall of the Citadel', 'Land', '{T}: Add {C}.\n{1}, {T}: Add two mana in any combination of colors. Spend this mana only to cast legendary spells.\n{T}: Untap target legendary creature. Activate only as a sorcery.');
+    for (const n of ['Nykthos, Shrine to Nyx', 'Great Hall of the Citadel']) {
+      const x = run(n);
+      assert.ok(x, `${n} offered`);
+      assert.doesNotMatch(x.why.join(' '), /only colourless/, n);
+    }
     const cave = run("Urza's Cave");
     const cw = cave.why.join(' ');
     assert.match(cw, /It makes only colourless mana\./, cw);
     assert.doesNotMatch(cw, /enters tapped/, cw);
-  } finally { for (const n of ['pit of offerings', "urza's cave"]) CARD_MAP.delete(n); }
+  } finally { for (const n of ['pit of offerings', "urza's cave", 'nykthos, shrine to nyx', 'great hall of the citadel']) CARD_MAP.delete(n); }
 });

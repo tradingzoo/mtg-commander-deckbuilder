@@ -128,7 +128,10 @@ try {
         await p.evaluate(() => localStorage.setItem('swaps:krenko-mob-boss', JSON.stringify({ keep: [], skip: ['Fable of the Mirror-Breaker // Reflection of Kiki-Jiki'] })));
         await p.fill('#mydeck', STATES[state].paste);
         await p.click('#compare');
-        await p.waitForSelector('#swapsBack', { timeout: 8000 }).catch(() => fails.push(`${tag} ${state}: no Undo button after a Skip`));
+        // Wait for the button to name the long card: the previous step's Undo button is already on screen, and
+        // measuring it would pass whatever the long name does (strict review round 22).
+        await p.waitForFunction(() => /Fable/.test(document.querySelector('#swapsBack')?.textContent || ''), null, { timeout: 8000 })
+          .catch(() => fails.push(`${tag} ${state}: no Undo button naming the skipped card`));
         const out2 = await p.evaluate(() => {
           const b = document.querySelector('#swapsBack');
           if (!b) return '';

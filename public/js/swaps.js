@@ -481,7 +481,9 @@ function suggestOnce(input) {
     }
     // A land that makes only colourless mana says so (Urza's Cave): it does not help cast coloured spells.
     // Pit of Offerings also adds "one mana of any of the exiled cards' colors", so any word for colours rules it out.
-    const onlyC = /\{C\}/.test(textOf(c)) && !/\{[WUBRG]\}|\bany colou?r\b|\bcolou?rs\b|\bany type\b/i.test(textOf(c)) ? ' It makes only colourless mana.' : '';
+    // Only when every line that adds mana adds {C} and names no colour (Nykthos chooses one, Great Hall adds any).
+    const addLines = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').filter(l => /\bAdd\b/.test(l));
+    const onlyC = addLines.length && addLines.every(l => /\{C\}/.test(l) && !/\{[WUBRG]\}|\bcolou?rs?\b|\bany type\b/i.test(l)) ? ' It makes only colourless mana.' : '';
     // A land that always enters tapped says so (Iron Hills, Pit of Offerings): it costs a turn's mana.
     const tapped = textOf(c).split('\n').some(l => /^(?:This land|[^.]*) enters tapped\.?$/.test(l.trim())) ? ' It enters tapped.' : '';
     if (more) return `A land that does more than make mana: "${quoteOf(more)}"${onlyC}${tapped}`;

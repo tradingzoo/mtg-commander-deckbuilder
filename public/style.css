@@ -1583,3 +1583,5 @@ html[data-dark] { --hero-tint: rgb(255 255 255 / .1); }
 /* The "More, and card text" and "Why nothing else can go" toggles read in light and dark looks (first look 22: 2:1 on
    the dark look): the page's own text colour, underlined so they still look tappable. */
 #swaps .swap-text > summary { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* The direction picker keeps its whole label on the narrowest phones (strict 22: "Against Dwarves deck" at 320 px). */
+@media (max-width: 400px) { #swaps .swap-theme select { font-size: .88rem; padding-inline: .6rem 1.8rem; } }
