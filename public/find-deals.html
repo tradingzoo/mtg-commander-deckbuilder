@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Sealed deals · Card Finder</title>
-  <meta name="description" content="Sealed Magic product at Thai stores priced at or below MSRP or TCGplayer market, in baht.">
-  <meta name="theme-color" content="#0f1a16">
+  <meta name="description" content="Sealed Magic product at Thai or Brisbane stores priced at or below MSRP or TCGplayer market.">
+  <meta name="theme-color" content="#fbfaf7">
   <link rel="manifest" href="/find.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Figtree:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body data-mode="deals">
@@ -32,9 +32,13 @@
   <section class="hero">
     <div class="wrap">
       <div>
-        <p class="eyebrow">Deals · Thailand</p>
+        <div class="rswitch" role="group" aria-label="Which stores">
+          <button type="button" value="th" aria-pressed="true">Thailand</button>
+          <button type="button" value="au" aria-pressed="false">Brisbane</button>
+        </div>
+        <p class="eyebrow">Deals · <span data-r="th">Thailand</span><span data-r="au" hidden>Brisbane &amp; Queensland</span></p>
         <h1>At or below the US price</h1>
-        <p class="lede">Sealed Magic that a Thai store sells for no more than US MSRP or the TCGplayer market price, converted to baht. Biggest discount first.</p>
+        <p class="lede"><span data-r="th">Sealed Magic that a Thai store sells for no more than US MSRP or the TCGplayer market price, converted to baht.</span><span data-r="au" hidden>Sealed Magic that a Brisbane or Queensland store sells for no more than US MSRP or the TCGplayer market price, converted to Australian dollars. Prices here include GST, so try "Up to 25% over" too.</span> Biggest discount first.</p>
       </div>
       <form id="filters" class="quick" autocomplete="off" onsubmit="return false">
         <label class="wide">Search
@@ -54,10 +58,11 @@
           <select id="within">
             <option value="0">At or below</option>
             <option value="10">Up to 10% over</option>
+            <option value="25">Up to 25% over</option>
           </select>
         </label>
       </form>
-      <p id="status" class="status" role="status">Loading sealed product from 7 Thai stores…</p>
+      <p id="status" class="status" role="status">Loading sealed product…</p>
     </div>
   </section>
 
@@ -73,8 +78,8 @@
     <div class="wrap">
       <p>Store prices come from each store's public sealed product pages, checked at most once every 3 hours.
       Reference prices: US MSRP where listed, otherwise the TCGplayer market price from <a href="https://tcgcsv.com">tcgcsv.com</a> (updated daily),
-      converted to baht with <a href="https://www.exchangerate-api.com">ExchangeRate-API</a>'s daily rate. US prices leave out shipping and import costs,
-      so a Thai shop at or below them is a genuinely good price. Not affiliated with Wizards of the Coast, TCGplayer or any store.</p>
+      converted with <a href="https://www.exchangerate-api.com">ExchangeRate-API</a>'s daily rate. US prices leave out shipping, import costs and tax,
+      so a local shop at or below them is a genuinely good price. Not affiliated with Wizards of the Coast, TCGplayer or any store.</p>
     </div>
   </footer>
 

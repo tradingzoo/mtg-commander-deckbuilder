@@ -38,6 +38,12 @@ test('splitSections: plain list is all main deck', () => {
   assert.deepEqual(splitSections('1 Sol Ring\n2 Mountain', parseDecklist), { commanders: [], main: ['Sol Ring', 'Mountain'], side: [] });
 });
 
+test('splitSections: Forge deck file and "SB:" lines', () => {
+  const forge = '[metadata]\nName=Dain\n[Commander]\n1 Dáin of the Ancient Halls|LTC\n[Main]\n1 Sol Ring|CMM|1\n1 Aggravated Assault|ONS\n[Sideboard]\n1 The Reaver Cleaver|DMC';
+  assert.deepEqual(splitSections(forge), { commanders: ['Dáin of the Ancient Halls'], main: ['Sol Ring', 'Aggravated Assault'], side: ['The Reaver Cleaver'] });
+  assert.deepEqual(splitSections('1 Sol Ring\nSB: 1 The One Ring'), { commanders: [], main: ['Sol Ring'], side: ['The One Ring'] });
+});
+
 test('slimCombo: missing cards, headline results, link', () => {
   const have = new Set(['the reaver cleaver']);
   const c = slimCombo(COMBOS[0], have);

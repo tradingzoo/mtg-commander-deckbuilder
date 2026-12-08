@@ -23,13 +23,18 @@ export function decodeEntities(s) {
 
 // Does a store's product title name this card? "Gimli of the Glittering Caves (Extended Art) [LTC]" yes,
 // "Gimli's Axe" no. Front face only for double-faced cards.
-export function titleMatches(title, cardName) {
+// `numbered` also accepts a collector number straight after the name ("Sol Ring 267/342 (Commander...)"),
+// the way Australian stores write titles.
+export function titleMatches(title, cardName, { numbered = false } = {}) {
   const want = norm(String(cardName).split(' // ')[0]);
   const t = norm(title);
   if (!t.startsWith(want)) return false;
   const rest = t.slice(want.length);
-  return rest === '' || /^\s*[\[(\-–—/|,:]/.test(rest);
+  return rest === '' || /^\s*[\[(\-–—/|,:]/.test(rest) || (numbered && /^\s+\d/.test(rest));
 }
+
+// Other card games that share shelves (and search results) with Magic.
+export const NOT_MTG = /riftbound|pok[eé]mon|one piece|lorcana|digimon|gundam|flesh and blood|yu-?gi-?oh|altered|shadowverse|union arena|weiss|vanguard|star wars unlimited|sorcery|final fantasy tcg|dragon ball/i;
 
 const between = (s, open, close) => {
   const i = s.indexOf(open); if (i < 0) return '';
@@ -207,6 +212,118 @@ async function nox(cardName) {
   return { listings, searchUrl: `${base}/cards/mtg?q=${q}` };
 }
 
+// ---------- Australian Shopify stores (Brisbane and Queensland) ----------
+// Their quick search (search/suggest.json) is fuzzy and stops at 10 results, so we also read the full search page
+// with a title: query and keep product links whose handle starts with the card's name. Each product's .js then
+// gives the conditions, stock and price in cents (Australian dollars).
+const handleOf = (s) => norm(s).replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+export function auSearchHandles(suggestJson, searchHtml, cardName) {
+  const front = String(cardName).split(' // ')[0];
+  const want = handleOf(front);
+  const out = new Map();
+  for (const p of suggestJson?.resources?.results?.products || []) {
+    if (titleMatches(p.title, front, { numbered: true }) && p.handle) out.set(p.handle, !!p.available);
+  }
+  for (const m of String(searchHtml || '').matchAll(/href="(?:\/collections\/[^/"]+)?\/products\/([a-z0-9-]+)/g)) {
+    const h = m[1];
+    if ((h === want || h.startsWith(`${want}-`)) && !out.has(h)) out.set(h, null);
+  }
+  // Ones the quick search says are in stock first, then unknown, then sold out.
+  const rank = (v) => (v === true ? 0 : v === null ? 1 : 2);
+  return [...out.entries()].sort((a, b) => rank(a[1]) - rank(b[1])).map(([h]) => h);
+}
+
+// Is this Shopify product a Magic single (not a sleeve, a puzzle or another game's card)?
+// Only type and vendor are checked against other games: card names ("Altered Ego") and tags ("Type: Sorcery") would trip it.
+export function isMtgSingle(prod) {
+  const type = String(prod?.type || prod?.product_type || '');
+  const tags = Array.isArray(prod?.tags) ? prod.tags.join(' ') : String(prod?.tags || '');
+  if (NOT_MTG.test(`${type} ${prod?.vendor || ''}`)) return false;
+  if (/sleeve|deck ?box|playmat|binder|puzzle|dice|sealed|booster|accessor/i.test(type)) return false;
+  return /magic|mtg|wizards/i.test(`${type} ${prod?.vendor || ''} ${tags}`);
+}
+
+// "Ancient Tomb 315/350 (Tempest)" -> set "315/350 (Tempest)"; "Sol Ring 7 Rare Foil Commander Collection: Black NM/M" -> "7 Rare Foil Commander Collection: Black".
+export function parseAuProduct(prod, base, cardName) {
+  const title = decodeEntities(prod?.title || '').replace(/\s+/g, ' ').trim();
+  const front = String(cardName).split(' // ')[0];
+  const set = title.slice(front.length).replace(/^[\s\-–—|:,]+/, '').replace(/\s+(NM\/M|NM|LP|MP|HP)$/i, '').trim();
+  const rows = (prod?.variants || []).map(v => {
+    const vt = String(v.title || v.public_title || '');
+    return {
+      name: front, set, finish: /default title/i.test(vt) ? '' : vt,
+      price: typeof v.price === 'number' ? v.price / 100 : money(v.price),
+      qty: null, inStock: !!v.available, url: base + String(prod.url || `/products/${prod.handle}`).split('?')[0],
+    };
+  });
+  const buyable = rows.filter(r => r.inStock);
+  return buyable.length ? buyable : rows.slice(0, 1);
+}
+
+const MAX_PRODUCTS = 8;
+const shopifyAu = (base) => async (cardName) => {
+  const q = encodeURIComponent(cardName);
+  const [suggest, page] = await Promise.all([
+    get(`${base}/search/suggest.json?q=${q}&resources%5Btype%5D=product&resources%5Blimit%5D=10`, 'application/json').catch(() => null),
+    get(`${base}/search?q=${encodeURIComponent(`title:"${cardName}"`)}&type=product`, 'text/html').catch(() => ''),
+  ]);
+  if (!suggest && !page) throw new Error('store did not answer');
+  const listings = [];
+  for (const h of auSearchHandles(suggest, page, cardName).slice(0, MAX_PRODUCTS)) {
+    let prod;
+    try { prod = await get(`${base}/products/${h}.js`, 'application/json'); } catch { continue; }
+    if (!isMtgSingle(prod) || !titleMatches(prod.title, cardName, { numbered: true })) continue;
+    const id = scryfallIdTag(prod);
+    listings.push(...parseAuProduct(prod, base, cardName).map(l => (id && !l.set ? { ...l, scryfallId: id } : l)));
+  }
+  await fillSets(listings);
+  return { listings: listings.map(({ scryfallId, ...l }) => l), searchUrl: `${base}/search?q=${q}` };
+};
+
+// Some stores (Playmantis) title every printing just "Sol Ring" but tag the product with its Scryfall id.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function scryfallIdTag(prod) {
+  const tags = Array.isArray(prod?.tags) ? prod.tags : String(prod?.tags || '').split(',');
+  return tags.map(t => String(t).trim()).find(t => UUID.test(t)) || null;
+}
+
+// One Scryfall lookup names the set for every listing that only has an id. Optional: on failure the set stays blank.
+async function fillSets(listings) {
+  const ids = [...new Set(listings.map(l => l.scryfallId).filter(Boolean))].slice(0, 75);
+  if (!ids.length) return;
+  try {
+    const r = await fetch('https://api.scryfall.com/cards/collection', {
+      method: 'POST', headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifiers: ids.map(id => ({ id })) }),
+    });
+    if (!r.ok) return;
+    const byId = new Map(((await r.json())?.data || []).map(c => [c.id, `${c.set_name} #${c.collector_number}`]));
+    for (const l of listings) if (l.scryfallId && byId.has(l.scryfallId)) l.set = byId.get(l.scryfallId);
+  } catch { /* names only */ }
+}
+
+// Stores that block automated checks: the finder shows a search link instead of stock.
+const linkOnly = (store) => ({ ...store, linkOnly: true, run: null });
+
+export const STORES_AU = [
+  { id: 'goodgames', name: 'Good Games', site: 'goodgames.com.au', area: 'Online · stores across Brisbane', run: shopifyAu('https://www.goodgames.com.au'),
+    search: (n) => `https://www.goodgames.com.au/search?q=${encodeURIComponent(n)}` },
+  { id: 'raptor', name: 'Raptor Games', site: 'raptorgames.com', area: 'Wynnum, Brisbane', run: shopifyAu('https://raptorgames.com'),
+    search: (n) => `https://raptorgames.com/search?q=${encodeURIComponent(n)}` },
+  { id: 'playmantis', name: 'Playmantis', site: 'playmantis.com.au', area: 'Annerley, Brisbane', run: shopifyAu('https://playmantis.com.au'),
+    search: (n) => `https://playmantis.com.au/search?q=${encodeURIComponent(n)}` },
+  { id: 'wonderland', name: 'Wonderland Games', site: 'wonderlandgames.com.au', area: 'Helensvale, Gold Coast · ships', run: shopifyAu('https://www.wonderlandgames.com.au'),
+    search: (n) => `https://www.wonderlandgames.com.au/search?q=${encodeURIComponent(n)}` },
+  linkOnly({ id: 'mtgmate', name: 'MTG Mate', site: 'mtgmate.com.au', area: 'Banyo, Brisbane · ships',
+    search: (n) => `https://www.mtgmate.com.au/cards/search?q=${encodeURIComponent(n)}` }),
+];
+
+export const REGIONS = {
+  th: { stores: null, currency: 'THB', area: 'Bangkok' },
+  au: { stores: null, currency: 'AUD', area: 'Brisbane' },
+};
+
 export const STORES = [
   { id: 'firstpick', name: '1st Pick', site: '1stpickhs-onlineshop.com', run: shopify('https://1stpickhs-onlineshop.com'),
     search: (n) => `https://1stpickhs-onlineshop.com/search?q=${encodeURIComponent(n)}` },
@@ -224,12 +341,19 @@ export const STORES = [
     search: (n) => `https://sabaicards.com/products/singles?search=${encodeURIComponent(n)}` },
 ];
 
+REGIONS.th.stores = STORES;
+REGIONS.au.stores = STORES_AU;
+
 // In stock first, then cheapest.
 export function sortListings(list) {
   return [...list].sort((a, b) => (b.inStock - a.inStock) || ((a.price ?? 1e9) - (b.price ?? 1e9)));
 }
 
 export async function checkStore(store, cardName) {
+  if (store.linkOnly) {
+    return { id: store.id, name: store.name, site: store.site, area: store.area, ok: true, linkOnly: true, inStock: false, cheapest: null,
+      outOfStockCount: 0, searchUrl: store.search(cardName), listings: [] };
+  }
   try {
     const r = await store.run(cardName);
     const listings = sortListings(r.listings);
