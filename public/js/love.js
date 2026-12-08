@@ -166,9 +166,20 @@ const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicl
 // Rules text without reminder text ("(It's an artifact with ...)") and without the card's own name.
 function text(card) {
   let t = String(card?.oracle_text || '').replace(/\([^)]*\)/g, ' ');
-  const name = String(card?.name || '').split(' // ')[0];
-  const short = name.split(',')[0].trim();
-  for (const n of [name, short]) if (n) t = t.split(n).join('CARDNAME');
+  // Every face's full name, the part before a comma ("Jill"), and the name before "the"/"of" ("Norin the Wary"):
+  // rules text calls the card itself by any of them ("Exile Shiva", "exile Norin").
+  const names = new Set();
+  for (const face of String(card?.name || '').split(' // ')) {
+    const full = face.trim();
+    const comma = full.split(',')[0].trim();
+    names.add(full); names.add(comma);
+    // Only a legendary card goes by its first name; "Knight of the White Orchid" is not called "Knight".
+    if (/\bLegendary\b/.test(card?.type_line || '')) names.add(comma.split(/ (?:of|the) /)[0].trim());
+  }
+  const esc = (n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const n of [...names].filter(n => n.length >= 3).sort((a, b) => b.length - a.length)) {
+    t = t.replace(new RegExp(`(?<![\\w'])${esc(n)}(?![\\w'])`, 'gi'), 'CARDNAME');
+  }
   // Current rules text says "this Equipment" / "this artifact" for the card itself: that is about itself too.
   t = t.replace(/\bthis (?:equipment|artifact|creature|enchantment|aura|vehicle|land|permanent|token|spell|card)\b/gi, 'CARDNAME');
   // "can't be blocked except by artifact creatures" is evasion, not caring about artifacts.

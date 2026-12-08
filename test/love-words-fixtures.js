@@ -356,3 +356,75 @@ export const PROTECT_CARDS = {
   ]
  }
 };
+
+// Real Scryfall rules text (fetched 8 Dec 2026): commanders that exile only themselves ("Exile Shiva", "exile Norin")
+// and come back. They do not blink your other permanents.
+export const SELF_EXILE_CARDS = {
+ "Dion, Bahamut's Dominant // Bahamut, Warden of Light": {
+  "name": "Dion, Bahamut's Dominant // Bahamut, Warden of Light",
+  "type_line": "Legendary Creature — Human Noble Knight // Legendary Enchantment Creature — Saga Dragon",
+  "oracle_text": "Dragonfire Dive — During your turn, Dion and other Knights you control have flying.\nWhen Dion enters, create a 2/2 white Knight creature token.\n{4}{W}{W}, {T}: Exile Dion, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\n(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Wings of Light — Put a +1/+1 counter on each other creature you control. Those creatures gain flying until end of turn.\nIII — Gigaflare — Destroy target permanent. Exile Bahamut, then return it to the battlefield (front face up).\nFlying",
+  "mana_cost": "{3}{W}",
+  "cmc": 4,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Jill, Shiva's Dominant // Shiva, Warden of Ice": {
+  "name": "Jill, Shiva's Dominant // Shiva, Warden of Ice",
+  "type_line": "Legendary Creature — Human Noble Warrior // Legendary Enchantment Creature — Saga Elemental",
+  "oracle_text": "When Jill enters, return up to one other target nonland permanent to its owner's hand.\n{3}{U}{U}, {T}: Exile Jill, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\n(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Mesmerize — Target creature can't be blocked this turn.\nIII — Cold Snap — Tap all lands your opponents control. Exile Shiva, then return it to the battlefield (front face up).",
+  "mana_cost": "{2}{U}",
+  "cmc": 3,
+  "color_identity": [
+   "U"
+  ]
+ },
+ "Joshua, Phoenix's Dominant // Phoenix, Warden of Fire": {
+  "name": "Joshua, Phoenix's Dominant // Phoenix, Warden of Fire",
+  "type_line": "Legendary Creature — Human Noble Wizard // Legendary Enchantment Creature — Saga Phoenix",
+  "oracle_text": "When Joshua enters, discard up to two cards, then draw that many cards.\n{3}{R}{W}, {T}: Exile Joshua, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\n(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Rising Flames — Phoenix deals 2 damage to each opponent.\nIII — Flames of Rebirth — Return any number of target creature cards with total mana value 6 or less from your graveyard to the battlefield. Exile Phoenix, then return it to the battlefield (front face up).\nFlying, lifelink",
+  "mana_cost": "{1}{R}{W}",
+  "cmc": 3,
+  "color_identity": [
+   "R",
+   "W"
+  ]
+ },
+ "Norin the Wary": {
+  "name": "Norin the Wary",
+  "type_line": "Legendary Creature — Human Warrior",
+  "oracle_text": "When a player casts a spell or a creature attacks, exile Norin. Return it to the battlefield under its owner's control at the beginning of the next end step.",
+  "mana_cost": "{R}",
+  "cmc": 1,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Sol'Kanar the Tainted": {
+  "name": "Sol'Kanar the Tainted",
+  "type_line": "Legendary Creature — Elemental Demon",
+  "oracle_text": "At the beginning of your end step, choose one that hasn't been chosen —\n• Draw a card.\n• Each opponent loses 2 life and you gain 2 life.\n• Sol'Kanar deals 3 damage to up to one other target creature or planeswalker.\n• Exile Sol'Kanar, then return it to the battlefield under an opponent's control.",
+  "mana_cost": "{2}{U}{B}{R}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "R",
+   "U"
+  ]
+ },
+ "Terra, Magical Adept // Esper Terra": {
+  "name": "Terra, Magical Adept // Esper Terra",
+  "type_line": "Legendary Creature — Human Wizard Warrior // Legendary Enchantment Creature — Saga Wizard",
+  "oracle_text": "When Terra enters, mill five cards. Put up to one enchantment card milled this way into your hand.\nTrance — {4}{R}{G}, {T}: Exile Terra, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\n(As this Saga enters and after your draw step, add a lore counter.)\nI, II, III — Create a token that's a copy of target nonlegendary enchantment you control. It gains haste. If it's a Saga, put up to three lore counters on it. Sacrifice it at the beginning of your next end step.\nIV — Add {W}{W}, {U}{U}, {B}{B}, {R}{R}, and {G}{G}. Exile Esper Terra, then return it to the battlefield (front face up).\nFlying",
+  "mana_cost": "{1}{R}{G}",
+  "cmc": 3,
+  "color_identity": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ]
+ }
+};

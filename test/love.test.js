@@ -6,7 +6,7 @@ import {
   playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -345,7 +345,7 @@ test('love: dying and coming back, returning transformed or boosting tokens is n
     assert.equal(said.includes('exiles and returns permanents (blink)'), false, `${c.name}: no blink line`);
     assert.equal(said.includes('makes creature tokens'), false, `${c.name}: no token line`);
   }
-  // Exile-until-it-leaves removal is not a blink either.
+  // Cards that only boost or protect creature tokens do not count as making them.
   assert.equal(TIE_WORDS.token.has(N['Intangible Virtue']), false);
   assert.equal(TIE_WORDS.token.has(N['Emmara Tandris']), false);
   // Real blink cards still read as blink.
@@ -362,4 +362,15 @@ test('love: "protects your creatures" only for phasing out your own permanents, 
   assert.equal(says('Oubliette'), false, 'Oubliette phases out an opponent\'s creature');
   assert.equal(says("Teferi's Protection"), true);
   assert.equal(says('Clever Concealment'), true);
+});
+
+test('love: a commander that exiles only itself (any face name, or its first name) does not care about blinking', () => {
+  const W = NEW_WORD_CARDS;
+  for (const c of Object.values(SELF_EXILE_CARDS)) {
+    assert.equal(caresAbout(c).includes('blink'), false, `${c.name} does not care about blinking`);
+    assert.equal(caresWord(c, 'blink'), false, `${c.name} (caresWord)`);
+    assert.equal(doesWhat(c).map(d => d.phrase).includes('exiles and returns permanents (blink)'), false, `${c.name}: no blink line`);
+  }
+  // The false line the strict check saw live: Jill + Mulldrifter.
+  assert.doesNotMatch(reasonLine(W.Mulldrifter, SELF_EXILE_CARDS["Jill, Shiva's Dominant // Shiva, Warden of Ice"]), /blinking/);
 });

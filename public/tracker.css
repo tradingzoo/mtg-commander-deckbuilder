@@ -1,14 +1,25 @@
-/* Game Tracker look: the same Hill View tokens as the deckbuilder (style.css), light mode,
-   phone first. The table fills the screen with one coloured tile per player. */
+/* Game Tracker look: "Mana Glass" like the deckbuilder (5 Dec 2026 redesign), light mode, phone first.
+   The table fills the screen with one coloured tile per player. The Theme panel (js/theme.js) sets the ten blend
+   variables; before any choice the tracker shows the gold blend. */
+@font-face { font-family: "Bricolage Grotesque"; src: url(/fonts/bricolage-grotesque-latin-variable-wght.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url(/fonts/plus-jakarta-sans-latin-variable-wght.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
 :root {
-  --bg: #f2f1ec; --surface: #e7e6df; --card: #fbfaf7; --ink: #1f231d; --muted: #5b6156; --line: #d3d2c9;
-  --brand: #34503a; --brand-2: #4f6f50; --on-brand: #f2f1ec;
-  --accent: #c08a2a; --accent-ink: #1d1708; --night: #0f1a16; --top: #fbfaf7; /* light mode: --night is only for small marks now */
-  --good: #2f6b3a; --bad: #a8261d;
-  --f-display: "Gloock", "Iowan Old Style", Georgia, serif;
-  --f-body: "Figtree", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --brand: #3c4b56; --on-brand: #ffffff; --brand-2: #3c4b56; --c1: #3c4b56; --t1: #e1e6ea;
+  --accent: #e67e33; --accent-ink: #11151a; --accent-text: #974a12; --c2: #e67e33; --t2: #e7eff3;
+  --bg: color-mix(in oklab, var(--t1) 34%, color-mix(in oklab, var(--t2) 26%, #fbfbf9));
+  --surface: color-mix(in oklab, var(--t2) 55%, #f4f4f1);
+  --card: color-mix(in oklab, var(--t1) 8%, #fffffe);
+  --glass: rgb(255 255 255 / .7); --glass-strong: rgb(255 255 255 / .86); --glass-line: rgb(255 255 255 / .9);
+  --ink: color-mix(in oklab, var(--brand) 14%, #14171b);
+  --muted: color-mix(in oklab, var(--brand) 16%, #4a4f57);
+  --line: color-mix(in oklab, var(--brand) 14%, #d9d9d4);
+  --night: #15181c; --top: rgb(255 255 255 / .76); /* --night only for small marks */
+  --good: #23703b; --bad: #a8261d;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
   --f-label: var(--f-body); /* small capital labels: the body font, no coding-style font */
-  --r: 14px;
+  --r: 18px; --glow: 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent), 0 10px 28px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+  --shadow: 0 1px 0 rgb(255 255 255 / .9) inset, 0 18px 40px -24px color-mix(in srgb, var(--brand) 45%, transparent), 0 2px 8px -4px rgb(20 23 27 / .12);
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -247,3 +258,258 @@ body.in-game .toast.on { transform: translate(-50%, -170%); }
   .turninfo { min-width: 3.9rem; padding: 0; }
   .turninfo span:first-child { font-size: .85rem; }
 }
+
+/* ---------- Mana Glass layer (5 Dec 2026) ---------- */
+/* a plain light colour first (the layout bot reads it), the blend's tint painted over it */
+body { background-color: #f8f6f1; background-image: linear-gradient(var(--bg), var(--bg)); }
+/* the landscape behind setup and log (Ryan: "mountains, snow tops peaks, green, rivers, lakes"), under a soft wash */
+:root { --bg-photo: image-set(url(/img/land/lake-1920.avif) type("image/avif"), url(/img/land/lake-1920.webp) type("image/webp")); }
+html[data-bg="dolomites"] { --bg-photo: image-set(url(/img/land/dolomites-1920.avif) type("image/avif"), url(/img/land/dolomites-1920.webp) type("image/webp")); }
+html[data-bg="reflection"] { --bg-photo: image-set(url(/img/land/reflection-1920.avif) type("image/avif"), url(/img/land/reflection-1920.webp) type("image/webp")); }
+html[data-bg="mountain"] { --bg-photo: image-set(url(/img/land/mountain-1920.avif) type("image/avif"), url(/img/land/mountain-1920.webp) type("image/webp")); }
+html[data-bg="island"] { --bg-photo: image-set(url(/img/land/island-1920.avif) type("image/avif"), url(/img/land/island-1920.webp) type("image/webp")); }
+html[data-bg="forest"] { --bg-photo: image-set(url(/img/land/forest-1920.avif) type("image/avif"), url(/img/land/forest-1920.webp) type("image/webp")); }
+html[data-bg="plain"] { --bg-photo: none; }
+body:not(.in-game) { background-color: #f8f6f1; background-image:
+  radial-gradient(40rem 30rem at 0% 0%, color-mix(in srgb, var(--t1) 55%, transparent), transparent 70%),
+  radial-gradient(40rem 30rem at 100% 30%, color-mix(in srgb, var(--t2) 55%, transparent), transparent 70%), linear-gradient(color-mix(in srgb, var(--bg) 74%, transparent), color-mix(in srgb, var(--bg) 74%, transparent)), var(--bg-photo); background-size: auto, auto, auto, cover; background-position: center 40%; background-repeat: no-repeat; background-attachment: fixed; }
+h1, h2 { font-weight: 700; letter-spacing: -0.035em; }
+h1 { font-size: 2.6rem; }
+.bar { background: var(--top); border-bottom: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: 0 8px 30px -18px color-mix(in srgb, var(--brand) 40%, transparent); }
+.bar .brand { font: 700 1.25rem/1 var(--f-display); letter-spacing: -0.02em; }
+.bar .brand svg.logo { width: 32px; height: 32px; filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--brand) 35%, transparent)); }
+#setupView .bar { grid-template-columns: 1fr auto auto; }
+.seat, .check, .card, .lifebig { background: var(--glass); border-color: var(--glass-line); box-shadow: var(--shadow); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); }
+.seat { border-left: 6px solid var(--pc); }
+.seg { background: var(--glass-strong); border: 1px solid var(--glass-line); box-shadow: var(--shadow); }
+.seg button[aria-checked="true"] { background: linear-gradient(135deg, var(--brand), color-mix(in oklab, var(--brand) 80%, var(--accent-text))); box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--brand) 80%, transparent); }
+.btn { border-radius: 14px; box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--accent) 80%, transparent); transition: box-shadow .2s; }
+.btn:hover, .pill:hover { box-shadow: var(--glow); }
+.btn.dark { box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--brand) 80%, transparent); }
+.pill { background: var(--brand); color: var(--on-brand); }
+.pill.ghost { background: transparent; color: var(--ink); }
+.resume { background: linear-gradient(135deg, var(--brand), color-mix(in oklab, var(--brand) 75%, #000)); box-shadow: var(--shadow); }
+.resume .muted { color: rgb(255 255 255 / .86); }
+.panel { background: linear-gradient(165deg, color-mix(in oklab, var(--pc) 88%, #fff) 0%, var(--pc) 45%, color-mix(in oklab, var(--pc) 82%, #000) 100%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / .25) inset, 0 12px 24px -14px rgb(20 23 27 / .5); }
+.num { text-shadow: 0 2px 10px rgb(0 0 0 / .18); }
+.center, .sheet { -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); }
+.facts div { background: linear-gradient(135deg, var(--brand), color-mix(in oklab, var(--brand) 78%, #000)); box-shadow: var(--shadow); }
+.opt.on { border-color: var(--brand); box-shadow: inset 0 0 0 2px var(--brand), var(--glow); }
+.look-btn { margin-left: .2rem; }
+#historyView .bar .look-btn { justify-self: end; }
+/* the app: tiles at depth, floating bars */
+html.in-app .panel { box-shadow: 0 1px 0 rgb(255 255 255 / .3) inset, 0 -2px 0 rgb(0 0 0 / .12) inset, 0 18px 30px -16px rgb(20 23 27 / .6); }
+html.in-app .bar { margin: 8px 10px 0; border-radius: 18px; border: 1px solid var(--glass-line); top: calc(env(safe-area-inset-top) + 8px); }
+html.in-app .page .wrap { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+body.in-game { background-color: #f8f6f1; background-image: linear-gradient(var(--bg), var(--bg)); }
+body:not(.in-game) { min-height: 100vh; min-height: 100dvh; }
+
+/* ---------- fix round 2: the same one fixed landscape as the deckbuilder (default Lago di Braies), every word on frosted glass ---------- */
+:root { --photo-wash: .1; --photo-filter: saturate(1);
+  --img-lake: image-set(url(/img/land/lake-1920.avif) type("image/avif"), url(/img/land/lake-1920.webp) type("image/webp"));
+  --img-reflection: image-set(url(/img/land/reflection-1920.avif) type("image/avif"), url(/img/land/reflection-1920.webp) type("image/webp"));
+  --img-mountain: image-set(url(/img/land/mountain-1920.avif) type("image/avif"), url(/img/land/mountain-1920.webp) type("image/webp"));
+  --img-island: image-set(url(/img/land/island-1920.avif) type("image/avif"), url(/img/land/island-1920.webp) type("image/webp"));
+  --img-forest: image-set(url(/img/land/forest-1920.avif) type("image/avif"), url(/img/land/forest-1920.webp) type("image/webp"));
+  --img-waterfall: image-set(url(/img/land/waterfall-1920.avif) type("image/avif"), url(/img/land/waterfall-1920.webp) type("image/webp"));
+  --img-fjord-green: image-set(url(/img/land/fjord-green-1920.avif) type("image/avif"), url(/img/land/fjord-green-1920.webp) type("image/webp"));
+  --img-fjord: image-set(url(/img/land/fjord-1920.avif) type("image/avif"), url(/img/land/fjord-1920.webp) type("image/webp"));
+  --img-fjord-high: image-set(url(/img/land/fjord-high-1920.avif) type("image/avif"), url(/img/land/fjord-high-1920.webp) type("image/webp"));
+  --img-braies-dawn: image-set(url(/img/land/braies-dawn-1920.avif) type("image/avif"), url(/img/land/braies-dawn-1920.webp) type("image/webp"));
+  --img-dolomites: image-set(url(/img/land/dolomites-1920.avif) type("image/avif"), url(/img/land/dolomites-1920.webp) type("image/webp"));
+  --img-braies-boat: image-set(url(/img/land/braies-boat-1920.avif) type("image/avif"), url(/img/land/braies-boat-1920.webp) type("image/webp"));
+  --img-cradle-lake: image-set(url(/img/land/cradle-lake-1920.avif) type("image/avif"), url(/img/land/cradle-lake-1920.webp) type("image/webp"));
+  --img-cradle-shed: image-set(url(/img/land/cradle-shed-1920.avif) type("image/avif"), url(/img/land/cradle-shed-1920.webp) type("image/webp"));
+  --img-cradle-peaks: image-set(url(/img/land/cradle-peaks-1920.avif) type("image/avif"), url(/img/land/cradle-peaks-1920.webp) type("image/webp"));
+  --bg-photo: var(--img-island); }
+html[data-bg="lake"] { --bg-photo: var(--img-lake); }
+html[data-bg="reflection"] { --bg-photo: var(--img-reflection); }
+html[data-bg="mountain"] { --bg-photo: var(--img-mountain); }
+html[data-bg="island"] { --bg-photo: var(--img-island); }
+html[data-bg="forest"] { --bg-photo: var(--img-forest); }
+html[data-bg="waterfall"] { --bg-photo: var(--img-waterfall); }
+html[data-bg="fjord-green"] { --bg-photo: var(--img-fjord-green); }
+html[data-bg="fjord"] { --bg-photo: var(--img-fjord); }
+html[data-bg="fjord-high"] { --bg-photo: var(--img-fjord-high); }
+html[data-bg="braies-dawn"] { --bg-photo: var(--img-braies-dawn); }
+html[data-bg="dolomites"] { --bg-photo: var(--img-dolomites); }
+html[data-bg="braies-boat"] { --bg-photo: var(--img-braies-boat); }
+html[data-bg="cradle-lake"] { --bg-photo: var(--img-cradle-lake); }
+html[data-bg="cradle-shed"] { --bg-photo: var(--img-cradle-shed); }
+html[data-bg="cradle-peaks"] { --bg-photo: var(--img-cradle-peaks); }
+html[data-bg="wash"], html[data-bg="sweep"], html[data-bg="glow"], html[data-bg="grid"], html[data-bg="linen"], html[data-bg="aurora"], html[data-bg="plain"] { --bg-photo: none; }
+html[data-bg="wash"] { --bg-draw: radial-gradient(60rem 44rem at 10% 0%, var(--t1), transparent 70%), radial-gradient(56rem 40rem at 95% 30%, var(--t2), transparent 70%), radial-gradient(50rem 40rem at 40% 100%, var(--t1), transparent 70%); }
+html[data-bg="sweep"] { --bg-draw: linear-gradient(125deg, var(--t1) 0%, color-mix(in oklab, var(--t1) 80%, #fff) 45%, var(--t2) 100%); }
+html[data-bg="glow"] { --bg-draw: radial-gradient(70rem 50rem at 100% 0%, var(--t2), transparent 65%), radial-gradient(50rem 40rem at 0% 100%, var(--t1), transparent 65%); }
+html[data-bg="grid"] { --bg-draw: linear-gradient(color-mix(in srgb, var(--brand) 9%, transparent) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, color-mix(in srgb, var(--brand) 9%, transparent) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(160deg, var(--t1), var(--t2)); }
+html[data-bg="linen"] { --bg-draw: repeating-linear-gradient(0deg, rgb(120 100 70 / .035) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgb(120 100 70 / .03) 0 1px, transparent 1px 3px), linear-gradient(#f7f2e8, #f1eadc); }
+html[data-bg="aurora"] { --bg-draw: radial-gradient(50rem 36rem at 20% 20%, var(--t1), transparent 70%), radial-gradient(50rem 36rem at 80% 60%, var(--t2), transparent 70%), linear-gradient(var(--t1), var(--t2)); }
+html[data-bg="plain"] { --bg-draw: linear-gradient(var(--bg), var(--bg)); }
+html[data-tone="warm"] { --photo-filter: sepia(.22) saturate(1.12) brightness(1.03); }
+html[data-tone="cool"] { --photo-filter: saturate(.92) hue-rotate(10deg) brightness(1.04); }
+html[data-tone="soft"] { --photo-filter: saturate(.72) brightness(1.1) contrast(.88); }
+html::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(rgb(255 255 255 / var(--photo-wash)), rgb(255 255 255 / var(--photo-wash))), var(--bg-photo) center 45% / cover no-repeat, var(--bg-draw, none);
+  filter: var(--photo-filter); }
+html[data-bg="aurora"]::before { background-size: auto, auto, 140% 140%; animation: aurora 24s ease-in-out infinite alternate; }
+@keyframes aurora { to { background-position: 0 0, 0 0, 100% 100%; } }
+html[data-motion="calm"]::before { animation: none; }
+@media (prefers-reduced-motion: reduce) { html::before { animation: none !important; } }
+
+html { background: var(--bg); }
+body:not(.in-game) { background: transparent !important; }
+body.in-game { background: linear-gradient(var(--bg), var(--bg)) #f8f6f1 !important; }
+.page > .wrap { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 22px; box-shadow: var(--shadow); margin: 1rem auto 1.5rem;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); width: calc(100% - 20px); }
+html { background: #f6f3ec; }
+
+/* fix round 2: the empty game log, designed (a calm glass note with a step) */
+#gameList > p.muted:only-child, #statsBox > p.muted:only-child { background: rgb(255 255 255 / .8); border: 1px solid var(--glass-line); border-radius: 16px; padding: 1rem 1.1rem 1rem 3.4rem; position: relative; color: var(--ink); box-shadow: var(--shadow); }
+#gameList > p.muted:only-child::before, #statsBox > p.muted:only-child::before { content: "1"; position: absolute; left: 1rem; top: 1rem; width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, var(--brand), var(--accent-text)); color: #fff; font: 700 .85rem/1 var(--f-body); }
+.look-btn:focus-visible { border-radius: 999px; outline-offset: 3px; }
+@media (min-width: 900px) { .page > .wrap { max-width: 44rem; } }
+/* the app: tracker panels in 3D depth (layered shadows, a glass edge, slight perspective, embossed life numbers) */
+html.in-app .board { perspective: 1400px; }
+html.in-app .panel { box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 0 0 1px rgb(255 255 255 / .18) inset, 0 -3px 0 rgb(0 0 0 / .14) inset, 0 4px 8px -4px rgb(20 23 27 / .35), 0 22px 34px -18px rgb(20 23 27 / .65);
+  transform: translateZ(0) rotateX(1.5deg); }
+html.in-app .panel.flip { transform: translateZ(0) rotateX(-1.5deg); }
+html.in-app .panel::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  background: linear-gradient(160deg, rgb(255 255 255 / .22), rgb(255 255 255 / 0) 38%), radial-gradient(120% 80% at 50% 120%, rgb(0 0 0 / .18), transparent 60%); }
+html.in-app .num { text-shadow: 0 1px 0 rgb(255 255 255 / .25), 0 -1px 0 rgb(0 0 0 / .25), 0 6px 16px rgb(0 0 0 / .28); }
+
+/* fix round 3: daylight washes (no blush): sky, sage, sand */
+html[data-bg="sky"], html[data-bg="sage"], html[data-bg="sand"] { --bg-photo: none; }
+html[data-bg="sky"] { --bg-draw: radial-gradient(70rem 50rem at 80% 0%, #d9ecfb, transparent 70%), linear-gradient(180deg, #e8f3fc, #f5f9fc); }
+html[data-bg="sage"] { --bg-draw: radial-gradient(70rem 50rem at 20% 0%, #dde9dc, transparent 70%), linear-gradient(180deg, #eaf1e8, #f6f8f3); }
+html[data-bg="sand"] { --bg-draw: radial-gradient(70rem 50rem at 70% 0%, #f1e6d0, transparent 70%), linear-gradient(180deg, #f6efe1, #faf7f0); }
+
+/* fix round 3, the app: tracker panels are thick glass slabs (bevelled edge light, depth shadow, embossed life numbers) that tilt a
+   few degrees with the phone (flat on the table = level; off under Calm and reduced motion) */
+html.in-app .board { perspective: 1200px; }
+html.in-app .panel { transform: rotateX(calc(var(--tilt-x, 0deg) * .6)) rotateY(calc(var(--tilt-y, 0deg) * .6)); transition: transform .4s ease-out;
+  box-shadow: 0 2px 0 rgb(255 255 255 / .45) inset, 2px 0 0 rgb(255 255 255 / .18) inset, -2px 0 0 rgb(0 0 0 / .12) inset, 0 -4px 0 rgb(0 0 0 / .2) inset, 0 0 0 1px rgb(255 255 255 / .22) inset,
+    0 3px 6px -2px rgb(20 23 27 / .35), 0 14px 22px -10px rgb(20 23 27 / .45), 0 34px 46px -26px rgb(20 23 27 / .55); }
+html.in-app .panel.flip { transform: rotateX(calc(var(--tilt-x, 0deg) * -.6)) rotateY(calc(var(--tilt-y, 0deg) * -.6)); }
+html.in-app .num { text-shadow: 0 1px 0 rgb(255 255 255 / .35), 0 2px 0 rgb(0 0 0 / .12), 0 3px 0 rgb(0 0 0 / .1), 0 4px 0 rgb(0 0 0 / .08), 0 10px 18px rgb(0 0 0 / .3); }
+html.in-app[data-motion="calm"] .panel { transform: none; }
+@media (prefers-reduced-motion: reduce) { html.in-app .panel { transform: none; transition: none; } }
+.page > .wrap { -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); background: rgb(255 255 255 / .76); }
+@media (max-width: 560px) { .look-btn { width: auto; padding: 0 .65rem 0 .4rem; gap: .3rem; font-size: .8rem; } .look-btn .look-word { display: inline; } .look-dot { width: 20px; height: 20px; } }
+
+:root {
+  --img-m-twilight: image-set(url(/img/land/m-twilight-1920.avif) type("image/avif"), url(/img/land/m-twilight-1920.webp) type("image/webp"));
+  --img-m-storm: image-set(url(/img/land/m-storm-1920.avif) type("image/avif"), url(/img/land/m-storm-1920.webp) type("image/webp"));
+  --img-m-moonlit: image-set(url(/img/land/m-moonlit-1920.avif) type("image/avif"), url(/img/land/m-moonlit-1920.webp) type("image/webp"));
+  --img-m-ember: image-set(url(/img/land/m-ember-1920.avif) type("image/avif"), url(/img/land/m-ember-1920.webp) type("image/webp"));
+  --img-m-mist: image-set(url(/img/land/m-mist-1920.avif) type("image/avif"), url(/img/land/m-mist-1920.webp) type("image/webp"));
+}
+html[data-bg="m-twilight"] { --bg-photo: var(--img-m-twilight); }
+html[data-bg="m-storm"] { --bg-photo: var(--img-m-storm); }
+html[data-bg="m-moonlit"] { --bg-photo: var(--img-m-moonlit); }
+html[data-bg="m-ember"] { --bg-photo: var(--img-m-ember); }
+html[data-bg="m-mist"] { --bg-photo: var(--img-m-mist); }
+html[data-dark] { --glass: rgb(13 17 23 / .72); --glass-strong: rgb(17 21 28 / .84); --glass-line: rgb(255 255 255 / .12); --ink: #eef2f5; --muted: #cfd7de;
+  --line: rgb(255 255 255 / .14); --top: rgb(11 15 21 / .74); --accent-text: color-mix(in oklab, var(--accent) 52%, #ffffff); --brand: color-mix(in oklab, var(--accent) 30%, #e8edf1);
+  --on-brand: #11151a; --card: rgb(19 23 30 / .82); --surface: rgb(255 255 255 / .06); --bg: #10141a; --photo-wash: 0; --bad: #ffa25e; color-scheme: dark; background: #10141a; }
+html[data-dark] body { color: var(--ink); }
+html[data-dark] .page > .wrap { background: rgb(13 17 23 / .74); border-color: rgb(255 255 255 / .1); }
+html[data-dark] .seg, html[data-dark] .look-btn { background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .12); color: var(--ink); }
+html[data-dark] .pill:not(.ghost), html[data-dark] .seg button[aria-checked="true"], html[data-dark] .btn.dark, html[data-dark] .chip.on, html[data-dark] .resume {
+  background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 22px -6px color-mix(in srgb, var(--accent) 70%, transparent); }
+html[data-dark] .resume .muted { color: var(--accent-ink); }
+html[data-dark] .pill.ghost { color: var(--ink); }
+html[data-dark] .seat input, html[data-dark] .field select { background: rgb(255 255 255 / .06); color: var(--ink); border-color: rgb(255 255 255 / .16); }
+html[data-dark] #gameList > p.muted:only-child, html[data-dark] #statsBox > p.muted:only-child { background: rgb(255 255 255 / .06); color: var(--ink); }
+html[data-dark] .sheet { background: #12161c; color: var(--ink); }
+html[data-dark] .center { background: rgb(14 18 24 / .86); color: var(--ink); }
+html[data-dark] body.in-game { background: #10141a !important; }
+html[data-dark] .addp, html[data-dark] .link { color: var(--accent-text); }
+html[data-dark] .seat input::placeholder { color: #aeb8c2; }
+@media (max-width: 430px) { #setupView .bar .look-btn .look-word { display: none; } #setupView .bar .look-btn { width: 44px; padding: 0; justify-content: center; } }
+
+/* round 4: Magic lands (real basic land art, 1920 on every screen: enlarged card art, not true 4K); "My commander's lands" resolves to one of these */
+:root {
+  --img-mtg-plains-sunvale: image-set(url(/img/mtg/plains-sunvale-1920.avif) type("image/avif"), url(/img/mtg/plains-sunvale-1920.webp) type("image/webp"));
+  --img-mtg-plains-goldplain: image-set(url(/img/mtg/plains-goldplain-1920.avif) type("image/avif"), url(/img/mtg/plains-goldplain-1920.webp) type("image/webp"));
+  --img-mtg-island-skyfall: image-set(url(/img/mtg/island-skyfall-1920.avif) type("image/avif"), url(/img/mtg/island-skyfall-1920.webp) type("image/webp"));
+  --img-mtg-island-cascade: image-set(url(/img/mtg/island-cascade-1920.avif) type("image/avif"), url(/img/mtg/island-cascade-1920.webp) type("image/webp"));
+  --img-mtg-island-maelstrom: image-set(url(/img/mtg/island-maelstrom-1920.avif) type("image/avif"), url(/img/mtg/island-maelstrom-1920.webp) type("image/webp"));
+  --img-mtg-swamp-mire: image-set(url(/img/mtg/swamp-mire-1920.avif) type("image/avif"), url(/img/mtg/swamp-mire-1920.webp) type("image/webp"));
+  --img-mtg-swamp-ruins: image-set(url(/img/mtg/swamp-ruins-1920.avif) type("image/avif"), url(/img/mtg/swamp-ruins-1920.webp) type("image/webp"));
+  --img-mtg-mountain-spire: image-set(url(/img/mtg/mountain-spire-1920.avif) type("image/avif"), url(/img/mtg/mountain-spire-1920.webp) type("image/webp"));
+  --img-mtg-mountain-forge: image-set(url(/img/mtg/mountain-forge-1920.avif) type("image/avif"), url(/img/mtg/mountain-forge-1920.webp) type("image/webp"));
+  --img-mtg-forest-elder: image-set(url(/img/mtg/forest-elder-1920.avif) type("image/avif"), url(/img/mtg/forest-elder-1920.webp) type("image/webp"));
+  --img-mtg-forest-heart: image-set(url(/img/mtg/forest-heart-1920.avif) type("image/avif"), url(/img/mtg/forest-heart-1920.webp) type("image/webp"));
+  --img-mtg-forest-mist: image-set(url(/img/mtg/forest-mist-1920.avif) type("image/avif"), url(/img/mtg/forest-mist-1920.webp) type("image/webp"));
+}
+html[data-bg="mtg-plains-sunvale"] { --bg-photo: var(--img-mtg-plains-sunvale); }
+html[data-bg="mtg-plains-goldplain"] { --bg-photo: var(--img-mtg-plains-goldplain); }
+html[data-bg="mtg-island-skyfall"] { --bg-photo: var(--img-mtg-island-skyfall); }
+html[data-bg="mtg-island-cascade"] { --bg-photo: var(--img-mtg-island-cascade); }
+html[data-bg="mtg-island-maelstrom"] { --bg-photo: var(--img-mtg-island-maelstrom); }
+html[data-bg="mtg-swamp-mire"] { --bg-photo: var(--img-mtg-swamp-mire); }
+html[data-bg="mtg-swamp-ruins"] { --bg-photo: var(--img-mtg-swamp-ruins); }
+html[data-bg="mtg-mountain-spire"] { --bg-photo: var(--img-mtg-mountain-spire); }
+html[data-bg="mtg-mountain-forge"] { --bg-photo: var(--img-mtg-mountain-forge); }
+html[data-bg="mtg-forest-elder"] { --bg-photo: var(--img-mtg-forest-elder); }
+html[data-bg="mtg-forest-heart"] { --bg-photo: var(--img-mtg-forest-heart); }
+html[data-bg="mtg-forest-mist"] { --bg-photo: var(--img-mtg-forest-mist); }
+html::before { filter: var(--photo-filter, saturate(1)) var(--bg-grade, saturate(1)); }
+.bg-credit { margin: .6rem 0 0; font-size: .74rem; color: var(--muted); }
+.page > .wrap > .bg-credit { padding-top: .4rem; border-top: 1px solid var(--line); }
+html[data-dark] h3, html[data-dark] legend, html[data-dark] .field { color: #e9eef2; }
+
+/* round 5: the true 4K files on dense phones */
+@media (min-resolution: 1.5dppx), (min-width: 2000px) {
+  :root {
+    --img-lake: image-set(url(/img/land/lake-3840.avif) type("image/avif"), url(/img/land/lake-3840.webp) type("image/webp"));
+    --img-reflection: image-set(url(/img/land/reflection-3840.avif) type("image/avif"), url(/img/land/reflection-3840.webp) type("image/webp"));
+    --img-mountain: image-set(url(/img/land/mountain-3840.avif) type("image/avif"), url(/img/land/mountain-3840.webp) type("image/webp"));
+    --img-island: image-set(url(/img/land/island-3840.avif) type("image/avif"), url(/img/land/island-3840.webp) type("image/webp"));
+    --img-forest: image-set(url(/img/land/forest-3840.avif) type("image/avif"), url(/img/land/forest-3840.webp) type("image/webp"));
+    --img-waterfall: image-set(url(/img/land/waterfall-3840.avif) type("image/avif"), url(/img/land/waterfall-3840.webp) type("image/webp"));
+    --img-fjord-green: image-set(url(/img/land/fjord-green-3840.avif) type("image/avif"), url(/img/land/fjord-green-3840.webp) type("image/webp"));
+    --img-fjord: image-set(url(/img/land/fjord-3840.avif) type("image/avif"), url(/img/land/fjord-3840.webp) type("image/webp"));
+    --img-fjord-high: image-set(url(/img/land/fjord-high-3840.avif) type("image/avif"), url(/img/land/fjord-high-3840.webp) type("image/webp"));
+    --img-braies-dawn: image-set(url(/img/land/braies-dawn-3840.avif) type("image/avif"), url(/img/land/braies-dawn-3840.webp) type("image/webp"));
+    --img-dolomites: image-set(url(/img/land/dolomites-3840.avif) type("image/avif"), url(/img/land/dolomites-3840.webp) type("image/webp"));
+    --img-braies-boat: image-set(url(/img/land/braies-boat-3840.avif) type("image/avif"), url(/img/land/braies-boat-3840.webp) type("image/webp"));
+    --img-cradle-lake: image-set(url(/img/land/cradle-lake-3840.avif) type("image/avif"), url(/img/land/cradle-lake-3840.webp) type("image/webp"));
+    --img-cradle-shed: image-set(url(/img/land/cradle-shed-3840.avif) type("image/avif"), url(/img/land/cradle-shed-3840.webp) type("image/webp"));
+    --img-cradle-peaks: image-set(url(/img/land/cradle-peaks-3840.avif) type("image/avif"), url(/img/land/cradle-peaks-3840.webp) type("image/webp"));
+    --img-m-twilight: image-set(url(/img/land/m-twilight-3840.avif) type("image/avif"), url(/img/land/m-twilight-3840.webp) type("image/webp"));
+    --img-m-storm: image-set(url(/img/land/m-storm-3840.avif) type("image/avif"), url(/img/land/m-storm-3840.webp) type("image/webp"));
+    --img-m-moonlit: image-set(url(/img/land/m-moonlit-3840.avif) type("image/avif"), url(/img/land/m-moonlit-3840.webp) type("image/webp"));
+    --img-m-ember: image-set(url(/img/land/m-ember-3840.avif) type("image/avif"), url(/img/land/m-ember-3840.webp) type("image/webp"));
+    --img-m-mist: image-set(url(/img/land/m-mist-3840.avif) type("image/avif"), url(/img/land/m-mist-3840.webp) type("image/webp"));
+  }
+}
+
+/* round 5: no cut words in the bars at 320-375 */
+@media (max-width: 560px) { main .bar .look-btn .look-word { display: none; } main .bar .look-btn { width: 44px; padding: 0; justify-content: center; } }
+.pill { white-space: nowrap; }
+@media (max-width: 360px) { .pill { padding: .55rem .75rem; font-size: .84rem; } .bar .brand { font-size: 1.05rem; } }
+.pip.W, .pip.U, .pip.B, .pip.R, .pip.G, .pip.C { background-size: 100% 100%; color: transparent; border: 0; }
+/* placeholders fit at 320-380 (the typed words stay 16 px so phones don't zoom) */
+@media (max-width: 380px) { .seat input::placeholder, .field select, input::placeholder { font-size: .84rem; letter-spacing: -0.01em; } .seat { padding: .6rem; gap: .5rem; } }
+@media (max-width: 340px) { .seat input::placeholder { font-size: .78rem; } .seat input { padding-left: .6rem; padding-right: .5rem; } .seat { grid-template-columns: 2rem 1fr; } }
+
+/* round 6: the damage sheet's + and - and the log badge read 4.5:1 in the dark look */
+html[data-dark] .sb { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 18px -6px color-mix(in srgb, var(--accent) 70%, transparent); }
+html[data-dark] #gameList > p.muted:only-child::before, html[data-dark] #statsBox > p.muted:only-child::before { background: var(--accent); color: var(--accent-ink); }
+/* a designed empty game log: the three steps to a saved game, with the five mana symbols */
+#gameList > p.muted:only-child, #statsBox > p.muted:only-child { padding-bottom: 4.6rem; min-height: 12rem; }
+#gameList > p.muted:only-child::after, #statsBox > p.muted:only-child::after {
+  content: "1  Start a game from New game\A 2  Tap life and commander damage\A 3  End the game from the table’s menu to save it";
+  white-space: pre-wrap; display: block; margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--line); font-size: .86rem; line-height: 1.7; color: var(--muted); }
+#gameList > p.muted:only-child, #statsBox > p.muted:only-child {
+  background-image: url(/img/mana/W.svg), url(/img/mana/U.svg), url(/img/mana/B.svg), url(/img/mana/R.svg), url(/img/mana/G.svg);
+  background-size: 26px 26px; background-repeat: no-repeat;
+  background-position: 1.1rem calc(100% - 1rem), calc(1.1rem + 34px) calc(100% - 1rem), calc(1.1rem + 68px) calc(100% - 1rem), calc(1.1rem + 102px) calc(100% - 1rem), calc(1.1rem + 136px) calc(100% - 1rem); }
+html[data-dark] #gameList > p.muted:only-child, html[data-dark] #statsBox > p.muted:only-child { background-color: rgb(255 255 255 / .06); }
+html #gameList > p.muted:only-child, html #statsBox > p.muted:only-child, html[data-dark] #gameList > p.muted:only-child, html[data-dark] #statsBox > p.muted:only-child {
+  background-image: url(/img/mana/W.svg), url(/img/mana/U.svg), url(/img/mana/B.svg), url(/img/mana/R.svg), url(/img/mana/G.svg);
+  background-size: 26px 26px; background-repeat: no-repeat;
+  background-position: 1.1rem calc(100% - 1rem), calc(1.1rem + 34px) calc(100% - 1rem), calc(1.1rem + 68px) calc(100% - 1rem), calc(1.1rem + 102px) calc(100% - 1rem), calc(1.1rem + 136px) calc(100% - 1rem); }
