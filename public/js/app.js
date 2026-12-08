@@ -944,7 +944,7 @@ function renderLove() {
       const cs = combos ? combosFor(card.name, combos) : [];
       links.combos = cs.filter(c => !c.complete && c.missing?.length === 1).map(c => ({ add: c.missing[0], with: c.cards.filter(n => n !== c.missing[0]), result: c.results?.[0] || '' }));
       if (cs.length) {
-        parts.push(`<h4>Combos</h4><ul class="lcombos">${cs.map(c => `<li><p><b>${esc(c.cards.map(n => shortName(n)).join(' + '))}</b>${c.complete ? '' : ` <span class="lpill">add ${esc(c.missing.map(n => shortName(n)).join(', '))}</span>`}</p><p>${esc(c.results[0] || '')}${c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">How it works</a>` : ''}</p></li>`).join('')}</ul>`);
+        parts.push(`<h4>Combos</h4><ul class="lcombos">${cs.map(c => `<li><p><b>${esc(c.cards.map(n => shortName(n)).join(' + '))}</b>${c.complete ? '' : ` <span class="lpill" data-add="${esc(c.missing.join(' | '))}">add ${esc(c.missing.map(n => shortName(n)).join(', '))}</span>`}</p><p>${esc(c.results[0] || '')}${c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">How it works</a>` : ''}</p></li>`).join('')}</ul>`);
       }
     }
     return `<article class="lovepanel">${head}<div class="lovemore">${parts.join('')}</div></article>`;

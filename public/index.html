@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/js/theme.js"></script><!-- new: puts the saved look on the page before it paints -->
   <link rel="stylesheet" href="/deck-tools.css"><!-- saved decks and deck price -->
+  <link rel="stylesheet" href="/wishlist.css"><!-- wishlist tick boxes -->
 </head>
 <body>
   <header class="top">
@@ -29,7 +30,10 @@
         <a href="#across">Brackets</a>
         <a href="#yours">Your deck</a>
       </nav>
-      <a class="hdr-pill" href="/find.html">Find a card</a>
+      <div class="hdr-links">
+        <a class="hdr-pill wish-pill" id="wishLink" href="/wishlist.html" aria-label="Wishlist, 0 cards"><span class="wish-word">Wishlist</span><span class="wish-star" aria-hidden="true">★</span> <b id="wishCount">0</b></a>
+        <a class="hdr-pill" href="/find.html">Find a card</a>
+      </div>
     </div>
   </header>
 
@@ -279,5 +283,7 @@
   <script type="module" src="/js/app.js"></script>
   <script type="module" src="/js/deck-tools.js"></script>
   <script type="module" src="/js/import-ui.js"></script>
+  <div id="wishToast" class="wish-toast" role="status" hidden><span></span><a href="/wishlist.html">Open wishlist</a></div>
+  <script type="module" src="/js/wish-marks.js"></script>
 </body>
 </html>
