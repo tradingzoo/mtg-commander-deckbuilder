@@ -44,12 +44,15 @@ const between = (s, open, close) => {
 const stripTags = (s) => decodeEntities(s.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
 const money = (s) => { const n = Number(String(s).replace(/[^0-9.]/g, '')); return Number.isFinite(n) && n > 0 ? n : null; };
 
-// A store that answers 429 ("slow down") is asked once more after the wait it names (at most 3 seconds).
-export const BUSY_WAIT_MS = { max: 3000, default: 1500 };
+// A store that answers 429 ("slow down") is asked once more after the wait it names (at most 5 seconds; 3 if it names none).
+export const BUSY_WAIT_MS = { max: 5000, default: 3000 };
 
 // Paced mode (the Deals page's singles, which check 100 cards in a row): one request at a time per store site, at
-// least PACE.gapMs after the last one finished. The Cards page (one card, a few requests per store) isn't paced.
-export const PACE = { gapMs: 250 };
+// least PACE.gapMs after the last one finished. A site that answers 429 gets PACE.slowGapMs between requests for the
+// next PACE.slowForMs. The Cards page (one card, a few requests per store) isn't paced.
+export const PACE = { gapMs: 300, slowGapMs: 1000, slowForMs: 30000 };
+const slowUntil = new Map(); // host -> time until which that site is asked slowly
+export const clearPace = () => slowUntil.clear();
 export const paced = new AsyncLocalStorage();
 const lanes = new Map(); // host -> promise of the last request's turn
 function turn(host) {
@@ -57,7 +60,7 @@ function turn(host) {
   let release;
   const mine = new Promise(r => { release = r; });
   lanes.set(host, prev.then(() => mine));
-  return prev.then(() => ({ done: () => setTimeout(release, PACE.gapMs) }));
+  return prev.then(() => ({ done: () => setTimeout(release, (slowUntil.get(host) || 0) > Date.now() ? PACE.slowGapMs : PACE.gapMs) }));
 }
 
 // Each request a store reader makes; a lost one (error, timeout, still busy) is counted in `lost` for the caller.
@@ -74,6 +77,7 @@ async function getNow(url, accept, retried = false) {
   let wait = 0;
   try {
     const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': USER_AGENT, Accept: accept } });
+    if (r.status === 429) slowUntil.set(new URL(url).hostname, Date.now() + PACE.slowForMs);
     if (r.status === 429 && !retried) {
       const after = Number(r.headers.get('retry-after')) * 1000;
       wait = Math.min(BUSY_WAIT_MS.max, after > 0 ? after : BUSY_WAIT_MS.default);
@@ -110,10 +114,11 @@ export function parseShopifyProduct(prod, base, title) {
 }
 
 // 1st Pick, Power9 and Big Bear all run Shopify with the same card catalogue app, so one reader covers both.
-const shopify = (base) => async (cardName) => {
+// inStockOnly (the Deals page's singles): skip opening products the search already says are sold out.
+const shopify = (base) => async (cardName, { inStockOnly = false } = {}) => {
   const q = encodeURIComponent(cardName);
   const json = await get(`${base}/search/suggest.json?q=${q}&resources%5Btype%5D=product&resources%5Blimit%5D=10`, 'application/json');
-  const hits = parseShopifySuggest(json, cardName).slice(0, 6);
+  const hits = parseShopifySuggest(json, cardName).slice(0, 6).filter(h => !inStockOnly || h.available);
   const listings = [];
   let lost = 0; // product pages that didn't answer: the card wasn't fully checked at this store
   for (const h of hits) {
@@ -257,7 +262,7 @@ async function nox(cardName) {
 // gives the conditions, stock and price in cents (Australian dollars).
 const handleOf = (s) => norm(s).replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-export function auSearchHandles(suggestJson, searchHtml, cardName) {
+export function auSearchHandles(suggestJson, searchHtml, cardName, { inStockOnly = false } = {}) {
   const front = String(cardName).split(' // ')[0];
   const want = handleOf(front);
   const out = new Map();
@@ -270,7 +275,8 @@ export function auSearchHandles(suggestJson, searchHtml, cardName) {
   }
   // Ones the quick search says are in stock first, then unknown, then sold out.
   const rank = (v) => (v === true ? 0 : v === null ? 1 : 2);
-  return [...out.entries()].sort((a, b) => rank(a[1]) - rank(b[1])).map(([h]) => h);
+  // inStockOnly (the Deals page's singles): products the quick search says are sold out aren't opened.
+  return [...out.entries()].filter(([, v]) => !inStockOnly || v !== false).sort((a, b) => rank(a[1]) - rank(b[1])).map(([h]) => h);
 }
 
 // Is this Shopify product a Magic single (not a sleeve, a puzzle or another game's card)?
@@ -303,7 +309,7 @@ export function parseAuProduct(prod, base, cardName) {
 }
 
 const MAX_PRODUCTS = 8;
-const shopifyAu = (base) => async (cardName, { sets = true } = {}) => {
+const shopifyAu = (base) => async (cardName, { sets = true, inStockOnly = false } = {}) => {
   const q = encodeURIComponent(cardName);
   const [suggest, page] = await Promise.all([
     get(`${base}/search/suggest.json?q=${q}&resources%5Btype%5D=product&resources%5Blimit%5D=10`, 'application/json').catch(() => null),
@@ -312,7 +318,7 @@ const shopifyAu = (base) => async (cardName, { sets = true } = {}) => {
   if (!suggest && !page) throw new Error('store did not answer');
   const listings = [];
   let lost = suggest && page ? 0 : 1; // one of the two searches, or a product page, didn't answer
-  for (const h of auSearchHandles(suggest, page, cardName).slice(0, MAX_PRODUCTS)) {
+  for (const h of auSearchHandles(suggest, page, cardName, { inStockOnly }).slice(0, MAX_PRODUCTS)) {
     let prod;
     try { prod = await get(`${base}/products/${h}.js`, 'application/json'); } catch { lost++; continue; }
     if (!isMtgSingle(prod) || !titleMatches(prod.title, cardName, { numbered: true })) continue;

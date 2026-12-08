@@ -166,6 +166,11 @@ test('AU search: quick-search hits plus full-search links whose handle is the ca
   assert.deepEqual(h, ['gimli-of-the-glittering-caves-115-commander-the-lord-of-the-rings-tales-of-middle-earth',
     'gimli-of-the-glittering-caves-115-rare-tales-of-middle-earth-commander-nmm-1'], "puzzle, Gimli's Axe, gift card and Mournful Avenger left out");
   assert.deepEqual(auSearchHandles(null, '', CARD), []);
+  const sold = structuredClone(GOODGAMES_SUGGEST);
+  for (const p of sold.resources.results.products) p.available = false;
+  assert.deepEqual(auSearchHandles(sold, RAPTOR_SEARCH_HTML, CARD), [h[1], h[0]], 'sold out last');
+  assert.deepEqual(auSearchHandles(sold, RAPTOR_SEARCH_HTML, CARD, { inStockOnly: true }), [h[1]],
+    'singles: the quick search says sold out, so not opened; a full-search link (stock unknown) still is');
   assert.deepEqual(auSearchHandles(null, '<a href="/products/gimlis-axe-130">', "Gimli's Axe"), ['gimlis-axe-130'], 'apostrophes dropped like Shopify handles');
 });
 

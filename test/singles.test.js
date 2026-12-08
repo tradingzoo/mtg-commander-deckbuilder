@@ -290,3 +290,50 @@ test('paced: one request at a time per store site, spaced; a lost product page m
     PACE.gapMs = keep;
   }
 });
+
+test('paced: after a 429 a store is asked more slowly for a while', async () => {
+  const { PACE, BUSY_WAIT_MS } = await import('../api/_stores.js');
+  const { singlesBatch, clearSinglesMemo } = await import('../api/_singles.js');
+  const keep = { ...PACE }, keepBusy = { ...BUSY_WAIT_MS };
+  Object.assign(PACE, { gapMs: 5, slowGapMs: 80, slowForMs: 60000 });
+  BUSY_WAIT_MS.default = 5;
+  clearSinglesMemo();
+  const inner = globalThis.fetch;
+  const starts = [];
+  globalThis.fetch = async (url, init) => {
+    if (new URL(url).hostname === '1stpickhs-onlineshop.com') starts.push(Date.now());
+    return inner(url, init);
+  };
+  try {
+    mockStores.busyOnce = 1;
+    await singlesBatch(['Gimli of the Glittering Caves'], { region: 'th', fx: { usdToThb: 32.5 }, day: DAY });
+    assert.equal(starts.length, 3, '429 on the search, the search again, then the product page');
+    assert.ok(starts[2] - starts[1] >= 75, `next request waited ${starts[2] - starts[1]} ms, want the slow gap`);
+  } finally {
+    globalThis.fetch = inner;
+    mockStores.busyOnce = 0;
+    Object.assign(PACE, keep); Object.assign(BUSY_WAIT_MS, keepBusy);
+    clearSinglesMemo();
+  }
+});
+
+test('singles skip opening Shopify products the search says are sold out; the Cards page still opens them', async () => {
+  const { singlesBatch, clearSinglesMemo } = await import('../api/_singles.js');
+  const { checkStore, STORES } = await import('../api/_stores.js');
+  const { calls } = await import('./mock-fetch.js');
+  clearSinglesMemo();
+  mockStores.firstpickSoldOut = true;
+  try {
+    let before = calls.length;
+    const out = await singlesBatch(['Gimli of the Glittering Caves'], { region: 'th', fx: { usdToThb: 32.5 }, day: DAY });
+    const fpPages = calls.slice(before).filter(c => c.url.includes('1stpickhs-onlineshop.com/products/')).length;
+    assert.equal(fpPages, 0, 'no product pages opened for sold-out products');
+    assert.equal(out.stores.find(s => s.id === 'firstpick').failed, 0, 'sold out is checked, not "couldn\'t check"');
+    before = calls.length;
+    await checkStore(STORES.find(s => s.id === 'firstpick'), 'Gimli of the Glittering Caves');
+    assert.ok(calls.slice(before).some(c => c.url.includes('1stpickhs-onlineshop.com/products/')), 'Cards page unchanged');
+  } finally {
+    mockStores.firstpickSoldOut = false;
+    clearSinglesMemo();
+  }
+});

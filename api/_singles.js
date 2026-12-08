@@ -4,10 +4,13 @@
 //
 // Why 100 cards (not 500): each card is up to 26 store requests in Thailand and up to 40 in Brisbane (search pages
 // plus one product page per printing). 100 cards is at most ~2,600 / ~4,000 store requests per region every 6 hours
-// and a first load of a few minutes (measured 2026-12-08, see the pull request); 500 would be five times both.
-// Store requests are paced: one at a time per store site, 250 ms apart (see PACE in _stores.js).
+// and a first load of about 6 minutes in Thailand and 10 in Brisbane (measured 2026-12-08, see the pull request);
+// 500 would be five times both. Store requests are paced: one at a time per store site, 300 ms apart, slower for a
+// minute after a 429 (see PACE in _stores.js); the shops' own 429s show they allow about 2 requests a second.
+// Products a Shopify quick search says are sold out aren't opened. A batch can take over a minute while another
+// runs beside it, so api/singles.js may run up to 300 s (vercel.json).
 import { getJson, sleep } from './_lib.js';
-import { REGIONS, checkStore, paced } from './_stores.js';
+import { REGIONS, checkStore, paced, clearPace } from './_stores.js';
 import { pool, words } from './_sealed.js';
 
 export const BATCH = 5;   // cards per request
@@ -21,7 +24,7 @@ async function cached(key, ms, fn) {
   memo.set(key, { at: Date.now(), value });
   return value;
 }
-export const clearSinglesMemo = () => { memo.clear(); resting.clear(); };
+export const clearSinglesMemo = () => { memo.clear(); resting.clear(); clearPace(); };
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -252,7 +255,7 @@ export async function singlesBatch(names, { region = 'th', fx = {}, day = today(
     const front = name.split(' // ')[0];
     const results = await Promise.all(stores.map(async (s) => {
       if (!s.linkOnly && isResting(s.id)) return { id: s.id, ok: false, resting: true, listings: [] };
-      const r = await paced.run(true, () => checkStore(s, front, { all: true, sets: false }));
+      const r = await paced.run(true, () => checkStore(s, front, { all: true, sets: false, inStockOnly: true }));
       if (!s.linkOnly) noteResult(s.id, r.ok);
       return r;
     }));
