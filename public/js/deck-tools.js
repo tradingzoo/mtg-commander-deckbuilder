@@ -8,8 +8,7 @@ import { currentRegion } from './region.js';
 import { bracketById } from './brackets.js';
 import {
   STORE_KEY, MAX_NAME, cleanName, readDecks, writeDecks, deckFacts, suggestName, saveAction, saveDeck, renameDeck,
-  removeDeck, restoreDeck, setPrice, isDirty, savedDay,
-} from './saved-decks.js';
+  removeDeck, restoreDeck, setPrice, isDirty, savedDay, directionName } from './saved-decks.js';
 import { priceKey, CURRENCIES, deckPrice, money, rateFor } from './prices.js';
 
 const $ = (s) => document.querySelector(s);
@@ -217,7 +216,7 @@ function row(d) {
   li.append(
     h('div', { class: 'dk-main' },
       h('h4', { class: 'dk-name' }, d.name, open ? h('span', { class: 'tag' }, 'Open now') : null),
-      h('p', { class: 'dots dk-meta' }, dots([b ? `Bracket ${b.number} ${b.name}` : 'All brackets', BUDGET_WORDS[d.budget] || '', plural(d.cards, 'card'), `saved ${savedDay(d.saved) || 'earlier'}`]))),
+      h('p', { class: 'dots dk-meta' }, dots([b ? `Bracket ${b.number} ${b.name}` : 'All brackets', BUDGET_WORDS[d.budget] || '', directionName(d), plural(d.cards, 'card'), `saved ${savedDay(d.saved) || 'earlier'}`]))),
     costCell(d),
     actions(d));
   if (S.rowError?.id === d.id) li.append(h('p', { class: 'status error dk-rowmsg', role: 'alert' }, S.rowError.text));
@@ -348,7 +347,7 @@ function renderQuick() {
 // A short line on each quick card, so decks with the same commander (and so the same art) still look different.
 function chipMeta(d) {
   const b = bracketById(d.bracket);
-  return [b ? `Bracket ${b.number}` : 'All brackets', BUDGET_WORDS[d.budget] || '', plural(d.cards, 'card')].filter(Boolean).join(' · ');
+  return [b ? `Bracket ${b.number}` : 'All brackets', BUDGET_WORDS[d.budget] || '', directionName(d), plural(d.cards, 'card')].filter(Boolean).join(' · ');
 }
 
 // On the home screen the quick buttons stand in for the saved list, so the decks are not shown twice:
@@ -383,7 +382,24 @@ $('#dkSavedCur')?.addEventListener('click', (e) => {
 const searchNow = () => ({
   text: $('#mydeck').value,
   slug: S.current?.data.slug || '', bracket: S.current?.data.bracket || '', budget: S.current?.data.budget || '',
+  theme: screenDirection(byId(S.openId)).theme,
 });
+
+// The direction an answer from /api/edhrec is for: its slug ('' for all decks) and EDHREC's name for it.
+const directionOf = (data) => ({
+  theme: data?.theme || '',
+  themeName: data?.theme ? (data.themes || []).find(t => t.slug === data.theme)?.value || '' : '',
+});
+
+// The direction on the page, as deck d sees it ({ theme: null } before any search). When d's direction was asked
+// for and EDHREC has no decks for it here any more, the page falls back to all decks: for d that is not an edit,
+// and a save keeps d's direction. Any later search (a chip, another bracket) clears the fallback.
+function screenDirection(d) {
+  if (!S.current) return { theme: null, themeName: '' };
+  const dir = directionOf(S.current.data);
+  if (!dir.theme && d?.theme && d.theme === S.current.missingTheme) return { theme: d.theme, themeName: d.themeName };
+  return dir;
+}
 
 function renderOpenLine() {
   const el = $('#deckOpen');
@@ -394,7 +410,7 @@ function renderOpenLine() {
     h('div', {},
       h('p', { class: 'eyebrow' }, 'Saved deck'),
       h('p', { class: 'dk-open-name' }, d.name),
-      h('p', { class: 'dots dk-meta' }, dots([plural(d.cards, 'card'), `saved ${savedDay(d.saved) || 'earlier'}`, edited ? 'edited since, not saved' : '']))),
+      h('p', { class: 'dots dk-meta' }, dots([directionName(d), plural(d.cards, 'card'), `saved ${savedDay(d.saved) || 'earlier'}`, edited ? 'edited since, not saved' : '']))),
     h('a', { class: 'dk-jump', href: '#saved' }, 'All saved decks'));
   el.setAttribute('tabindex', '-1');   // Open moves the focus here, so a screen reader says which deck is open
   el.hidden = false;
@@ -458,7 +474,7 @@ function save() {
   const r = saveDeck(S.decks, act, {
     name, text, input: S.current.input,
     commander: data.commander?.name || data.slug, colors: data.commander?.color_identity || [],
-    slug: data.slug, bracket: data.bracket || '', budget: data.budget || '',
+    slug: data.slug, bracket: data.bracket || '', budget: data.budget || '', ...screenDirection(byId(S.openId)),
   });
   if (!r.ok) {
     if (r.problem === 'gone') S.openId = null;
@@ -519,11 +535,14 @@ async function openDeck(id, sure = false) {
     if (!deckFacts(d.text).hasMain) throw new Error('This saved list has no main-deck cards.');
     if ($('#go').disabled) await once('deck:search-end');          // a search is running: let it end first
     const now = S.current?.data;
-    const onScreen = now && !$('#results').hidden && now.slug === d.slug && (now.bracket || '') === d.bracket && (now.budget || '') === d.budget;
+    // A deck saved at a direction opens at it again; one whose direction is not known keeps the one on screen.
+    const onScreen = now && !$('#results').hidden && now.slug === d.slug && (now.bracket || '') === d.bracket && (now.budget || '') === d.budget
+      && (d.theme == null || screenDirection(d).theme === d.theme);
     if (!onScreen) {
       $('#commander').value = searchText(d);
       $('#bracket').value = d.bracket;
       $('#budget').value = d.budget;
+      if (d.theme != null) $('#search').dataset.theme = d.theme;   // app.js reads it once, on this search
       const ended = once('deck:search-end');
       $('#search').requestSubmit();
       const r = await ended;
@@ -973,7 +992,7 @@ async function priceCross() {
 // ---------- what app.js announces ----------
 
 document.addEventListener('deck:average', (e) => {
-  S.current = { data: e.detail.data, entries: e.detail.entries, input: e.detail.input };
+  S.current = { data: e.detail.data, entries: e.detail.entries, input: e.detail.input, missingTheme: e.detail.missingTheme || null };
   S.cards = e.detail.cards;
   if (!e.detail.hasMine) { S.mine = null; P.mine = null; }
   P.avg = null;
