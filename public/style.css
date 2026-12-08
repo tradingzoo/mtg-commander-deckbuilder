@@ -1560,3 +1560,6 @@ html[data-dark] { --hero-tint: rgb(255 255 255 / .1); }
 #swaps .swap-strip .swap-card { grid-template-columns: minmax(0, 1fr); }
 #swaps .swap-tile { max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
 #swaps .swap-strip .swap-tile { letter-spacing: 0; overflow-wrap: anywhere; }
+/* Tablet widths: with "Cut / add" shown, the six section links, Theme and the Wishlist star share one header row,
+   so the links pad less there (layout bot, 800 px, after a deck is compared). */
+@media (min-width: 701px) and (max-width: 1099px) { #sectionLinks:has(#swapsLink:not([hidden])) a { padding-inline: .45rem; } #sectionLinks:has(#swapsLink:not([hidden])) { gap: .15rem; } }
