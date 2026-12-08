@@ -406,6 +406,7 @@ function buildLoader() {
   function open() {
     if (run.on) return;
     run.id++;
+    box.classList.remove('is-done');
     Object.assign(run, { finishing: false, on: true, skipped: false, step: 0, target: 0, shown: 0, edS: 0, edF: 0, total: 0, done: 0 });
     const name = (document.getElementById('commander') || {}).value || '';
     forEl.textContent = /^https?:/i.test(name) ? 'Your deck link' : name.trim();
@@ -449,6 +450,7 @@ function buildLoader() {
   function finish() {
     if (!run.on || run.finishing) return;
     run.finishing = true; setStep(STEPS.length); update();
+    box.classList.add('is-done');   // the results are in: a tap goes through to them while the panel fades
     const id = run.id, t0 = performance.now();
     let lastMove = t0;
     const moved = () => { lastMove = performance.now(); };
@@ -456,7 +458,8 @@ function buildLoader() {
     (function wait() {
       if (run.id !== id || !run.on) { removeEventListener('scroll', moved); return; }
       const now = performance.now();
-      if ((now - t0 >= 700 && now - lastMove >= 180) || now - t0 >= 3000) { removeEventListener('scroll', moved); close(true); return; }
+      // with reduced motion the page jumps to the results at once, so there is no swap to hide: the panel goes as soon as it is still
+      if ((now - t0 >= (calmNow() ? 0 : 700) && now - lastMove >= 180) || now - t0 >= 3000) { removeEventListener('scroll', moved); close(true); return; }
       requestAnimationFrame(wait);
     })();
   }
