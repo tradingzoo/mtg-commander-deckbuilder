@@ -1,0 +1,125 @@
+{
+  "source": "Scryfall /cards/collection, 5 Dec 2026. Card art (c) Wizards of the Coast; artists listed per card.",
+  "cards": [
+    {
+      "name": "Atraxa, Praetors' Voice",
+      "artist": "Victor Adame Minguez",
+      "normal": "https://cards.scryfall.io/normal/front/d/0/d0d33d52-3d28-4635-b985-51e126289259.jpg?1783930136",
+      "art": "https://cards.scryfall.io/art_crop/front/d/0/d0d33d52-3d28-4635-b985-51e126289259.jpg?1783930136"
+    },
+    {
+      "name": "Edgar Markov",
+      "artist": "Volkan Baǵa",
+      "normal": "https://cards.scryfall.io/normal/front/a/5/a577ba08-0aa8-45be-aa83-d5078770127c.jpg?1783908078",
+      "art": "https://cards.scryfall.io/art_crop/front/a/5/a577ba08-0aa8-45be-aa83-d5078770127c.jpg?1783908078"
+    },
+    {
+      "name": "The Ur-Dragon",
+      "artist": "Jaime Jones",
+      "normal": "https://cards.scryfall.io/normal/front/1/0/10d42b35-844f-4a64-9981-c6118d45e826.jpg?1783915607",
+      "art": "https://cards.scryfall.io/art_crop/front/1/0/10d42b35-844f-4a64-9981-c6118d45e826.jpg?1783915607"
+    },
+    {
+      "name": "Krenko, Mob Boss",
+      "artist": "Lie Setiawan",
+      "normal": "https://cards.scryfall.io/normal/front/8/2/824b2d73-2151-4e5e-9f05-8f63e2bdcaa9.jpg?1783909065",
+      "art": "https://cards.scryfall.io/art_crop/front/8/2/824b2d73-2151-4e5e-9f05-8f63e2bdcaa9.jpg?1783909065"
+    },
+    {
+      "name": "Meren of Clan Nel Toth",
+      "artist": "Mark Winters",
+      "normal": "https://cards.scryfall.io/normal/front/5/0/508b1442-bf2c-4ad6-9bcf-bd894e081ab6.jpg?1783907026",
+      "art": "https://cards.scryfall.io/art_crop/front/5/0/508b1442-bf2c-4ad6-9bcf-bd894e081ab6.jpg?1783907026"
+    },
+    {
+      "name": "Kenrith, the Returned King",
+      "artist": "Kieran Yanner",
+      "normal": "https://cards.scryfall.io/normal/front/0/e/0e259db1-14db-4314-998c-6a076a28d8cb.jpg?1783916113",
+      "art": "https://cards.scryfall.io/art_crop/front/0/e/0e259db1-14db-4314-998c-6a076a28d8cb.jpg?1783916113"
+    },
+    {
+      "name": "Giada, Font of Hope",
+      "artist": "Kai Carpenter",
+      "normal": "https://cards.scryfall.io/normal/front/8/a/8ae6fc26-cfad-4da8-98d9-49c27c24d293.jpg?1783909085",
+      "art": "https://cards.scryfall.io/art_crop/front/8/a/8ae6fc26-cfad-4da8-98d9-49c27c24d293.jpg?1783909085"
+    },
+    {
+      "name": "Miirym, Sentinel Wyrm",
+      "artist": "Kekai Kotaki",
+      "normal": "https://cards.scryfall.io/normal/front/a/9/a934590b-5c70-4f07-af67-fbe817a99531.jpg?1783922689",
+      "art": "https://cards.scryfall.io/art_crop/front/a/9/a934590b-5c70-4f07-af67-fbe817a99531.jpg?1783922689"
+    },
+    {
+      "name": "Sythis, Harvest's Hand",
+      "artist": "Ryan Yee",
+      "normal": "https://cards.scryfall.io/normal/front/8/9/89511ab5-8ea6-4f07-a80b-c1ec7e89924e.jpg?1783915411",
+      "art": "https://cards.scryfall.io/art_crop/front/8/9/89511ab5-8ea6-4f07-a80b-c1ec7e89924e.jpg?1783915411"
+    },
+    {
+      "name": "Omnath, Locus of Creation",
+      "artist": "Chris Rahn",
+      "normal": "https://cards.scryfall.io/normal/front/4/e/4e4fb50c-a81f-44d3-93c5-fa9a0b37f617.jpg?1783929320",
+      "art": "https://cards.scryfall.io/art_crop/front/4/e/4e4fb50c-a81f-44d3-93c5-fa9a0b37f617.jpg?1783929320"
+    },
+    {
+      "name": "Animar, Soul of Elements",
+      "artist": "Filip Burburan",
+      "normal": "https://cards.scryfall.io/normal/front/a/3/a3da57d0-1ae3-4f05-a52d-eb76ad56cae7.jpg?1783921859",
+      "art": "https://cards.scryfall.io/art_crop/front/a/3/a3da57d0-1ae3-4f05-a52d-eb76ad56cae7.jpg?1783921859"
+    },
+    {
+      "name": "Isshin, Two Heavens as One",
+      "artist": "Ryan Pancoast",
+      "normal": "https://cards.scryfall.io/normal/front/a/0/a062a004-984e-4b62-960c-af7288f7a3e9.jpg?1783923833",
+      "art": "https://cards.scryfall.io/art_crop/front/a/0/a062a004-984e-4b62-960c-af7288f7a3e9.jpg?1783923833"
+    },
+    {
+      "name": "Chulane, Teller of Tales",
+      "artist": "Victor Adame Minguez",
+      "normal": "https://cards.scryfall.io/normal/front/d/1/d1499a4b-1af1-4913-8e26-57d0707264db.jpg?1783912982",
+      "art": "https://cards.scryfall.io/art_crop/front/d/1/d1499a4b-1af1-4913-8e26-57d0707264db.jpg?1783912982"
+    },
+    {
+      "name": "Korvold, Fae-Cursed King",
+      "artist": "Wisnu Tan",
+      "normal": "https://cards.scryfall.io/normal/front/6/0/607c1793-8e5a-4ebf-87c6-7f9c99bbd29a.jpg?1783906027",
+      "art": "https://cards.scryfall.io/art_crop/front/6/0/607c1793-8e5a-4ebf-87c6-7f9c99bbd29a.jpg?1783906027"
+    },
+    {
+      "name": "Muldrotha, the Gravetide",
+      "artist": "Jason Rainville",
+      "normal": "https://cards.scryfall.io/normal/front/7/0/705b4d97-2f50-47f7-9053-d748f4337553.jpg?1783904538",
+      "art": "https://cards.scryfall.io/art_crop/front/7/0/705b4d97-2f50-47f7-9053-d748f4337553.jpg?1783904538"
+    },
+    {
+      "name": "Lathril, Blade of the Elves",
+      "artist": "Caroline Gariba",
+      "normal": "https://cards.scryfall.io/normal/front/8/d/8d4e5480-a287-4a25-b855-a26dae555b1c.jpg?1783909053",
+      "art": "https://cards.scryfall.io/art_crop/front/8/d/8d4e5480-a287-4a25-b855-a26dae555b1c.jpg?1783909053"
+    },
+    {
+      "name": "Wilhelt, the Rotcleaver",
+      "artist": "Chris Rallis",
+      "normal": "https://cards.scryfall.io/normal/front/2/5/2501a911-d072-436d-ae3b-a5164e3b30aa.jpg?1783925384",
+      "art": "https://cards.scryfall.io/art_crop/front/2/5/2501a911-d072-436d-ae3b-a5164e3b30aa.jpg?1783925384"
+    },
+    {
+      "name": "Dihada, Binder of Wills",
+      "artist": "Néstor Ossandón Leal",
+      "normal": "https://cards.scryfall.io/normal/front/d/d/ddeb54d6-a600-42b9-98df-20f8d58caed8.jpg?1783921477",
+      "art": "https://cards.scryfall.io/art_crop/front/d/d/ddeb54d6-a600-42b9-98df-20f8d58caed8.jpg?1783921477"
+    },
+    {
+      "name": "Niv-Mizzet, Parun",
+      "artist": "Svetlin Velinov",
+      "normal": "https://cards.scryfall.io/normal/front/8/6/86c5c337-d25f-4c3e-9762-09ed0c2d36d7.jpg?1783911897",
+      "art": "https://cards.scryfall.io/art_crop/front/8/6/86c5c337-d25f-4c3e-9762-09ed0c2d36d7.jpg?1783911897"
+    },
+    {
+      "name": "Gishath, Sun's Avatar",
+      "artist": "Zack Stella",
+      "normal": "https://cards.scryfall.io/normal/front/b/c/bc4a65de-23b5-48f0-b8b7-94608eaced3e.jpg?1783913733",
+      "art": "https://cards.scryfall.io/art_crop/front/b/c/bc4a65de-23b5-48f0-b8b7-94608eaced3e.jpg?1783913733"
+    }
+  ]
+}

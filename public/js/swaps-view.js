@@ -388,7 +388,18 @@ let jumpBack = false;
 const backToBlock = () => {
   if (!jumpBack) return;
   jumpBack = false;
-  $('#swaps').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const box = $('#swaps');
+  box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  // Sections above can still change height while pictures and fonts load (the page's look adds its own
+  // entrances): if the block has drifted once the scroll is done, put it back, unless the player has scrolled.
+  let moved = false;
+  const mark = () => { moved = true; };
+  addEventListener('wheel', mark, { once: true, passive: true });
+  addEventListener('touchmove', mark, { once: true, passive: true });
+  addEventListener('keydown', mark, { once: true });
+  for (const t of [700, 1400]) setTimeout(() => {
+    if (!moved && Math.abs(box.getBoundingClientRect().top) > 60) box.scrollIntoView({ behavior: 'auto', block: 'start' });
+  }, t);
 };
 document.addEventListener('deck:search-end', (e) => {
   if (e.detail?.ok || !jumpBack) return;

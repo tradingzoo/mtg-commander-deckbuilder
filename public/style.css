@@ -1,21 +1,75 @@
-/* Look: the Master Backbone website system (Hill View): colour tokens, Gloock for headings, Figtree for everything else,
-   light sticky header, light sage hero holding the search form, facts strip, alternating bands, rounded cards,
-   light footer, sticky bar on phones. Light mode only (zac's rule for this app; the dark header, hero, footer and
-   tracker went light on 5 Dec 2026 at his choice).
-   To restyle, change only these tokens. */
+@import url("/theme.css"); /* new: the Theme panel and the Cards / Grid / List layouts (kept in their own file) */
+/* Look: "Mana Glass" (5 Dec 2026 redesign). The page takes the loaded commander's own mana colours: soft two-tone
+   daylight washes behind frosted glass panels, real landscapes of its basic lands, and the commander card in 3D.
+   Bricolage Grotesque for headings, Plus Jakarta Sans for everything else (no coding-style font). Light mode only.
+   Colours: the ten blend variables (--brand ... --t2) come from the commander's pips through :has() below, or from the
+   Theme panel (public/js/theme.js sets them on <html>). Every other colour is mixed from them here, so a restyle of
+   the app (deck-tools.css too) follows. tools/gen_mana_css.mjs prints the :has() block; tools/contrast_check.mjs proves
+   4.5:1 for every blend, brightness and strength. */
+@font-face { font-family: "Bricolage Grotesque"; src: url(/fonts/bricolage-grotesque-latin-variable-wght.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url(/fonts/plus-jakarta-sans-latin-variable-wght.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+:root { --brand: #3c4b56; --on-brand: #ffffff; --brand-2: #3c4b56; --c1: #3c4b56; --t1: #e1e6ea; --accent: #e67e33; --accent-ink: #11151a; --accent-text: #974a12; --c2: #e67e33; --t2: #e7eff3; }
+html[data-blend="commander"]:has(#cmdr .pip.C) { --brand: #5b6269; --on-brand: #ffffff; --brand-2: #848d95; --c1: #8a929a; --t1: #e4e6e7; }
+html[data-blend="commander"]:has(#cmdr .pip.W) { --brand: #7b5c18; --on-brand: #ffffff; --brand-2: #b18422; --c1: #d9a83c; --t1: #f5ebd6; }
+html[data-blend="commander"]:has(#cmdr .pip.R) { --brand: #b1361a; --on-brand: #ffffff; --brand-2: #cf3f1f; --c1: #cf3f1f; --t1: #f6e6d5; }
+html[data-blend="commander"]:has(#cmdr .pip.G) { --brand: #226f3f; --on-brand: #ffffff; --brand-2: #2a8a4e; --c1: #2a8a4e; --t1: #d9f2e2; }
+html[data-blend="commander"]:has(#cmdr .pip.U) { --brand: #1c63aa; --on-brand: #ffffff; --brand-2: #1f6fbf; --c1: #1f6fbf; --t1: #d5e6f6; }
+html[data-blend="commander"]:has(#cmdr .pip.B) { --brand: #3c4146; --on-brand: #ffffff; --brand-2: #3c4146; --c1: #3c4146; --t1: #e4e6e7; }
+html[data-blend="commander"]:has(#cmdr .pip.B) { --accent: #3c4146; --accent-ink: #ffffff; --accent-text: #3c4146; --c2: #3c4146; --t2: #ecebe6; }
+html[data-blend="commander"]:has(#cmdr .pip.U) { --accent: #1f6fbf; --accent-ink: #ffffff; --accent-text: #1b61a6; --c2: #1f6fbf; --t2: #e3eef8; }
+html[data-blend="commander"]:has(#cmdr .pip.G) { --accent: #2c9152; --accent-ink: #11151a; --accent-text: #216d3d; --c2: #2a8a4e; --t2: #e6f1e4; }
+html[data-blend="commander"]:has(#cmdr .pip.R) { --accent: #cf3f1f; --accent-ink: #ffffff; --accent-text: #ad351a; --c2: #cf3f1f; --t2: #f8e6d6; }
+html[data-blend="commander"]:has(#cmdr .pip.W) { --accent: #d9a83c; --accent-ink: #11151a; --accent-text: #795a18; --c2: #d9a83c; --t2: #f5ecd6; }
+html[data-blend="commander"]:has(#cmdr .pip.W):not(:has(#cmdr .pip:not(.W))) { --accent: #5f9fd6; --accent-ink: #11151a; --accent-text: #276396; --c2: #5f9fd6; --t2: #f5ecd6; }
+html[data-blend="commander"]:has(#cmdr .pip.U):not(:has(#cmdr .pip:not(.U))) { --accent: #2bb1a6; --accent-ink: #11151a; --accent-text: #1a6a64; --c2: #2bb1a6; --t2: #e3eef8; }
+html[data-blend="commander"]:has(#cmdr .pip.B):not(:has(#cmdr .pip:not(.B))) { --accent: #c9a24a; --accent-ink: #11151a; --accent-text: #755c23; --c2: #c9a24a; --t2: #ecebe6; }
+html[data-blend="commander"]:has(#cmdr .pip.R):not(:has(#cmdr .pip:not(.R))) { --accent: #ea9e30; --accent-ink: #11151a; --accent-text: #86550d; --c2: #ea9e30; --t2: #f8e6d6; }
+html[data-blend="commander"]:has(#cmdr .pip.G):not(:has(#cmdr .pip:not(.G))) { --accent: #a6c23e; --accent-ink: #11151a; --accent-text: #576520; --c2: #a6c23e; --t2: #e6f1e4; }
+html[data-blend="commander"]:has(#cmdr .pip.C):not(:has(#cmdr .pip:not(.C))) { --accent: #b8925a; --accent-ink: #11151a; --accent-text: #765b33; --c2: #b8925a; --t2: #eef0f1; }
+
 :root {
-  --bg: #f2f1ec; --surface: #e7e6df; --card: #fbfaf7; --ink: #1f231d; --muted: #5b6156; --line: #d3d2c9;
-  --brand: #34503a; --brand-2: #4f6f50; --on-brand: #f2f1ec;
-  --accent: #c08a2a; --accent-ink: #1d1708;
-  --night: #0f1a16; /* now only for small marks (the out mark, toasts); no dark areas */
-  --top: #fbfaf7; --hero-tint: #dbe7d4; --accent-text: #8a5d00; /* light header, sage hero tint, gold text that reads on light */
-  --good: #2f6b3a; --warn: #a86400; --bad: #a8261d; --mine: #8a5d00;
-  --f-display: "Gloock", "Iowan Old Style", Georgia, serif;
-  --f-body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --bg: color-mix(in oklab, var(--t1) 34%, color-mix(in oklab, var(--t2) 26%, #fbfbf9));
+  --surface: color-mix(in oklab, var(--t2) 55%, #f4f4f1);
+  --card: color-mix(in oklab, var(--t1) 8%, #fffffe);
+  --glass: rgb(255 255 255 / .68); --glass-strong: rgb(255 255 255 / .84); --glass-line: rgb(255 255 255 / .9);
+  --ink: color-mix(in oklab, var(--brand) 14%, #14171b);
+  --muted: color-mix(in oklab, var(--brand) 16%, #4a4f57);
+  --line: color-mix(in oklab, var(--brand) 14%, #d9d9d4);
+  --night: #15181c; /* only for small marks (the out mark, toasts); no dark areas */
+  --top: rgb(255 255 255 / .74); --hero-tint: var(--t1);
+  --good: #1c6131; --warn: #965a00; --bad: #a8261d; --mine: var(--accent-text);
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
   --f-label: var(--f-body); /* small capital labels and tags: the body font, no coding-style font */
-  --wrap: 48rem; --r: 14px;
+  --wrap: 48rem; --r: 20px; --r-sm: 12px;
+  --shadow: 0 1px 0 rgb(255 255 255 / .9) inset, 0 22px 48px -26px color-mix(in srgb, var(--brand) 45%, transparent), 0 2px 8px -4px rgb(20 23 27 / .12);
+  --glow: 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent), 0 10px 28px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+  /* the page background (Ryan, 5 Dec: "make sure the background theme is like the games terrain is like mountains, snow tops
+     peaks, green, rivers, lakes"): real 4K daylight landscapes, peaks + green + water, free licences (assets/CREDITS.md).
+     Default Moraine Lake; the Theme panel's Backgrounds group swaps it (data-bg on <html>). 1920 wide, 3840 on big screens. */
+  --img-lake: image-set(url(/img/land/lake-1920.avif) type("image/avif"), url(/img/land/lake-1920.webp) type("image/webp"));
+  --img-dolomites: image-set(url(/img/land/dolomites-1920.avif) type("image/avif"), url(/img/land/dolomites-1920.webp) type("image/webp"));
+  --img-reflection: image-set(url(/img/land/reflection-1920.avif) type("image/avif"), url(/img/land/reflection-1920.webp) type("image/webp"));
+  --img-mountain: image-set(url(/img/land/mountain-1920.avif) type("image/avif"), url(/img/land/mountain-1920.webp) type("image/webp"));
+  --img-island: image-set(url(/img/land/island-1920.avif) type("image/avif"), url(/img/land/island-1920.webp) type("image/webp"));
+  --img-forest: image-set(url(/img/land/forest-1920.avif) type("image/avif"), url(/img/land/forest-1920.webp) type("image/webp"));
+  --bg-photo: var(--img-lake); --land-a: var(--bg-photo); --land-b: var(--bg-photo); --land-b-show: 0;
   color-scheme: light;
 }
+@media (min-width: 2000px), (min-width: 1400px) and (min-resolution: 2dppx) {
+  :root {
+    --img-lake: image-set(url(/img/land/lake-3840.avif) type("image/avif"), url(/img/land/lake-3840.webp) type("image/webp"));
+    --img-dolomites: image-set(url(/img/land/dolomites-3840.avif) type("image/avif"), url(/img/land/dolomites-3840.webp) type("image/webp"));
+    --img-reflection: image-set(url(/img/land/reflection-3840.avif) type("image/avif"), url(/img/land/reflection-3840.webp) type("image/webp"));
+    --img-mountain: image-set(url(/img/land/mountain-3840.avif) type("image/avif"), url(/img/land/mountain-3840.webp) type("image/webp"));
+    --img-island: image-set(url(/img/land/island-3840.avif) type("image/avif"), url(/img/land/island-3840.webp) type("image/webp"));
+    --img-forest: image-set(url(/img/land/forest-3840.avif) type("image/avif"), url(/img/land/forest-3840.webp) type("image/webp"));
+  }
+}
+html[data-bg="dolomites"] { --bg-photo: var(--img-dolomites); } html[data-bg="reflection"] { --bg-photo: var(--img-reflection); }
+html[data-bg="mountain"] { --bg-photo: var(--img-mountain); } html[data-bg="island"] { --bg-photo: var(--img-island); }
+html[data-bg="forest"] { --bg-photo: var(--img-forest); }
+html[data-bg="plain"] { --bg-photo: none; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -707,3 +761,802 @@ footer a { color: var(--brand-2); }
 }
 @keyframes swap-grow { from { left: var(--l0); width: var(--w0); } to { left: var(--l1); width: var(--w1); } }
 ::view-transition-group(.swap-row) { animation-duration: .28s; }
+
+/* =====================================================================================================================
+   MANA GLASS: the redesign layer (5 Dec 2026). Everything above keeps the app's structure rules; this layer is the look.
+   ===================================================================================================================== */
+@property --turn { syntax: "<angle>"; inherits: true; initial-value: -10deg; }
+@property --foil { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+html { background: var(--bg); }
+body {
+  font: 400 1rem/1.6 var(--f-body); color: var(--ink); -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(60rem 40rem at 8% -6%, color-mix(in srgb, var(--t1) 55%, transparent), transparent 70%),
+    radial-gradient(50rem 36rem at 100% 12%, color-mix(in srgb, var(--t2) 55%, transparent), transparent 70%),
+    radial-gradient(56rem 40rem at 40% 108%, color-mix(in srgb, var(--t2) 50%, transparent), transparent 70%),
+    linear-gradient(color-mix(in srgb, var(--bg) 74%, transparent), color-mix(in srgb, var(--bg) 74%, transparent)),
+    var(--bg-photo) center 40% / cover no-repeat #f8f6f1;
+  background-attachment: fixed;
+}
+h1, h2 { font-family: var(--f-display); font-weight: 700; letter-spacing: -0.035em; line-height: 1; font-variation-settings: "wdth" 90; }
+h1 { font-size: clamp(2.35rem, 7.4vw, 4.6rem); max-width: 13ch; }
+h2 { font-size: clamp(1.75rem, 4.6vw, 2.6rem); }
+h3 { font-family: var(--f-display); letter-spacing: -0.01em; }
+.hl { font-style: normal; background: linear-gradient(100deg, var(--brand) 10%, var(--accent-text) 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.eyebrow { font: 700 .72rem/1 var(--f-label); letter-spacing: .16em; color: var(--accent-text); display: inline-flex; align-items: center; gap: .5rem; }
+.eyebrow::before { content: ""; width: 1.4rem; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--c1), var(--c2)); flex: none; }
+a { color: var(--brand); }
+section { padding-block: clamp(2.2rem, 6vw, 4rem); }
+.band { background: transparent; }
+.card, .scroll, .store, .dk-group {
+  background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--r); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+}
+.card { padding: 1.2rem 1.3rem; }
+.card.flush { padding: .4rem .6rem; }
+
+/* Buttons and fields */
+.btn { font: 700 1rem/1 var(--f-body); border-radius: 14px; padding: 1rem 1.4rem; min-height: 48px; background: var(--accent); color: var(--accent-ink);
+  box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 10px 24px -12px color-mix(in srgb, var(--accent) 80%, transparent); transition: box-shadow .2s, transform .2s, filter .2s; }
+.btn:hover { filter: none; box-shadow: var(--glow); transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn.dark { background: var(--brand); color: var(--on-brand); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--brand) 80%, transparent); }
+.btn.dark:hover { box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 22%, transparent), 0 12px 28px -10px color-mix(in srgb, var(--brand) 70%, transparent); }
+textarea, .linkrow input { background: var(--glass-strong); border: 1.5px solid color-mix(in srgb, var(--brand) 30%, transparent); border-radius: var(--r-sm); }
+.linkrow input { min-height: 48px; }
+textarea:focus, .linkrow input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* Header: frosted glass */
+body::before { background: var(--top); }
+header.top { background: var(--top); border-bottom: 1px solid var(--glass-line); box-shadow: 0 8px 30px -18px color-mix(in srgb, var(--brand) 40%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
+header.top .wrap { max-width: 80rem; gap: .75rem; padding-block: .55rem; }
+.brand { font: 700 1.2rem/1 var(--f-display); letter-spacing: -0.02em; }
+.brand svg.logo { width: 34px; height: 34px; filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--brand) 35%, transparent)); }
+@media (max-width: 480px) { .brand svg.logo { width: 30px; height: 30px; } }
+nav.links { margin-left: auto; gap: .3rem; }
+nav.links a { padding: .55rem .8rem; border-radius: 999px; opacity: 1; font-weight: 600; color: var(--ink); }
+nav.links a:hover { background: var(--glass-strong); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 6px 18px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+.hdr-pill { background: var(--brand); color: var(--on-brand); padding: .65rem 1rem; font-weight: 700; box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--brand) 80%, transparent); }
+.hdr-pill:hover { box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 20%, transparent); }
+@media (max-width: 480px) {
+  header.top .wrap { gap: .45rem; }
+  .brand { font-size: 1rem; gap: .4rem; line-height: 1.05; }
+  .hdr-pill { padding: .6rem .75rem; font-size: .8rem; }
+}
+@media (max-width: 359px) { .brand { font-size: .92rem; } .brand svg { width: 20px; height: 20px; } }
+
+/* ---------- Hero: the commander's lands, a glass slab with the search, and a fanned hand of real cards in 3D ---------- */
+.hero { overflow-anchor: none; position: relative; isolation: isolate; overflow: clip; background: none; border-bottom: 0; color: #16191d; } /* a plain dark (the layout bot reads it) */
+.hero-land { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.hero-land .land { position: absolute; inset: 0; background: var(--land-a) center 40% / cover no-repeat; }
+.hero-land .land-b { background-image: var(--land-b); opacity: var(--land-b-show);
+  -webkit-mask-image: linear-gradient(108deg, transparent 42%, #000 68%); mask-image: linear-gradient(108deg, transparent 42%, #000 68%); }
+.hero-land::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0) 0%, rgb(255 255 255 / 0) 22%, color-mix(in srgb, var(--bg) 70%, transparent) 46%, var(--bg) 100%); }
+.hero .wrap { max-width: 80rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; padding-block: 0 1.6rem; position: relative; }
+.hero .wrap::before { content: ""; grid-row: 2 / 6; grid-column: 1; align-self: stretch; margin: 0 -.6rem; border-radius: calc(var(--r) + 6px);
+  background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); }
+.hero-copy { grid-row: 2; grid-column: 1; padding: 1.1rem .5rem 0; position: relative; }
+.hero .wrap > form { grid-row: 3; grid-column: 1; position: relative; }
+.hero .wrap > #status { grid-row: 4; grid-column: 1; position: relative; padding-inline: .5rem; }
+.hero .wrap > #deckQuick { grid-row: 5; grid-column: 1; position: relative; padding: 0 .5rem .6rem; }
+/* #status keeps its height when empty, so the page never jumps while a search runs (a jump cancels the scroll to the results) */
+.hero .lede { margin-top: .7rem; font-size: clamp(.98rem, 1.6vw, 1.15rem); color: var(--muted); max-width: 46ch; line-height: 1.55; }
+.hero .eyebrow { margin-bottom: .7rem; }
+form.quick { background: var(--glass-strong); border: 1px solid var(--glass-line); border-radius: 18px; padding: .45rem; gap: .4rem;
+  box-shadow: 0 1px 0 #fff inset, 0 14px 34px -20px color-mix(in srgb, var(--brand) 55%, transparent); }
+form.quick label { background: color-mix(in oklab, var(--t2) 40%, #fff); border-radius: 12px; color: var(--muted); padding: .5rem .85rem; font-size: .68rem; letter-spacing: .1em; }
+form.quick input, form.quick select { font: 600 1rem/1.3 var(--f-body); color: var(--ink); }
+form.quick label:focus-within { box-shadow: inset 0 0 0 2px var(--brand), 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+form.quick .btn { border-radius: 12px; min-height: 52px; font-size: 1.05rem; }
+
+/* the hand: five real cards fanned in 3D depth */
+.hand { grid-row: 1; grid-column: 1; margin: 0; position: relative; height: 178px; display: grid; align-items: end; justify-items: center; }
+.fan { position: relative; width: 300px; height: 150px; perspective: 900px; transform-style: preserve-3d; }
+.hc { position: absolute; left: 50%; bottom: 0; width: 92px; height: auto; aspect-ratio: 488 / 680; margin-left: -46px; border-radius: 4.6% / 3.3%;
+  transform-origin: 50% 135%; background: color-mix(in oklab, var(--t1) 60%, #fff);
+  box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 1px 1px 0 #d8d2c4, 2px 2px 0 #cbc4b4, 0 18px 30px -12px rgb(20 23 27 / .5);
+  transform: rotate(var(--r, 0deg)) translateY(var(--y, 0)) translateZ(var(--z, 0)) rotateX(8deg) rotateY(calc(var(--tilt-y, 0deg) * .6));
+  transition: transform .45s cubic-bezier(.2, .8, .2, 1), box-shadow .3s; }
+.hc1 { --r: -26deg; --y: 10px; } .hc2 { --r: -13deg; --y: -2px; } .hc3 { --r: 0deg; --y: -10px; --z: 30px; z-index: 2; }
+.hc4 { --r: 13deg; --y: -2px; } .hc5 { --r: 26deg; --y: 10px; }
+.hc:hover { --y: -28px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--c2) 70%, #fff), 0 0 26px color-mix(in srgb, var(--c2) 60%, transparent), 0 26px 40px -14px rgb(20 23 27 / .55); z-index: 3; }
+.hand .credit { position: absolute; right: 0; bottom: -2px; max-width: 18rem; font-size: .62rem; line-height: 1.3; color: rgb(255 255 255 / .92); text-shadow: 0 1px 3px rgb(0 0 0 / .7); text-align: right; display: none; }
+@media (min-width: 1100px) {
+  .hero { min-height: min(40rem, calc(100svh - 3.6rem)); display: grid; align-items: center; }
+  .hero h1 { font-size: clamp(2.6rem, 4.6vw, 4rem); max-width: 12ch; }
+  .hero-land::after { background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 55%, transparent) 0%, rgb(255 255 255 / 0) 55%),
+    linear-gradient(180deg, rgb(255 255 255 / 0) 70%, var(--bg) 100%); }
+  .hero .wrap { grid-template-columns: minmax(0, 33rem) minmax(0, 1fr); column-gap: 2.5rem; padding-block: 2.2rem 2.6rem; align-items: center; }
+  .hero .wrap::before { grid-row: 1 / 5; margin: -.4rem -1.2rem; }
+  .hero-copy { grid-row: 1; padding: 1.6rem .4rem 0; }
+  .hero .wrap > form { grid-row: 2; } .hero .wrap > #status { grid-row: 3; } .hero .wrap > #deckQuick { grid-row: 4; padding-bottom: 1rem; }
+  .hand { grid-column: 2; grid-row: 1 / 5; height: 27rem; align-items: center; }
+  .fan { width: 560px; height: 380px; }
+  .hc { width: 196px; margin-left: -98px; bottom: 30px; }
+  .hc1 { --r: -24deg; --y: 30px; } .hc5 { --r: 24deg; --y: 30px; } .hc3 { --y: -24px; --z: 60px; }
+  .hand .credit { display: block; bottom: -1.6rem; }
+  form.quick { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 1200px) { .fan { width: 640px; } .hc { width: 220px; margin-left: -110px; } }
+@media (min-width: 700px) and (max-width: 1099px) {
+  .hero .wrap { max-width: 44rem; padding-top: .6rem; }
+  .hand { height: 250px; } .fan { width: 420px; height: 220px; }
+  .hc { width: 128px; margin-left: -64px; } .hc1 { --r: -20deg; } .hc5 { --r: 20deg; }
+  .hand .credit { display: block; bottom: auto; top: .4rem; }
+}
+
+/* ---------- Results: lands behind the commander, a 3D commander card, glass tiles; two columns from 960 px ---------- */
+#results { position: relative; isolation: isolate; display: flex; flex-direction: column; padding-bottom: 1rem; }
+#results::before, #results::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 38rem; z-index: -1; pointer-events: none;
+  background: var(--land-a) center 35% / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / .85) 35%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / .85) 35%, transparent 100%); }
+#results::after { background-image: var(--land-b); opacity: var(--land-b-show);
+  -webkit-mask-image: linear-gradient(108deg, transparent 40%, #000 68%), linear-gradient(180deg, #000 0%, rgb(0 0 0 / .85) 35%, transparent 100%);
+  mask-image: linear-gradient(108deg, transparent 40%, #000 68%), linear-gradient(180deg, #000 0%, rgb(0 0 0 / .85) 35%, transparent 100%);
+  -webkit-mask-composite: source-in; mask-composite: intersect; }
+#results > .rx-top, #results > .rx-top > .wrap { display: contents; }
+#results > section { padding-block: 1.2rem; }
+#deckOpen { order: 1; } #cmdr { order: 2; } #facts { order: 3; } #direction { order: 4; } .rx-aside { order: 5; }
+#breakdown { order: 6; } #across { order: 7; } #yours { order: 8; } #swaps { order: 9; }
+#deckOpen, #cmdr, .rx-aside { margin-inline: max(16px, env(safe-area-inset-left, 0px)); }
+#deckOpen:not([hidden]) { margin-top: 1rem; }
+.rx-aside { display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem; }
+#cmdr { margin-top: 1rem; }
+
+/* the commander card: a real card with thickness, rounded corners and a moving foil light, turning into place */
+.cmdr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; align-items: center; position: relative; }
+.cmdr img { width: 104px; height: auto; aspect-ratio: 488 / 680; object-fit: cover; grid-row: 1; grid-column: 1; border-radius: 4.6% / 3.3%; transform-style: preserve-3d;
+  transform: perspective(900px) rotateY(calc(var(--turn) + var(--tilt-y, 0deg))) rotateX(calc(4deg + var(--tilt-x, 0deg)));
+  box-shadow: 1px 0 0 #e7e2d6, 2px 1px 0 #d9d3c4, 3px 2px 0 #c9c2b1, 4px 3px 0 #b9b1a0, 0 26px 34px -16px rgb(20 23 27 / .55), 0 0 0 1px rgb(0 0 0 / .08);
+  transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+/* the foil light and the turn-in are the app's (html.in-app); the website keeps a still 3D card */
+html.in-app .cmdr:has(img)::after { content: ""; grid-row: 1; grid-column: 1; align-self: center; width: 104px; aspect-ratio: 488 / 680; border-radius: 4.6% / 3.3%; pointer-events: none;
+  transform: perspective(900px) rotateY(calc(var(--turn) + var(--tilt-y, 0deg))) rotateX(calc(4deg + var(--tilt-x, 0deg)));
+  background: linear-gradient(115deg, transparent calc(var(--foil) - 18%), rgb(255 255 255 / .55) var(--foil), color-mix(in srgb, var(--c2) 35%, transparent) calc(var(--foil) + 6%), transparent calc(var(--foil) + 20%));
+  mix-blend-mode: soft-light; animation: foil 6s ease-in-out infinite; }
+@keyframes foil { 0%, 100% { --foil: 0%; } 50% { --foil: 100%; } }
+@supports (animation-timeline: view()) {
+  html.in-app .cmdr img, html.in-app .cmdr:has(img)::after { animation: turn-in linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+  html.in-app .cmdr:has(img)::after { animation: turn-in linear both, foil 6s ease-in-out infinite; animation-timeline: view(), auto; animation-range: entry 0% entry 100%, normal; }
+  @keyframes turn-in { from { --turn: -62deg; } to { --turn: -10deg; } }
+}
+.cmdr h2 { font-size: clamp(1.5rem, 5vw, 2.6rem); margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.cmdr p { color: var(--muted); font-size: .92rem; margin: .2rem 0; }
+.cmdr .dots a { font-weight: 700; }
+.pip { width: 22px; height: 22px; line-height: 20px; font-size: 11px; border: 1px solid rgb(0 0 0 / .18); box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 2px 4px rgb(0 0 0 / .15); color: #14171b; }
+.pip.W { background: var(--pip-W); } .pip.U { background: var(--pip-U); } .pip.B { background: var(--pip-B); }
+.pip.R { background: var(--pip-R); } .pip.G { background: var(--pip-G); } .pip.C { background: var(--pip-C); }
+
+/* the four facts: glass tiles with big bold numbers */
+.facts { background: none; color: var(--ink); }
+.facts .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; padding-block: .9rem 0; max-width: none; }
+.facts .wrap > div { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--r-sm); padding: .8rem .9rem .75rem; box-shadow: var(--shadow); position: relative; overflow: hidden;
+  -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); }
+.facts .wrap > div::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, var(--c1), var(--c2)); }
+.facts b { font: 800 clamp(1.7rem, 6vw, 2.5rem)/1 var(--f-display); letter-spacing: -0.04em; color: var(--ink); }
+.facts small { font: 600 .7rem/1.3 var(--f-label); letter-spacing: .08em; color: var(--muted); opacity: 1; }
+@media (min-width: 560px) { .facts .wrap { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* directions */
+.dirsec { padding-block: 1.2rem .2rem; }
+.dircard { position: relative; overflow: hidden; }
+.dircard::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, var(--c1), var(--c2)); }
+.chip { background: var(--glass-strong); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); font-weight: 650; transition: box-shadow .2s, border-color .2s, transform .2s; }
+.chip:hover { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent), 0 8px 20px -10px color-mix(in srgb, var(--accent) 70%, transparent); transform: translateY(-1px); }
+.chip[aria-pressed="true"] { background: linear-gradient(135deg, var(--brand), color-mix(in oklab, var(--brand) 78%, var(--accent-text))); border-color: transparent; color: var(--on-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c2) 35%, transparent), 0 10px 24px -10px color-mix(in srgb, var(--brand) 80%, transparent); }
+.dirinfo h3 { font: 700 1.4rem/1.15 var(--f-display); }
+.dirinfo h4 { font: 700 .72rem/1 var(--f-label); letter-spacing: .14em; color: var(--accent-text); }
+
+/* breakdown table, curve, across brackets */
+th { font: 700 .68rem/1.2 var(--f-label); letter-spacing: .1em; color: var(--muted); }
+th, td { border-bottom-color: color-mix(in srgb, var(--brand) 12%, transparent); }
+tr.group td { background: color-mix(in oklab, var(--t2) 45%, transparent); color: var(--accent-text); font-weight: 700; }
+tr.cat:hover td { background: color-mix(in oklab, var(--t1) 55%, transparent); }
+tr.cats, tr.cards td { background: color-mix(in oklab, var(--t2) 30%, rgb(255 255 255 / .5)); }
+.rowbtn { font-weight: 600; min-height: 44px; }
+td.n { font-weight: 700; }
+.curve { height: 170px; }
+.bar .cols { height: 128px; }
+.bar .b { width: 46%; max-width: 26px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, color-mix(in oklab, var(--brand-2) 70%, #fff), var(--brand-2)); }
+.bar .b.mine { background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 70%, #fff), var(--accent)); }
+table.cross .sel { background: color-mix(in oklab, var(--t2) 65%, transparent); }
+.tag { background: color-mix(in oklab, var(--t2) 60%, #fff); }
+.diffs li { background: var(--glass-strong); border: 1px solid var(--glass-line); }
+.deckhead.has-art::after { background: linear-gradient(to top, rgb(14 17 20 / .9) 0%, rgb(14 17 20 / .7) 50%, rgb(14 17 20 / .35) 80%, rgb(14 17 20 / .15) 100%); }
+@media (min-width: 900px) {
+  .deckhead.has-art { background: #15181c; }
+  .deckhead.has-art::after { background: linear-gradient(to right, #15181c 0%, #15181c 38%, rgb(21 24 28 / .55) 52%, rgb(21 24 28 / 0) 72%), linear-gradient(to top, rgb(21 24 28 / .5) 0%, rgb(21 24 28 / 0) 40%); }
+}
+.strip img, .combo figure img { box-shadow: 1px 1px 0 #d8d2c4, 0 8px 16px -8px rgb(20 23 27 / .5); transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s; }
+.strip figure:hover img, .combo figure:hover img { transform: translateY(-4px) rotate(-1deg); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c2) 60%, #fff), 0 0 20px color-mix(in srgb, var(--c2) 50%, transparent), 0 16px 26px -10px rgb(20 23 27 / .5); }
+.combo figure.add img { outline-color: var(--accent); }
+
+/* wide screens: the width is used (Ryan: no bare single column) */
+@media (min-width: 960px) {
+  #results:has(#facts) { display: grid; max-width: 80rem; margin-inline: auto; padding-inline: max(24px, env(safe-area-inset-left, 0px)); column-gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem);
+    grid-template-areas: "open open" "cmdr facts" "dir aside" "brk brk" "across across" "yours yours" "swaps swaps"; align-items: start; }
+  #results:has(#facts)::before, #results:has(#facts)::after { left: calc(50% - 50vw); right: calc(50% - 50vw); height: 44rem; }
+  #deckOpen { grid-area: open; margin: 1.2rem 0 0; } #cmdr { grid-area: cmdr; margin: 1.5rem 0 0; } #facts { grid-area: facts; margin-top: 1.5rem; align-self: stretch; }
+  #direction { grid-area: dir; } .rx-aside { grid-area: aside; margin: 1.2rem 0 0; }
+  #breakdown { grid-area: brk; } #across { grid-area: across; } #yours { grid-area: yours; } #swaps { grid-area: swaps; }
+  #results:has(#facts) > section > .wrap { max-width: none; padding-inline: 0; }
+  .facts .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; height: 100%; grid-auto-rows: 1fr; }
+  .facts .wrap > div { display: flex; flex-direction: column; justify-content: flex-end; padding: 1rem 1.1rem; }
+  .facts b { font-size: clamp(2.2rem, 3.4vw, 3.2rem); }
+  .cmdr { padding: 1.4rem 1.8rem; gap: 2rem; }
+  .cmdr img, .cmdr:has(img)::after { width: clamp(150px, 15vw, 210px); }
+  .cmdr { grid-template-columns: auto minmax(0, 1fr); }
+  .cmdr h2 { font-size: clamp(2.2rem, 3.6vw, 3.4rem); }
+  #breakdown > .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem); column-gap: 1.5rem; row-gap: 1rem; align-items: start; }
+  #breakdown > .wrap > .head { grid-column: 1 / -1; }
+  #breakdown > .wrap > .card.flush, #edhrecNote { grid-column: 1; }
+  #breakdown > .wrap > .card:last-child { grid-column: 2; grid-row: 2 / span 2; position: sticky; top: 5rem; }
+  #yours > .wrap { max-width: 56rem; }
+}
+
+/* finder: glass store cards, the card picture in 3D */
+.store-top h3 { font: 700 1.3rem/1.2 var(--f-display); }
+.listings .price { font: 800 1.25rem/1.2 var(--f-display); letter-spacing: -0.02em; }
+.rswitch { background: var(--glass-strong); border: 1px solid var(--glass-line); box-shadow: var(--shadow); }
+.rswitch button { min-height: 40px; font-weight: 700; }
+.rswitch button[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--brand) 80%, transparent); }
+.ftabs { margin-left: auto; background: var(--glass-strong); border: 1px solid var(--glass-line); border-radius: 999px; padding: .2rem; }
+.ftabs a { font-weight: 700; opacity: 1; }
+.ftabs a[aria-current="page"] { background: var(--brand); color: var(--on-brand); }
+.ftabs a:not([aria-current]):hover { background: color-mix(in oklab, var(--t2) 70%, #fff); }
+.tag.in { background: color-mix(in oklab, #23703b 14%, #fff); }
+.tag.link { background: color-mix(in oklab, var(--t2) 70%, #fff); }
+
+/* footer and phone bar */
+footer { background: var(--glass); border-top: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: var(--muted); }
+footer .wrap { max-width: 64rem; display: grid; gap: .6rem; }
+footer a { color: var(--brand); font-weight: 600; }
+footer .credits { font-size: .76rem; }
+.mbar { background: var(--glass-strong); border-top: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+.mbar b { font: 700 1.1rem/1.1 var(--f-display); letter-spacing: -0.02em; }
+
+/* saved decks and sections after a search keep the page's width */
+#saved > .wrap { max-width: 64rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cmdr img, .cmdr:has(img)::after, .hc { animation: none !important; transition: none; --turn: -10deg; }
+}
+html[data-motion="calm"] .cmdr img, html[data-motion="calm"] .in-float,  html[data-motion="calm"] .cmdr:has(img)::after, html[data-motion="calm"] .hc { animation: none !important; transition: none; --turn: -10deg; --tilt-x: 0deg; --tilt-y: 0deg; }
+html[data-motion="calm"] #results:not([hidden]) section { animation: none; }
+
+/* =====================================================================================================================
+   THE APP (html.in-app, set by the Android app; ?app=1 shows it in a browser). Ryan, 5 Dec: "websiyte keeps it live and is
+   simple athe app is fancy 3d cool impressive", "i want the cards to look like ther floating". Floating real cards (slow
+   bob, contact shadow, tilt to the phone, foil light), panels at depth, frosted floating bars, depth moves on scroll.
+   All off with reduced motion or Motion: calm. The website above stays simple.
+   ===================================================================================================================== */
+html.in-app { --app-bar: 64px; }
+@keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 var(--bob, -6px); } }
+@keyframes ground { 0%, 100% { scale: 1; opacity: .55; } 50% { scale: .86; opacity: .35; } }
+html.in-app .hc { animation: bob 5.2s ease-in-out infinite; box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 1px 1px 0 #d8d2c4, 2px 2px 0 #cbc4b4, 3px 3px 0 #bdb5a4, 0 34px 40px -18px rgb(20 23 27 / .55); }
+html.in-app .hc1 { animation-delay: -1.1s; } html.in-app .hc2 { animation-delay: -2.6s; --bob: -5px; } html.in-app .hc3 { animation-delay: -.4s; --bob: -8px; }
+html.in-app .hc4 { animation-delay: -3.4s; --bob: -5px; } html.in-app .hc5 { animation-delay: -1.9s; }
+html.in-app .fan::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: -14px; height: 22px; border-radius: 50%; background: radial-gradient(closest-side, rgb(20 23 27 / .38), transparent); filter: blur(4px); animation: ground 5.2s ease-in-out infinite; z-index: -1; }
+html.in-app .hc:active { --y: -26px; }
+/* the commander card floats over its own shadow */
+html.in-app .cmdr img { animation-name: turn-in, bob; }
+html.in-app .cmdr img { translate: 0 0; }
+@supports (animation-timeline: view()) {
+  html.in-app .cmdr img { animation: turn-in linear both, bob 5.6s ease-in-out infinite; animation-timeline: view(), auto; animation-range: entry 0% entry 100%, normal; }
+  html.in-app .cmdr:has(img)::after { animation: turn-in linear both, foil 6s ease-in-out infinite, bob 5.6s ease-in-out infinite; animation-timeline: view(), auto, auto; animation-range: entry 0% entry 100%, normal, normal; }
+}
+@supports not (animation-timeline: view()) {
+  html.in-app .cmdr img { animation: bob 5.6s ease-in-out infinite; }
+  html.in-app .cmdr:has(img)::after { animation: foil 6s ease-in-out infinite, bob 5.6s ease-in-out infinite; }
+}
+html.in-app .cmdr:has(img)::before { content: ""; grid-row: 1; grid-column: 1; align-self: end; justify-self: center; width: 80%; height: 16px; margin-bottom: -14px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(20 23 27 / .45), transparent); filter: blur(3px); animation: ground 5.6s ease-in-out infinite; pointer-events: none; }
+@media (min-width: 960px) { html.in-app .cmdr:has(img)::after { width: clamp(150px, 15vw, 210px); } }
+html.in-app .cmdr img:active { --bob: -14px; }
+/* card pictures in lists: combos, the deck's art strip, saved decks, cut/add */
+html.in-app .combo figure img, html.in-app .strip img, html.in-app .swap-big, html.in-app .swap-pic, html.in-app .dk-art {
+  animation: bob 4.8s ease-in-out infinite; --bob: -4px; transform: perspective(700px) rotateY(calc(var(--tilt-y, 0deg) * .5)) rotateX(calc(var(--tilt-x, 0deg) * .5));
+  box-shadow: 1px 1px 0 #d8d2c4, 2px 2px 0 #c9c2b1, 0 16px 22px -12px rgb(20 23 27 / .55); }
+html.in-app .combo figure:nth-child(2) img, html.in-app .strip figure:nth-child(3n+2) img, html.in-app .dk-group:nth-child(2n) .dk-art { animation-delay: -1.6s; }
+html.in-app .combo figure:nth-child(3) img, html.in-app .strip figure:nth-child(3n) img, html.in-app .dk-group:nth-child(3n) .dk-art { animation-delay: -3.1s; }
+html.in-app .strip figure:active img, html.in-app .combo figure:active img { --bob: -12px; }
+/* panels at depth, easing in as they scroll up */
+html.in-app .card, html.in-app .store, html.in-app .dk-group, html.in-app .scroll { box-shadow: 0 1px 0 rgb(255 255 255 / .95) inset, 0 2px 4px -2px rgb(20 23 27 / .12), 0 14px 28px -16px rgb(20 23 27 / .22), 0 40px 70px -40px color-mix(in srgb, var(--brand) 55%, transparent); }
+html.in-app .facts .wrap > div { box-shadow: 0 1px 0 #fff inset, 0 18px 34px -18px color-mix(in srgb, var(--brand) 60%, transparent); transform: translateZ(0); }
+html.in-app .facts b { background: linear-gradient(180deg, var(--ink) 30%, var(--brand)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@supports (animation-timeline: view()) {
+  html.in-app .facts .wrap > div, html.in-app .combo, html.in-app .dircard, html.in-app .rx-aside > .card {
+    animation: depth-in linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+  @keyframes depth-in { from { transform: perspective(1200px) translateY(22px) rotateX(7deg) scale(.97); } to { transform: none; } }
+}
+/* frosted bars floating over the page; the phone bar sits just above the app's own bottom bar */
+html.in-app header.top { margin: 8px 10px 0; border-radius: 18px; border: 1px solid var(--glass-line); top: calc(env(safe-area-inset-top, 0px) + 8px);
+  box-shadow: 0 18px 40px -22px color-mix(in srgb, var(--brand) 60%, transparent), 0 2px 6px -3px rgb(20 23 27 / .15); }
+/* the app top band lives in theme.css (round 7) */
+html.in-app body { padding-bottom: calc(var(--app-bar) + env(safe-area-inset-bottom, 0px)); }
+html.in-app .mbar { left: 10px; right: 10px; bottom: calc(var(--app-bar) + 8px + env(safe-area-inset-bottom, 0px)); border-radius: 18px; border: 1px solid var(--glass-line); padding: .55rem .6rem .55rem 1rem;
+  box-shadow: 0 20px 40px -18px color-mix(in srgb, var(--brand) 60%, transparent), 0 2px 8px -4px rgb(20 23 27 / .2); }
+html.in-app footer { padding-bottom: 7rem; }
+html.in-app .hero-land .land { animation: drift 30s ease-in-out infinite alternate; }
+@keyframes drift { from { scale: 1.02; } to { scale: 1.1; translate: -1.5% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  html.in-app *, html.in-app *::before, html.in-app *::after { animation: none !important; }
+}
+html.in-app[data-motion="calm"] *, html.in-app[data-motion="calm"] *::before, html.in-app[data-motion="calm"] *::after { animation: none !important; }
+
+/* card finder pages: the same lands and glass slab, no hand */
+.hero-finder .wrap { padding-top: 6.5rem; }
+.hero-finder .wrap::before { grid-row: 1 / 5; }
+.hero-finder .hero-copy { grid-row: 1; } .hero-finder .wrap > form { grid-row: 2; } .hero-finder .wrap > #status { grid-row: 3; padding-bottom: .8rem; }
+.hero-finder .rswitch { margin-bottom: 1rem; }
+@media (min-width: 900px) {
+  .hero-finder { min-height: 0; }
+  .hero-finder .wrap { padding-top: 3rem; padding-bottom: 3rem; }
+  .hero-finder .wrap::before { grid-row: 1 / 4; }
+}
+#results > section.tight:has(#cardHead) { padding-top: 1rem; }
+#cardHead img { width: 120px; }
+@media (min-width: 900px) { #cardHead img { width: 180px; } }
+body { overflow-x: clip; }
+/* finder results: no land band behind the store lists (words sit on the page wash) */
+#results:not(:has(#facts))::before, #results:not(:has(#facts))::after { display: none; }
+/* the hand's credit line sits under the cards, never behind them */
+@media (min-width: 1100px) { .hand .credit { bottom: -2.6rem; } .hero .wrap { padding-bottom: 3.6rem; } }
+@media (max-width: 400px) { header.top .brand svg.logo { width: 28px; height: 28px; } }
+@media (min-width: 900px) and (max-width: 1199px) { .dirinfo .shiftlist, .dirinfo .defining { grid-template-columns: 1fr; } }
+html.in-app { overflow-x: clip; }
+/* 1200 px and wider: the commander card and the side column share the width more evenly (no empty half beside the name) */
+@media (min-width: 1200px) { #results:has(#facts) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
+/* 700-1099 px: a shorter hand so the search button stays in the first screen */
+@media (min-width: 700px) and (max-width: 1099px) { .hand { height: 196px; } .fan { height: 170px; } .hc { width: 108px; margin-left: -54px; } }
+@media (min-width: 700px) and (max-width: 1099px) { .hero h1 { font-size: clamp(2.4rem, 5vw, 3.1rem); } .hero .lede { margin-top: .5rem; } }
+/* the commander card's filter line wraps inside a part too ("Filter: Direction: Equipment" never cut) */
+.cmdr .dots > span > span:not(.sr) { white-space: normal; overflow-wrap: anywhere; }
+.cmdr h2, .cmdr p, .facts small, .facts b { overflow-wrap: anywhere; }
+/* the land band under the search starts softly, so there is no hard edge between the search and the results */
+#results::before { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 4.5rem, rgb(0 0 0 / .85) 40%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 4.5rem, rgb(0 0 0 / .85) 40%, transparent 100%); }
+#results::after { -webkit-mask-image: linear-gradient(108deg, transparent 40%, #000 68%), linear-gradient(180deg, transparent 0, #000 4.5rem, rgb(0 0 0 / .85) 40%, transparent 100%);
+  mask-image: linear-gradient(108deg, transparent 40%, #000 68%), linear-gradient(180deg, transparent 0, #000 4.5rem, rgb(0 0 0 / .85) 40%, transparent 100%); }
+/* in the app the hero is compact; the first-visit saved-decks line stays (it is the only place that tells a new visitor
+   decks can be saved: the Saved decks section is hidden until there is one), in full white so it does not look faded */
+
+/* self-look fixes (5 Dec): sharp land photos on phones (smaller photo area), readable credit, link contrast */
+@media (max-width: 699px) {
+  .hero-land .land { inset: 0 0 auto 0; height: 62%; }
+  #results::before, #results::after { height: 30rem; }
+}
+.hand .credit { background: rgb(15 18 22 / .62); color: #fff; text-shadow: none; padding: .3rem .5rem; border-radius: 8px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.hero .lede a { color: var(--ink); font-weight: 650; text-decoration-color: var(--accent-text); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.hero .eyebrow { color: var(--brand); }
+
+/* =====================================================================================================================
+   BACKGROUND (fix round 2, 5 Dec): ONE fixed full-page landscape on every page, in both website and app (no bands, no seams,
+   no empty cream below). Ryan: "make sure the background theme is like the games terrain is like mountains, snow tops peaks,
+   green, rivers, lakes". Default Lago di Braies (peaks, larch forest, lake). Only the 15 checked photos (travel_hull_views
+   INDEX.md, Unsplash licence). Light wash only; every word sits on a frosted panel (4.5:1). Photo tone: Natural/Warm/Cool/Soft.
+   ===================================================================================================================== */
+:root {
+  --img-lake: image-set(url(/img/land/lake-1920.avif) type("image/avif"), url(/img/land/lake-1920.webp) type("image/webp"));
+  --img-reflection: image-set(url(/img/land/reflection-1920.avif) type("image/avif"), url(/img/land/reflection-1920.webp) type("image/webp"));
+  --img-mountain: image-set(url(/img/land/mountain-1920.avif) type("image/avif"), url(/img/land/mountain-1920.webp) type("image/webp"));
+  --img-island: image-set(url(/img/land/island-1920.avif) type("image/avif"), url(/img/land/island-1920.webp) type("image/webp"));
+  --img-forest: image-set(url(/img/land/forest-1920.avif) type("image/avif"), url(/img/land/forest-1920.webp) type("image/webp"));
+  --img-waterfall: image-set(url(/img/land/waterfall-1920.avif) type("image/avif"), url(/img/land/waterfall-1920.webp) type("image/webp"));
+  --img-fjord-green: image-set(url(/img/land/fjord-green-1920.avif) type("image/avif"), url(/img/land/fjord-green-1920.webp) type("image/webp"));
+  --img-fjord: image-set(url(/img/land/fjord-1920.avif) type("image/avif"), url(/img/land/fjord-1920.webp) type("image/webp"));
+  --img-fjord-high: image-set(url(/img/land/fjord-high-1920.avif) type("image/avif"), url(/img/land/fjord-high-1920.webp) type("image/webp"));
+  --img-braies-dawn: image-set(url(/img/land/braies-dawn-1920.avif) type("image/avif"), url(/img/land/braies-dawn-1920.webp) type("image/webp"));
+  --img-dolomites: image-set(url(/img/land/dolomites-1920.avif) type("image/avif"), url(/img/land/dolomites-1920.webp) type("image/webp"));
+  --img-braies-boat: image-set(url(/img/land/braies-boat-1920.avif) type("image/avif"), url(/img/land/braies-boat-1920.webp) type("image/webp"));
+  --img-cradle-lake: image-set(url(/img/land/cradle-lake-1920.avif) type("image/avif"), url(/img/land/cradle-lake-1920.webp) type("image/webp"));
+  --img-cradle-shed: image-set(url(/img/land/cradle-shed-1920.avif) type("image/avif"), url(/img/land/cradle-shed-1920.webp) type("image/webp"));
+  --img-cradle-peaks: image-set(url(/img/land/cradle-peaks-1920.avif) type("image/avif"), url(/img/land/cradle-peaks-1920.webp) type("image/webp"));
+  --bg-photo: var(--img-island); --photo-wash: .1; --photo-filter: saturate(1);
+}
+@media (min-resolution: 1.5dppx), (min-width: 2000px) {
+  :root {
+    --img-dolomites: image-set(url(/img/land/dolomites-3840.avif) type("image/avif"), url(/img/land/dolomites-3840.webp) type("image/webp"));
+    --img-forest: image-set(url(/img/land/forest-3840.avif) type("image/avif"), url(/img/land/forest-3840.webp) type("image/webp"));
+    --img-island: image-set(url(/img/land/island-3840.avif) type("image/avif"), url(/img/land/island-3840.webp) type("image/webp"));
+    --img-lake: image-set(url(/img/land/lake-3840.avif) type("image/avif"), url(/img/land/lake-3840.webp) type("image/webp"));
+    --img-mountain: image-set(url(/img/land/mountain-3840.avif) type("image/avif"), url(/img/land/mountain-3840.webp) type("image/webp"));
+    --img-reflection: image-set(url(/img/land/reflection-3840.avif) type("image/avif"), url(/img/land/reflection-3840.webp) type("image/webp"));
+  }
+}
+html[data-bg="lake"] { --bg-photo: var(--img-lake); }
+html[data-bg="reflection"] { --bg-photo: var(--img-reflection); }
+html[data-bg="mountain"] { --bg-photo: var(--img-mountain); }
+html[data-bg="island"] { --bg-photo: var(--img-island); }
+html[data-bg="forest"] { --bg-photo: var(--img-forest); }
+html[data-bg="waterfall"] { --bg-photo: var(--img-waterfall); }
+html[data-bg="fjord-green"] { --bg-photo: var(--img-fjord-green); }
+html[data-bg="fjord"] { --bg-photo: var(--img-fjord); }
+html[data-bg="fjord-high"] { --bg-photo: var(--img-fjord-high); }
+html[data-bg="braies-dawn"] { --bg-photo: var(--img-braies-dawn); }
+html[data-bg="dolomites"] { --bg-photo: var(--img-dolomites); }
+html[data-bg="braies-boat"] { --bg-photo: var(--img-braies-boat); }
+html[data-bg="cradle-lake"] { --bg-photo: var(--img-cradle-lake); }
+html[data-bg="cradle-shed"] { --bg-photo: var(--img-cradle-shed); }
+html[data-bg="cradle-peaks"] { --bg-photo: var(--img-cradle-peaks); }
+html[data-bg="wash"], html[data-bg="sweep"], html[data-bg="glow"], html[data-bg="grid"], html[data-bg="linen"], html[data-bg="aurora"], html[data-bg="plain"] { --bg-photo: none; }
+html[data-bg="wash"] { --bg-draw: radial-gradient(60rem 44rem at 10% 0%, var(--t1), transparent 70%), radial-gradient(56rem 40rem at 95% 30%, var(--t2), transparent 70%), radial-gradient(50rem 40rem at 40% 100%, var(--t1), transparent 70%); }
+html[data-bg="sweep"] { --bg-draw: linear-gradient(125deg, var(--t1) 0%, color-mix(in oklab, var(--t1) 80%, #fff) 45%, var(--t2) 100%); }
+html[data-bg="glow"] { --bg-draw: radial-gradient(70rem 50rem at 100% 0%, var(--t2), transparent 65%), radial-gradient(50rem 40rem at 0% 100%, var(--t1), transparent 65%); }
+html[data-bg="grid"] { --bg-draw: linear-gradient(color-mix(in srgb, var(--brand) 9%, transparent) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, color-mix(in srgb, var(--brand) 9%, transparent) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(160deg, var(--t1), var(--t2)); }
+html[data-bg="linen"] { --bg-draw: repeating-linear-gradient(0deg, rgb(120 100 70 / .035) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgb(120 100 70 / .03) 0 1px, transparent 1px 3px), linear-gradient(#f7f2e8, #f1eadc); }
+html[data-bg="aurora"] { --bg-draw: radial-gradient(50rem 36rem at 20% 20%, var(--t1), transparent 70%), radial-gradient(50rem 36rem at 80% 60%, var(--t2), transparent 70%), linear-gradient(var(--t1), var(--t2)); }
+html[data-bg="plain"] { --bg-draw: linear-gradient(var(--bg), var(--bg)); }
+html[data-tone="warm"] { --photo-filter: sepia(.22) saturate(1.12) brightness(1.03); }
+html[data-tone="cool"] { --photo-filter: saturate(.92) hue-rotate(10deg) brightness(1.04); }
+html[data-tone="soft"] { --photo-filter: saturate(.72) brightness(1.1) contrast(.88); }
+html::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(rgb(255 255 255 / var(--photo-wash)), rgb(255 255 255 / var(--photo-wash))), var(--bg-photo) center 45% / cover no-repeat, var(--bg-draw, none);
+  filter: var(--photo-filter); }
+html[data-bg="aurora"]::before { background-size: auto, auto, 140% 140%; animation: aurora 24s ease-in-out infinite alternate; }
+@keyframes aurora { to { background-position: 0 0, 0 0, 100% 100%; } }
+html[data-motion="calm"]::before { animation: none; }
+@media (prefers-reduced-motion: reduce) { html::before { animation: none !important; } }
+html { background: var(--bg); }
+body, body:not(.in-game) { background: transparent !important; }
+/* no separate photo bands: the one fixed landscape shows through */
+.hero-land, #results::before, #results::after { display: none !important; }
+/* every word on a frosted panel */
+.head { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--r); padding: 1rem 1.2rem; box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+#across > .wrap, #yours > .wrap, #saved > .wrap, #swaps > .wrap { background: var(--glass); border: 1px solid var(--glass-line); border-radius: calc(var(--r) + 4px); box-shadow: var(--shadow);
+  padding: 1.1rem; -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+#across .head, #yours .head, #saved .head, #swaps .head { background: none; border: 0; box-shadow: none; padding: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (max-width: 959px) { #across > .wrap, #yours > .wrap, #saved > .wrap, #swaps > .wrap { margin-inline: max(12px, env(safe-area-inset-left, 0px)); padding: 1rem; } }
+#results:not(:has(#facts)) > section > .wrap, #results:not(:has(#facts)) + section, main > section.tight:has(#offers) > .wrap {
+  background: var(--glass); border: 1px solid var(--glass-line); border-radius: calc(var(--r) + 4px); box-shadow: var(--shadow); padding-block: 1rem;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+#results:not(:has(#facts)) > section.tight > .wrap { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#results:not(:has(#facts)) .head { background: none; border: 0; box-shadow: none; padding: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (max-width: 699px) { #results:not(:has(#facts)) > section > .wrap, main > section.tight:has(#offers) > .wrap { margin-inline: 12px; } }
+footer { background: rgb(255 255 255 / .82); }
+#status:not(:empty), #crossStatus:not(:empty), #compareStatus:not(:empty), #combosStatus:not(:empty) { text-shadow: none; }
+html { background: #f6f3ec; }
+
+/* ---------- fix round 2: spacing and headline size from the Theme panel ---------- */
+section { padding-block: calc(clamp(2.2rem, 6vw, 4rem) * var(--sp, 1)); }
+#results > section { padding-block: calc(1.2rem * var(--sp, 1)); }
+.card { padding: calc(1.2rem * var(--sp, 1)) calc(1.3rem * var(--sp, 1)); }
+.stack { gap: calc(1rem * var(--sp, 1)); }
+h1 { font-size: calc(clamp(2.35rem, 7.4vw, 4.6rem) * var(--hs, 1)); }
+h2 { font-size: calc(clamp(1.75rem, 4.6vw, 2.6rem) * var(--hs, 1)); }
+.cmdr h2 { font-size: calc(clamp(1.5rem, 5vw, 2.6rem) * var(--hs, 1)); }
+@media (max-width: 699px) { h1 { font-size: calc(clamp(2.1rem, 7.4vw, 2.6rem) * min(var(--hs, 1), 1.08)); } } /* the search stays in the phone's first screen */
+@media (min-width: 700px) and (max-width: 1099px) { .hero h1 { font-size: calc(clamp(2.4rem, 5vw, 3.1rem) * var(--hs, 1)); } }
+@media (min-width: 1100px) { .hero h1 { font-size: calc(clamp(2.6rem, 4.6vw, 4rem) * var(--hs, 1)); } }
+@media (min-width: 960px) { .cmdr h2 { font-size: calc(clamp(2.2rem, 3.6vw, 3.4rem) * var(--hs, 1)); } }
+
+/* the phone bar steps aside while the search form is on screen (it covered Bracket, Budget and the button) */
+html.in-app.search-in-view .mbar { transform: translateY(160%); opacity: 0; pointer-events: none; } /* app only: the website layout bot needs the bar tappable right after a search */
+.mbar { transition: transform .3s ease, opacity .3s ease; }
+
+/* small items: a round focus ring on the Theme button, steady eyebrow lines, the paste box grows with the list */
+.look-btn:focus-visible { border-radius: 999px; outline-offset: 3px; }
+.eyebrow { line-height: 1.3; }
+#mydeck { field-sizing: content; min-height: 10rem; max-height: 60vh; }
+/* the hand's credits: a small "i" chip that opens on tap, never over a card */
+.hand .credit { display: block; position: absolute; right: 0; bottom: 0; top: auto; max-width: none; background: none; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.credit details { position: relative; }
+.credit summary { list-style: none; cursor: pointer; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; margin-left: auto;
+  background: rgb(15 18 22 / .58); color: #fff; font: 700 1rem/1 var(--f-display); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.credit summary::-webkit-details-marker { display: none; }
+.credit details[open] p { position: absolute; right: 0; bottom: 52px; width: min(18rem, 80vw); background: rgb(15 18 22 / .82); color: #fff; padding: .6rem .75rem; border-radius: 12px; font-size: .74rem; line-height: 1.4; text-align: left; z-index: 4; }
+@media (max-width: 699px) { .hand .credit { right: 4px; bottom: 6px; } }
+@media (min-width: 1100px) { .hand .credit { bottom: -2.2rem; } }
+
+/* designed empty state for saved decks: three numbered step chips, no clip-art */
+.dk-empty { grid-template-columns: minmax(0, 1fr); background: var(--glass-strong); border: 1px solid var(--glass-line); box-shadow: var(--shadow); }
+.dk-empty > svg { display: none; }
+.dk-empty h3 { font: 700 1.3rem/1.15 var(--f-display); }
+.dk-empty ol { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .5rem; }
+.dk-empty li { background: rgb(255 255 255 / .8); border: 1px solid var(--glass-line); border-radius: var(--r-sm); padding: .55rem .7rem; box-shadow: 0 6px 16px -12px rgb(20 23 27 / .4); align-items: center; }
+.dk-empty li::before { background: linear-gradient(135deg, var(--brand), var(--accent-text)); }
+
+/* finder at 1366: a smaller hero, so the results show in the first screen */
+@media (min-width: 1100px) {
+  .hero-finder .wrap { padding-block: 1.6rem 1.8rem; }
+  .hero-finder h1 { font-size: calc(clamp(2.2rem, 3.2vw, 3rem) * var(--hs, 1)); max-width: none; }
+  .hero-finder .wrap { grid-template-columns: minmax(0, 46rem); justify-content: start; }
+}
+/* breakdown at 960+: the table takes more width, the curve sits beside it */
+@media (min-width: 960px) { #breakdown > .wrap { grid-template-columns: minmax(0, 1.6fr) minmax(18rem, 1fr); } }
+/* the app: finder store cards and offers float in depth like the deckbuilder cards (layered shadow, a lift on touch) */
+html.in-app .store, html.in-app .offers > li, html.in-app #offers > * { box-shadow: 0 1px 0 rgb(255 255 255 / .95) inset, 0 2px 4px -2px rgb(20 23 27 / .12), 0 16px 30px -16px rgb(20 23 27 / .28), 0 44px 70px -40px color-mix(in srgb, var(--brand) 55%, transparent); transition: translate .25s ease, box-shadow .25s ease; }
+html.in-app .store:active, html.in-app #offers > *:active { translate: 0 -3px; }
+/* finder at 1100+: the search sits beside the words, so the first results show in the first screen */
+@media (min-width: 1100px) {
+  .hero.hero-finder { padding-block: .6rem 0; }
+  .hero-finder .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); column-gap: 1.6rem; max-width: 72rem; justify-content: stretch; padding-block: 1.6rem 1.2rem; align-items: end; }
+  .hero-finder .wrap::before { grid-column: 1 / -1; grid-row: 1 / 3; }
+  .hero-finder .hero-copy { grid-column: 1; grid-row: 1; padding-bottom: .6rem; }
+  .hero-finder .wrap > form { grid-column: 2; grid-row: 1; margin-bottom: .6rem; }
+  .hero-finder .wrap > #status { grid-column: 1 / -1; grid-row: 2; }
+  main > section.tight:has(#offers), #results:not(:has(#facts)) { margin-top: -1rem; }
+}
+
+/* fix round 3: daylight washes (no blush): sky, sage, sand */
+html[data-bg="sky"], html[data-bg="sage"], html[data-bg="sand"] { --bg-photo: none; }
+html[data-bg="sky"] { --bg-draw: radial-gradient(70rem 50rem at 80% 0%, #d9ecfb, transparent 70%), linear-gradient(180deg, #e8f3fc, #f5f9fc); }
+html[data-bg="sage"] { --bg-draw: radial-gradient(70rem 50rem at 20% 0%, #dde9dc, transparent 70%), linear-gradient(180deg, #eaf1e8, #f6f8f3); }
+html[data-bg="sand"] { --bg-draw: radial-gradient(70rem 50rem at 70% 0%, #f1e6d0, transparent 70%), linear-gradient(180deg, #f6efe1, #faf7f0); }
+
+/* ---------- fix round 3 ---------- */
+/* glass: stronger blur so rock never shows through words, a real lift */
+:root { --glass: rgb(255 255 255 / .76); --glass-strong: rgb(255 255 255 / .88); }
+.card, .scroll, .store, .dk-group, .head, #across > .wrap, #yours > .wrap, #saved > .wrap, #swaps > .wrap, .facts .wrap > div, .hero .wrap::before,
+#results:not(:has(#facts)) > section > .wrap, main > section.tight:has(#offers) > .wrap { -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); }
+h1, h2, h3 { text-wrap: balance; } p, .lede, small { text-wrap: pretty; }
+/* the Theme button says "Theme" on phones too */
+@media (max-width: 560px) {
+  .look-btn { width: auto; padding: 0 .65rem 0 .4rem; gap: .3rem; font-size: .8rem; }
+  .look-btn .look-word { display: inline; position: static; width: auto; height: auto; clip: auto; }
+  .look-dot { width: 20px; height: 20px; }
+  .hdr-pill { padding: .6rem .65rem; font-size: .78rem; }
+  .brand { font-size: .95rem; }
+}
+@media (max-width: 359px) { .look-btn .look-word { display: none; } .look-btn { width: 44px; padding: 0; justify-content: center; } }
+/* the app: the phone bar docks flush on top of the app's own bottom bar; the page leaves room for both */
+html.in-app .mbar { left: 0; right: 0; bottom: calc(var(--app-bar) + env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; border-bottom: 0; padding: .5rem .6rem .5rem 1rem; }
+html.in-app body { padding-bottom: calc(var(--app-bar) + 76px + env(safe-area-inset-bottom, 0px)); }
+html.in-app #results { padding-bottom: 1.5rem; }
+/* the app's first screen: the whole search form sits above the app bar */
+@media (max-width: 699px) { html.in-app.afx .hero .hand { height: 340px; } html.in-app .hero .wrap { padding-bottom: .6rem; } }
+/* the app: Card Finder store cards and offers are floating glass slabs at different depths, settling as they scroll in */
+/* round 6: no perspective or tilt on long lists (they warped in full-length pictures) */
+html.in-app .store, html.in-app #offers > * { background: rgb(255 255 255 / .8); border: 1px solid rgb(255 255 255 / .95); border-radius: calc(var(--r) + 2px);
+  box-shadow: 0 1px 0 #fff inset, 0 0 0 1px rgb(255 255 255 / .5) inset, 0 3px 6px -3px rgb(20 23 27 / .18), 0 18px 34px -18px rgb(20 23 27 / .35), 0 50px 80px -46px color-mix(in srgb, var(--brand) 60%, transparent); }
+
+html.in-app #cardHead img { box-shadow: 1px 1px 0 #d8d2c4, 2px 2px 0 #c9c2b1, 3px 3px 0 #b9b1a0, 0 30px 40px -16px rgb(20 23 27 / .6); }
+/* the app: Grid and List stay crisp (not milky, not dense) */
+html.in-app tr.cards li { background: #fff; border-color: color-mix(in srgb, var(--brand) 14%, transparent); }
+html.in-app[data-layout="grid"] tr.cards ul { gap: .4rem; }
+html.in-app[data-layout="grid"] tr.cards li { padding: .45rem .55rem; font-size: .85rem; }
+html.in-app[data-layout="list"] tr.cards li { background: none; padding: .5rem .2rem; }
+
+:root {
+  --img-m-twilight: image-set(url(/img/land/m-twilight-1920.avif) type("image/avif"), url(/img/land/m-twilight-1920.webp) type("image/webp"));
+  --img-m-storm: image-set(url(/img/land/m-storm-1920.avif) type("image/avif"), url(/img/land/m-storm-1920.webp) type("image/webp"));
+  --img-m-moonlit: image-set(url(/img/land/m-moonlit-1920.avif) type("image/avif"), url(/img/land/m-moonlit-1920.webp) type("image/webp"));
+  --img-m-ember: image-set(url(/img/land/m-ember-1920.avif) type("image/avif"), url(/img/land/m-ember-1920.webp) type("image/webp"));
+  --img-m-mist: image-set(url(/img/land/m-mist-1920.avif) type("image/avif"), url(/img/land/m-mist-1920.webp) type("image/webp"));
+}
+@media (min-resolution: 1.5dppx), (min-width: 2000px) {
+  :root {
+    --img-m-twilight: image-set(url(/img/land/m-twilight-3840.avif) type("image/avif"), url(/img/land/m-twilight-3840.webp) type("image/webp"));
+    --img-m-storm: image-set(url(/img/land/m-storm-3840.avif) type("image/avif"), url(/img/land/m-storm-3840.webp) type("image/webp"));
+    --img-m-moonlit: image-set(url(/img/land/m-moonlit-3840.avif) type("image/avif"), url(/img/land/m-moonlit-3840.webp) type("image/webp"));
+    --img-m-ember: image-set(url(/img/land/m-ember-3840.avif) type("image/avif"), url(/img/land/m-ember-3840.webp) type("image/webp"));
+    --img-m-mist: image-set(url(/img/land/m-mist-3840.avif) type("image/avif"), url(/img/land/m-mist-3840.webp) type("image/webp"));
+  }
+}
+html[data-bg="m-twilight"] { --bg-photo: var(--img-m-twilight); }
+html[data-bg="m-storm"] { --bg-photo: var(--img-m-storm); }
+html[data-bg="m-moonlit"] { --bg-photo: var(--img-m-moonlit); }
+html[data-bg="m-ember"] { --bg-photo: var(--img-m-ember); }
+html[data-bg="m-mist"] { --bg-photo: var(--img-m-mist); }
+/* ---------- Mythic (Ryan, 5 Dec: "i think its too bright and happy for a magic myhicial style ga,es"): five darker backgrounds,
+   colour graded from the same real photos; the app's default is Twilight Fjord. Dark smoky glass, light words (4.5:1), the
+   photo's own colours with a glowing opposite accent. data-dark is set by theme.js with a Mythic background. ---------- */
+html[data-dark] {
+  --glass: rgb(13 17 23 / .72); --glass-strong: rgb(17 21 28 / .84); --glass-line: rgb(255 255 255 / .12);
+  --ink: #eef2f5; --muted: #cfd7de; --line: rgb(255 255 255 / .14); --top: rgb(11 15 21 / .74);
+  --accent-text: color-mix(in oklab, var(--accent) 52%, #ffffff);
+  --brand: color-mix(in oklab, var(--accent) 30%, #e8edf1); --on-brand: #11151a;
+  --card: rgb(19 23 30 / .82); --surface: rgb(255 255 255 / .06); --bg: #10141a;
+  --good: #8fdca6; --warn: #f2bd66; --bad: #ffa25e; --mine: var(--accent-text);
+  --photo-wash: 0; --shadow: 0 1px 0 rgb(255 255 255 / .07) inset, 0 26px 52px -24px rgb(0 0 0 / .75), 0 2px 8px -4px rgb(0 0 0 / .5);
+  color-scheme: dark; background: #10141a;
+}
+html[data-dark] body, html[data-dark] .hero { color: var(--ink); }
+html[data-dark] header.top { border-bottom-color: rgb(255 255 255 / .08); }
+html[data-dark] footer { background: rgb(11 15 21 / .82); color: var(--muted); }
+html[data-dark] form.quick { background: rgb(17 21 28 / .86); box-shadow: 0 0 0 1px rgb(255 255 255 / .08) inset, 0 18px 40px -20px rgb(0 0 0 / .8); }
+html[data-dark] form.quick label { background: rgb(255 255 255 / .07); }
+html[data-dark] form.quick input, html[data-dark] form.quick select, html[data-dark] textarea, html[data-dark] .linkrow input { color: var(--ink); }
+html[data-dark] form.quick select option { background: #161b22; color: #eef2f5; }
+html[data-dark] textarea, html[data-dark] .linkrow input { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .18); }
+html[data-dark] tr.cards li, html[data-dark] .dk-empty li, html[data-dark] .diffs li { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .1); color: var(--ink); box-shadow: none; }
+html[data-dark] tr.group td, html[data-dark] tr.cards td { background: rgb(255 255 255 / .05); }
+html[data-dark] tr.cat:hover td { background: rgb(255 255 255 / .06); }
+html[data-dark] .tag, html[data-dark] .tag.in, html[data-dark] .tag.link { background: rgb(255 255 255 / .1); }
+html[data-dark] .chip { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .16); color: var(--ink); }
+html[data-dark] .chip small, html[data-dark] .rswitch button, html[data-dark] .ftabs a { color: var(--ink); }
+html[data-dark] .rswitch, html[data-dark] .ftabs, html[data-dark] .look-btn { background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .14); color: var(--ink); }
+/* filled controls glow in the photo's opposite colour */
+html[data-dark] .chip[aria-pressed="true"], html[data-dark] .hdr-pill, html[data-dark] .btn.dark, html[data-dark] .rswitch button[aria-pressed="true"],
+html[data-dark] .ftabs a[aria-current="page"], html[data-dark] .pill:not(.ghost), html[data-dark] .seg button[aria-checked="true"] {
+  background: var(--accent); color: var(--accent-ink); border-color: transparent; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 26px -8px color-mix(in srgb, var(--accent) 75%, transparent); }
+html[data-dark] .chip[aria-pressed="true"] small { color: var(--accent-ink); }
+html[data-dark] .btn { box-shadow: 0 0 0 1px rgb(255 255 255 / .1) inset, 0 0 24px -4px color-mix(in srgb, var(--accent) 70%, transparent); }
+html[data-dark] .hl { background: none; color: var(--accent-text); -webkit-background-clip: border-box; background-clip: border-box; text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 55%, transparent); }
+html[data-dark] .facts b { color: var(--ink); background: none; -webkit-background-clip: border-box; background-clip: border-box; }
+html[data-dark] .cmdr img { box-shadow: 1px 0 0 #5a5f66, 2px 1px 0 #4a4f56, 3px 2px 0 #3c4046, 0 30px 40px -16px rgb(0 0 0 / .85), 0 0 34px -10px color-mix(in srgb, var(--accent) 50%, transparent); }
+html[data-dark] .lk-panel { background: rgb(14 18 24 / .9); color: var(--ink); }
+html[data-dark] .lk-opt, html[data-dark] .lk-blend, html[data-dark] .lk-bg { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .12); color: var(--ink); }
+html[data-dark] .lk-opt[aria-pressed="true"], html[data-dark] .lk-blend[aria-pressed="true"], html[data-dark] .lk-bg[aria-pressed="true"] { background: rgb(255 255 255 / .12); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+html[data-dark] .lk-close { background: rgb(255 255 255 / .1); color: var(--ink); }
+html[data-dark] .lk-foot { background: rgb(255 255 255 / .04); }
+html[data-dark] .mbar { background: rgb(14 18 24 / .88); }
+html[data-dark] .deckhead.has-art::after { opacity: .95; }
+html.in-app[data-dark] .store, html.in-app[data-dark] #offers > * { background: rgb(17 21 28 / .82); border-color: rgb(255 255 255 / .12); }
+html.in-app[data-dark] tr.cards li { background: rgb(255 255 255 / .07); }
+.lk-sub { grid-column: 1 / -1; margin: .4rem 0 0; font: 700 .72rem/1 var(--f-label); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); }
+/* Mythic in the app: the search slab, links and quiet buttons stay light-on-dark (over the app layer's light form styles) */
+html[data-dark].in-app form.quick { background: rgb(17 21 28 / .86); border-color: rgb(255 255 255 / .12); }
+html[data-dark].in-app form.quick label { background: rgb(255 255 255 / .08); color: var(--muted); }
+html[data-dark].in-app form.quick input, html[data-dark].in-app form.quick select { color: var(--ink); }
+html[data-dark].in-app form.quick input::placeholder { color: #aeb8c2; }
+html[data-dark] a, html[data-dark] .cmdr .dots a, html[data-dark] .linkbtn, html[data-dark] .dk-quiet, html[data-dark] .dk-jump { color: var(--accent-text); }
+html[data-dark] input::placeholder, html[data-dark] textarea::placeholder { color: #aeb8c2; }
+html[data-dark] header.top .brand, html[data-dark] nav.links a { color: var(--ink); } html[data-dark] .hdr-pill { color: var(--accent-ink); }
+@media (max-width: 430px) { header.top:has(.ftabs) .look-btn .look-word { display: none; } header.top:has(.ftabs) .look-btn { width: 44px; padding: 0; justify-content: center; } }
+
+/* round 4: Magic lands (real basic land art, 1920 on every screen: enlarged card art, not true 4K); "My commander's lands" resolves to one of these */
+:root {
+  --img-mtg-plains-sunvale: image-set(url(/img/mtg/plains-sunvale-1920.avif) type("image/avif"), url(/img/mtg/plains-sunvale-1920.webp) type("image/webp"));
+  --img-mtg-plains-goldplain: image-set(url(/img/mtg/plains-goldplain-1920.avif) type("image/avif"), url(/img/mtg/plains-goldplain-1920.webp) type("image/webp"));
+  --img-mtg-island-skyfall: image-set(url(/img/mtg/island-skyfall-1920.avif) type("image/avif"), url(/img/mtg/island-skyfall-1920.webp) type("image/webp"));
+  --img-mtg-island-cascade: image-set(url(/img/mtg/island-cascade-1920.avif) type("image/avif"), url(/img/mtg/island-cascade-1920.webp) type("image/webp"));
+  --img-mtg-island-maelstrom: image-set(url(/img/mtg/island-maelstrom-1920.avif) type("image/avif"), url(/img/mtg/island-maelstrom-1920.webp) type("image/webp"));
+  --img-mtg-swamp-mire: image-set(url(/img/mtg/swamp-mire-1920.avif) type("image/avif"), url(/img/mtg/swamp-mire-1920.webp) type("image/webp"));
+  --img-mtg-swamp-ruins: image-set(url(/img/mtg/swamp-ruins-1920.avif) type("image/avif"), url(/img/mtg/swamp-ruins-1920.webp) type("image/webp"));
+  --img-mtg-mountain-spire: image-set(url(/img/mtg/mountain-spire-1920.avif) type("image/avif"), url(/img/mtg/mountain-spire-1920.webp) type("image/webp"));
+  --img-mtg-mountain-forge: image-set(url(/img/mtg/mountain-forge-1920.avif) type("image/avif"), url(/img/mtg/mountain-forge-1920.webp) type("image/webp"));
+  --img-mtg-forest-elder: image-set(url(/img/mtg/forest-elder-1920.avif) type("image/avif"), url(/img/mtg/forest-elder-1920.webp) type("image/webp"));
+  --img-mtg-forest-heart: image-set(url(/img/mtg/forest-heart-1920.avif) type("image/avif"), url(/img/mtg/forest-heart-1920.webp) type("image/webp"));
+  --img-mtg-forest-mist: image-set(url(/img/mtg/forest-mist-1920.avif) type("image/avif"), url(/img/mtg/forest-mist-1920.webp) type("image/webp"));
+}
+html[data-bg="mtg-plains-sunvale"] { --bg-photo: var(--img-mtg-plains-sunvale); }
+html[data-bg="mtg-plains-goldplain"] { --bg-photo: var(--img-mtg-plains-goldplain); }
+html[data-bg="mtg-island-skyfall"] { --bg-photo: var(--img-mtg-island-skyfall); }
+html[data-bg="mtg-island-cascade"] { --bg-photo: var(--img-mtg-island-cascade); }
+html[data-bg="mtg-island-maelstrom"] { --bg-photo: var(--img-mtg-island-maelstrom); }
+html[data-bg="mtg-swamp-mire"] { --bg-photo: var(--img-mtg-swamp-mire); }
+html[data-bg="mtg-swamp-ruins"] { --bg-photo: var(--img-mtg-swamp-ruins); }
+html[data-bg="mtg-mountain-spire"] { --bg-photo: var(--img-mtg-mountain-spire); }
+html[data-bg="mtg-mountain-forge"] { --bg-photo: var(--img-mtg-mountain-forge); }
+html[data-bg="mtg-forest-elder"] { --bg-photo: var(--img-mtg-forest-elder); }
+html[data-bg="mtg-forest-heart"] { --bg-photo: var(--img-mtg-forest-heart); }
+html[data-bg="mtg-forest-mist"] { --bg-photo: var(--img-mtg-forest-mist); }
+html::before { filter: var(--photo-filter, saturate(1)) var(--bg-grade, saturate(1)); }
+.bg-credit { margin: .6rem 0 0; font-size: .74rem; color: var(--muted); }
+.page > .wrap > .bg-credit { padding-top: .4rem; border-top: 1px solid var(--line); }
+/* dark glass: eyebrows and small labels in the light ink (the accent stays as the thin rule before them) */
+html[data-dark] .eyebrow, html[data-dark] .dirinfo h4, html[data-dark] .dk-empty h3, html[data-dark] .lk-sub { color: #e9eef2; }
+html[data-dark] th, html[data-dark] .facts small, html[data-dark] .note, html[data-dark] .muted, html[data-dark] .status { color: var(--muted); }
+html[data-dark] tr.group td { color: #e9eef2; }
+html[data-dark] a.btn, html[data-dark] .btn, html[data-dark] a.hdr-pill { color: var(--accent-ink); } html[data-dark] .btn.dark { color: var(--accent-ink); }
+
+/* ---------- round 5 ---------- */
+/* every daylight and Mythic photo: the true 4K file on dense phones and big screens */
+@media (min-resolution: 1.5dppx), (min-width: 2000px) {
+  :root {
+    --img-lake: image-set(url(/img/land/lake-3840.avif) type("image/avif"), url(/img/land/lake-3840.webp) type("image/webp"));
+    --img-reflection: image-set(url(/img/land/reflection-3840.avif) type("image/avif"), url(/img/land/reflection-3840.webp) type("image/webp"));
+    --img-mountain: image-set(url(/img/land/mountain-3840.avif) type("image/avif"), url(/img/land/mountain-3840.webp) type("image/webp"));
+    --img-island: image-set(url(/img/land/island-3840.avif) type("image/avif"), url(/img/land/island-3840.webp) type("image/webp"));
+    --img-forest: image-set(url(/img/land/forest-3840.avif) type("image/avif"), url(/img/land/forest-3840.webp) type("image/webp"));
+    --img-waterfall: image-set(url(/img/land/waterfall-3840.avif) type("image/avif"), url(/img/land/waterfall-3840.webp) type("image/webp"));
+    --img-fjord-green: image-set(url(/img/land/fjord-green-3840.avif) type("image/avif"), url(/img/land/fjord-green-3840.webp) type("image/webp"));
+    --img-fjord: image-set(url(/img/land/fjord-3840.avif) type("image/avif"), url(/img/land/fjord-3840.webp) type("image/webp"));
+    --img-fjord-high: image-set(url(/img/land/fjord-high-3840.avif) type("image/avif"), url(/img/land/fjord-high-3840.webp) type("image/webp"));
+    --img-braies-dawn: image-set(url(/img/land/braies-dawn-3840.avif) type("image/avif"), url(/img/land/braies-dawn-3840.webp) type("image/webp"));
+    --img-dolomites: image-set(url(/img/land/dolomites-3840.avif) type("image/avif"), url(/img/land/dolomites-3840.webp) type("image/webp"));
+    --img-braies-boat: image-set(url(/img/land/braies-boat-3840.avif) type("image/avif"), url(/img/land/braies-boat-3840.webp) type("image/webp"));
+    --img-cradle-lake: image-set(url(/img/land/cradle-lake-3840.avif) type("image/avif"), url(/img/land/cradle-lake-3840.webp) type("image/webp"));
+    --img-cradle-shed: image-set(url(/img/land/cradle-shed-3840.avif) type("image/avif"), url(/img/land/cradle-shed-3840.webp) type("image/webp"));
+    --img-cradle-peaks: image-set(url(/img/land/cradle-peaks-3840.avif) type("image/avif"), url(/img/land/cradle-peaks-3840.webp) type("image/webp"));
+    --img-m-twilight: image-set(url(/img/land/m-twilight-3840.avif) type("image/avif"), url(/img/land/m-twilight-3840.webp) type("image/webp"));
+    --img-m-storm: image-set(url(/img/land/m-storm-3840.avif) type("image/avif"), url(/img/land/m-storm-3840.webp) type("image/webp"));
+    --img-m-moonlit: image-set(url(/img/land/m-moonlit-3840.avif) type("image/avif"), url(/img/land/m-moonlit-3840.webp) type("image/webp"));
+    --img-m-ember: image-set(url(/img/land/m-ember-3840.avif) type("image/avif"), url(/img/land/m-ember-3840.webp) type("image/webp"));
+    --img-m-mist: image-set(url(/img/land/m-mist-3840.avif) type("image/avif"), url(/img/land/m-mist-3840.webp) type("image/webp"));
+  }
+}
+
+/* the real APK: its tab bar sits below the page, so no room is kept for it; the phone bar sits flush on the bottom */
+html.in-app.apk { --app-bar: 0px; }
+html.in-app body { padding-bottom: 0; }
+html.in-app footer { padding-bottom: calc(var(--app-bar) + 5.5rem + env(safe-area-inset-bottom, 0px)); }
+html.in-app.apk .mbar { border-radius: 16px 16px 0 0; }
+/* real mana symbols (Scryfall's card-symbol SVGs); the letter stays for screen readers */
+.pip.W, .pip.U, .pip.B, .pip.R, .pip.G, .pip.C { background-size: 100% 100%; background-repeat: no-repeat; background-position: center; color: transparent; border: 0; box-shadow: 0 1px 2px rgb(0 0 0 / .35); }
+.pip.W { background-image: url(/img/mana/W.svg); } .pip.U { background-image: url(/img/mana/U.svg); }
+.pip.B { background-image: url(/img/mana/B.svg); } .pip.R { background-image: url(/img/mana/R.svg); }
+.pip.G { background-image: url(/img/mana/G.svg); } .pip.C { background-image: url(/img/mana/C.svg); }
+/* cut-off words at 320-375 */
+@media (max-width: 380px) {
+  header.top:has(.ftabs) .brand { font-size: .84rem; gap: .3rem; }
+  header.top:has(.ftabs) .brand svg.logo { width: 26px; height: 26px; }
+  .ftabs a { padding: .45rem .45rem; font-size: .76rem; }
+  header.top:has(.ftabs) .wrap { gap: .3rem; }
+}
+@media (max-width: 360px) {
+  .hero h1, html.in-app .hero h1, html.afx .hero h1 { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+  .mbar b { white-space: normal; overflow: visible; text-overflow: clip; font-size: .98rem; line-height: 1.15; }
+  .mbar small { font-size: .72rem; }
+  .hdr-pill { white-space: nowrap; }
+}
+/* Card Finder header at 400 px and under: the name gets its own line above the tabs (never covered) */
+@media (max-width: 400px) {
+  header.top:has(.ftabs) .wrap { flex-wrap: wrap; row-gap: .35rem; }
+  header.top:has(.ftabs) .brand { flex: 1 0 100%; font-size: .95rem; min-height: 44px; }
+  header.top:has(.ftabs) .ftabs { margin-left: 0; }
+  header.top:has(.ftabs) .look-btn { margin-left: auto; }
+}
+
+/* round 6: the Theme button is icon-only under 380 px on every header (its label stays for screen readers) */
+@media (max-width: 380px) { .look-btn .look-word { display: none; } .look-btn { width: 44px; padding: 0; justify-content: center; } }
+footer { background: rgb(255 255 255 / .92); } footer a { color: var(--ink); text-decoration-color: var(--accent-text); } html[data-dark] footer a { color: #eef2f5; }
+
+/* credits sit behind a small "Credits" link (Ryan, 6 Dec: "why is all of this in there?") */
+footer details.credits { font-size: .76rem; }
+footer details.credits > summary { display: inline-block; cursor: pointer; list-style: none; color: var(--brand); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; padding: .35rem 0; min-height: 24px; }
+footer details.credits > summary::-webkit-details-marker { display: none; }
+footer details.credits > p { margin: .3rem 0 0; }
+
+/* Sections added on main after the redesign was built (PR 19: cards you love, hidden gems, build the core) take their
+   place in the redesign's order: phones list them in this order, wide screens give each a full-width row. */
+#love { order: 5; } .rx-aside { order: 6; } #gems { order: 7; } #core { order: 8; }
+#breakdown { order: 9; } #across { order: 10; } #yours { order: 11; } #swaps { order: 12; }
+@media (min-width: 960px) {
+  #results:has(#facts) { grid-template-areas: "open open" "cmdr facts" "dir aside" "love love" "gems gems" "core core" "brk brk" "across across" "yours yours" "swaps swaps"; }
+  #love { grid-area: love; } #gems { grid-area: gems; } #core { grid-area: core; }
+}
+/* main keeps the brand on one line; on phones the redesign lets it take two lines, so it never runs under the Theme button */
+@media (max-width: 480px) { header.top .brand { white-space: normal; } }
+/* The app look now runs on the website too (zac, 8 Dec 2026): a browser has no app tab bar under the page, so no room is kept for one */
+html.in-app { --app-bar: 0px; }
+
+/* "Try an example" (added on main after the redesign was built): it used to float top-right, where the redesign
+   now puts the fanned hand and the card ring, so it sits in the flow under the search, small, in both looks */
+.hero .wrap > .example { position: static; grid-column: 1; width: auto; max-width: 100%; flex-direction: row; align-items: center; gap: .8rem; justify-self: start; padding-inline: .5rem; }
+.hero .wrap > .example .fan { width: 4.6rem; height: 5.6rem; }
+.hero .wrap > .example .fan img { top: .2rem; width: 3.6rem; }
+.hero .wrap > .example .cap { text-align: left; font-size: .88rem; }
+@media (min-width: 1100px) { html:not(.in-app) .hero .wrap::before { grid-row: 1 / 6; } }
+@media (max-width: 1099px) { html:not(.in-app) .hero .wrap::before { grid-row: 2 / 7; } }
+html.in-app .hero .wrap > .example .cap { color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .45), 0 0 16px rgb(0 0 0 / .4); }
+/* the app look's one-line headline only on phones; wider screens have the room for the whole line */
+@media (min-width: 700px) { html.afx .hero h1 { white-space: normal; overflow: visible; } }
+/* main's old rule kept room top-right for "Try an example" (first child of the hero's .wrap); the example now sits under the search */
+@media (min-width: 900px) { .hero .wrap > .hero-copy:first-child { min-height: 0; padding-right: .5rem; } }
+@media (min-width: 1100px) { .hero .wrap > .hero-copy:first-child { padding-right: .4rem; } }
+html.afx .hero .wrap > .hero-copy:first-child { padding-right: .25rem; }
+/* hidden-gem tags (main, PR 19) in the dark glass look */
+html[data-dark] .gtag { background: rgb(255 255 255 / .12); color: var(--ink); }
+html[data-dark] .gtag.own { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--ink); }
+/* the light tint behind direction tiles and tags (main) becomes a soft light film in the dark glass look */
+html[data-dark] { --hero-tint: rgb(255 255 255 / .1); }
+
+/* 8 Dec 2026: with reduced motion, buttons and chips do not lift on hover (the lift slid them while a finger or pointer was on them) */
+@media (prefers-reduced-motion: reduce) {
+  .btn:hover, .btn:active, .chip:hover, .strip figure:hover img, .combo figure:hover img { transform: none; }
+  html.in-app .store:active, html.in-app #offers > *:active { translate: none; }
+  .mbar { transition: none; }
+}
+/* 8 Dec 2026: "Prices to compare" is one glass card (#onlineList is the card); its list and note are not boxed again */
+/* the home page's glass-panel rows above must not reach the finder pages: there the panel holds the words, the form and the status */
+@media (max-width: 1099px) { html:not(.in-app) .hero-finder .wrap::before { grid-row: 1 / 4; } }
+@media (min-width: 1100px) { html:not(.in-app) .hero-finder .wrap::before { grid-row: 1 / 3; } }
+/* 8 Dec 2026: Sealed and Deals on phones: the list is one glass panel, not a box inside a box (titles wrapped to 3 lines) */
+@media (max-width: 600px) {
+  html.in-app #offers > * { background: none; border: 0; box-shadow: none; padding-inline: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* The block's card tiles (a card with no picture) keep to their card's width under the new look: the uppercase type
+   word with wide letter-spacing made "CREATURE" push a 58 px tile to 63 px at 320 px. */
+#swaps .swap-strip li, #swaps .swap-strip .swap-card { min-width: 0; max-width: 100%; }
+#swaps .swap-strip .swap-card { grid-template-columns: minmax(0, 1fr); }
+#swaps .swap-tile { max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
+#swaps .swap-strip .swap-tile { letter-spacing: 0; overflow-wrap: anywhere; }

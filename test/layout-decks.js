@@ -66,7 +66,8 @@ const monoFonts = (p) => p.evaluate(() => [...document.querySelectorAll('#saved 
 const settle = (p) => p.evaluate(() => new Promise((done) => {
   let last = -1, still = 0;
   const t = setInterval(() => {
-    const moving = document.getAnimations().some(a => a.playState === 'running');
+    // endless effects (the app look's spinning card ring, glows) never stop, so only animations that end count
+    const moving = document.getAnimations().some(a => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity);
     still = scrollY === last && !moving ? still + 1 : 0;
     last = scrollY;
     if (still >= 3) { clearInterval(t); done(); }
@@ -179,7 +180,8 @@ try {
       // Phones (upright or sideways): the bottom bar has "Save this deck" while the list is not saved and no other Save
       // is in sight; it leads to the name box, which ends above the bar (the whole box where the screen is tall enough).
       // Wide screens: never.
-      await p.evaluate(() => window.scrollTo(0, 0));
+      // Back up the page, but not onto the search form: in the app look the phone bar steps aside while the form is on screen.
+      await p.evaluate(() => { const top = document.querySelector('#results'); if (document.documentElement.classList.contains('in-app') && top) top.scrollIntoView({ block: 'start', behavior: 'instant' }); else window.scrollTo(0, 0); });
       await settle(p);
       if (w < 700) {
         if (!(await p.locator('#mbar #dkBarSave').isVisible())) fails.push(`${tag} the bottom bar has no "Save this deck" for an unsaved list`);

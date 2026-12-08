@@ -44,6 +44,8 @@ const check = (p, w) => p.evaluate((w) => {
   const pale = [...box.querySelectorAll('*')].filter(el => {
     const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?/);
     if (!m) return false;
+    // Small solid marks (a bar, a legend square) may be red or amber; only a fill behind text or a card counts.
+    if (el.getBoundingClientRect().height <= 16) return false;
     const [r, g, b] = m.slice(1, 4).map(Number), a = m[4] === undefined ? 1 : Number(m[4]);
     return a > 0 && r > 200 && r - g > 25 && r - b > 25 && g > 150;   // light pinkish red
   });
