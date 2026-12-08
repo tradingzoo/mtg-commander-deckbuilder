@@ -120,6 +120,24 @@ try {
       if (!before || !first) fails.push(`${tag}: Keep/Skip did nothing`);
       for (const b of await check(p, w)) fails.push(`${tag} after Skip: ${b}`);
       if (w === 375 || w === 1366) await p.locator('#swaps').screenshot({ path: `${out}swaps-after-skip-${tag}.png` });
+      // The longest real card name on the Undo button (and on the Kept/Skipped line) stays inside its card at every
+      // phone width (strict review round 21: "Bring back Two-Handed Axe // Sweeping Cleave" pushed the page sideways).
+      for (const state of ['batch', 'over']) {
+        await p.evaluate(() => localStorage.setItem('swaps:krenko-mob-boss', JSON.stringify({ keep: [], skip: ['Fable of the Mirror-Breaker // Reflection of Kiki-Jiki'] })));
+        await p.fill('#mydeck', STATES[state].paste);
+        await p.click('#compare');
+        await p.waitForSelector('#swapsBack', { timeout: 8000 }).catch(() => fails.push(`${tag} ${state}: no Undo button after a Skip`));
+        const out2 = await p.evaluate(() => {
+          const b = document.querySelector('#swapsBack');
+          if (!b) return '';
+          const card = b.closest('.swap-top, .swap-quiet, .swap-list, #swaps');
+          const r = b.getBoundingClientRect(), c = card.getBoundingClientRect();
+          return r.right <= c.right + 1 && r.left >= c.left - 1 ? '' : `Undo button ${Math.round(r.left)}-${Math.round(r.right)} px, its card ${Math.round(c.left)}-${Math.round(c.right)} px`;
+        });
+        if (out2) fails.push(`${tag} ${state} long name: ${out2}`);
+        for (const b of await check(p, w)) fails.push(`${tag} ${state} long name: ${b}`);
+        await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('swaps:')) localStorage.removeItem(k); });
+      }
       // A direction: "Against Goblins decks" gets that theme's average and the block draws again for it, at the
       // block (not the top of the page). A direction EDHREC has no page for (Tokens here) leaves Goblins on screen.
       const pick = p.locator('#swapsTheme');

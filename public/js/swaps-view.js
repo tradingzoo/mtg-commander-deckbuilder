@@ -295,7 +295,7 @@ function hiddenButton(r) {
   const m = memory();
   const said = [m.keep.length ? `Kept: ${m.keep.join(', ')}.` : '', m.skip.length ? `Skipped: ${m.skip.join(', ')}.` : ''].filter(Boolean).join(' ');
   const one = m.keep.length + m.skip.length === 1 ? (m.keep[0] || m.skip[0]) : '';
-  return `${said ? `<span class="note swap-kept">${esc(said)}</span>` : ''}<button type="button" class="btn small line" id="swapsBack">${one ? `Undo ${m.keep.length ? 'Keep' : 'Skip'} on ${esc(one)}` : `Undo ${plural(n, 'Keep or Skip', 'Keeps and Skips')}`}</button>`;
+  return `${said ? `<span class="note swap-kept">${esc(said)}</span>` : ''}<button type="button" class="btn small line" id="swapsBack">${one ? `Undo ${m.keep.length ? 'Keep' : 'Skip'} on ${esc(one.split(' // ')[0])}` : `Undo ${plural(n, 'Keep or Skip', 'Keeps and Skips')}`}</button>`;
 }
 
 const NOTE = '<p class="note swap-note">Roles come from rules text, so read a card before you swap it. EDHREC\'s numbers set the averages and the order; they are never the reason on their own.</p>';
