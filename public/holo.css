@@ -1,0 +1,139 @@
+/* Holographic foil cards (8 Dec 2026). js/holo.js gives every card picture a foil layer, <span class="holo-shine" data-foil>:
+   - small pictures are wrapped in <span class="holo"> (the foil sits on top of the picture);
+   - cards that already float in 3D (the scroll deck, tracker seats) get the foil layer beside the picture (.holo-host);
+   - the commander's card gets its foil from .cmdr.holo-cmdr::after; the home card ring draws its foil in WebGL.
+   Three foils, the same one for the same card: rainbow (classic holo), galaxy (star sparkle foil), etched (gold metal grain).
+   Where the light is: the pointer (--mx/--my, with a small tilt --rx/--ry) on computers; on every device the light also
+   sweeps as the card moves up the screen (--holo-pos, set by holo.js), and tilting a phone in the app moves it (--foil-x). */
+@property --holo-pos { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
+
+.holo { position: relative; display: block; line-height: 0; border-radius: 4.75% / 3.4%; isolation: isolate;
+  transform: perspective(700px) rotateX(calc(var(--rx, 0deg) + var(--tilt-x, 0deg) * .5)) rotateY(calc(var(--ry, 0deg) + var(--tilt-y, 0deg) * .5));
+  transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+.holo.is-on { transition: transform .08s linear; }
+/* the picture keeps its own size and shadow; any float or lift now moves the whole foiled card, so the foil stays on it */
+.holo > img { transform: none !important; translate: none !important; animation: none !important; }
+#cardHead .holo, .strip .holo { flex: none; width: max-content; }
+.wrow > .holo { align-self: start; }
+.holo-tap { cursor: zoom-in; }
+
+/* ---------- the foil layer ---------- */
+.holo-shine { position: absolute; border-radius: 4.75% / 3.4%; pointer-events: none; overflow: hidden; z-index: 1;
+  /* where the light hits: the pointer if there is one, else the scroll sweep nudged by the phone's tilt */
+  --lx: var(--mx, calc(var(--holo-pos) + var(--foil-x, 50%) - 50%));
+  --ly: var(--my, calc(100% - var(--holo-pos)));
+  /* the whole layer lights the picture under it (color-dodge: black does nothing, bright parts make the card shine);
+     the blend sits on this layer, not inside it, so it reaches the picture even where the layer is lifted in 3D */
+  mix-blend-mode: color-dodge; opacity: .8; transition: opacity .3s; }
+.is-on > .holo-shine { opacity: 1; }
+.holo-off > .holo-shine { display: none; }
+.holo-shine::before, .holo-shine::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+/* the foil sits on the art box and the frame; the rules text box stays clear to read */
+.holo-shine::before { -webkit-mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%);
+  mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%); }
+/* the glare: a soft bright spot where the light hits */
+.holo-shine::after { background: radial-gradient(farthest-corner circle at var(--lx) var(--ly), rgb(255 255 255 / .32) 0%, rgb(255 255 255 / .08) 30%, transparent 60%);
+  opacity: calc(.6 + var(--hyp, 0) * .4); }
+
+/* rainbow: thin spectral bands (about three across the card, never one flat colour) lit in a diagonal band through the light */
+.holo-shine[data-foil="rainbow"]::before {
+  background:
+    linear-gradient(115deg, #000 34%, #fff 47%, #fff 53%, #000 66%) var(--lx) var(--ly) / 220% 220%,
+    repeating-linear-gradient(115deg, #ff9a96 0%, #ffe98a 2.7%, #b9ff8f 5.3%, #8ffff3 8%, #93a8ff 10.7%, #e09aff 13.3%, #ff9a96 16%) var(--lx) var(--ly) / 200% 200%;
+  background-blend-mode: multiply; opacity: .5; }
+
+/* galaxy: a star field that glints where the light is, over faint colour; two star layers drift at different
+   speeds, so the stars twinkle and swap as the light moves, like a real sparkle foil */
+.holo-shine[data-foil="galaxy"]::before {
+  background:
+    url(/fx/holo-sparkle.webp) calc(var(--lx) * .6) calc(var(--ly) * .4) / 120px 120px,
+    url(/fx/holo-sparkle.webp) calc(var(--lx) * -1.1 + 37px) calc(var(--ly) * -.8 + 61px) / 84px 84px,
+    radial-gradient(farthest-corner circle at var(--lx) var(--ly), #fff 0%, #bde0ff 35%, #ffc2ea 65%, #8a7fb8 100%);
+  background-blend-mode: screen, multiply, normal; opacity: 1; }
+/* and a faint blue-violet galaxy tint over the whole art, so the card reads as galaxy foil even where no star glints */
+.holo-shine[data-foil="galaxy"] { background: linear-gradient(160deg, rgb(80 110 230 / .3), rgb(170 80 200 / .24) 50%, rgb(50 140 210 / .28));
+  -webkit-mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .2) 60% 100%); mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .2) 60% 100%); }
+.holo-shine[data-foil="galaxy"]::after {
+  background: radial-gradient(farthest-corner circle at var(--lx) var(--ly), rgb(120 170 255 / .38) 0%, rgb(255 120 210 / .16) 38%, rgb(80 60 160 / .08) 70%, transparent 100%); }
+
+/* etched: brushed gold metal grain that lights up in a band where the light hits (no stripes) */
+.holo-shine[data-foil="etched"]::before {
+  background:
+    url(/fx/holo-grain.webp) 0 0 / 256px 128px,
+    linear-gradient(110deg, #000 15%, rgb(120 84 24) 34%, rgb(255 222 140) 47%, rgb(255 247 215) 50%, rgb(255 222 140) 53%, rgb(120 84 24) 66%, #000 85%) var(--lx) var(--ly) / 260% 260%;
+  background-blend-mode: multiply; opacity: .85;
+  /* etched foil is strongest on the frame, lighter over the art */
+  -webkit-mask-image: radial-gradient(70% 34% at 50% 30%, rgb(0 0 0 / .45), #000 100%), linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .3) 60% 100%);
+  -webkit-mask-composite: source-in; mask-image: radial-gradient(70% 34% at 50% 30%, rgb(0 0 0 / .45), #000 100%), linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .3) 60% 100%);
+  mask-composite: intersect; }
+.holo-shine[data-foil="etched"]::after {
+  background: radial-gradient(farthest-corner circle at var(--lx) var(--ly), rgb(255 226 160 / .34) 0%, rgb(255 200 110 / .1) 35%, transparent 62%); }
+
+/* ---------- cards that float in 3D: the foil rides beside the picture ---------- */
+.holo-host > .holo-shine { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.afx-dk-flip.holo-host > .holo-shine { border-radius: 4.8% / 3.4%; transform: translateZ(.6px); }
+.afx-seatcard.holo-host > .holo-shine { inset: 0 0 auto 0; aspect-ratio: 488 / 680; border-radius: 4.8% / 3.4%;
+  animation: afx-seatbob 5.2s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -1.3s); }
+
+/* the home page's hand of cards: the foil layer takes the card's own .hc classes (place, turn, float); not its look */
+.holo-shine:not(.hc) { inset: 0; }
+.hc.holo-shine { background: none; box-shadow: none; z-index: auto; border-radius: 4.6% / 3.3%; }
+.hc3.holo-shine { z-index: 2; }
+.hc:hover + .hc-shine { --y: -28px; z-index: 3; }
+html.in-app .hc.holo-shine { box-shadow: none; }
+.holo-shine.is-on { opacity: 1; }
+
+/* ---------- the commander's card: its foil layer, in both looks ---------- */
+.cmdr.holo-cmdr > img { transform: perspective(900px) rotateY(calc(var(--turn) + var(--tilt-y, 0deg) + var(--ry, 0deg))) rotateX(calc(4deg + var(--tilt-x, 0deg) + var(--rx, 0deg))); }
+.cmdr.holo-cmdr.is-on > img { transition: transform .08s linear; }
+html:root .cmdr.holo-cmdr:has(img)::after { content: ""; grid-row: 1; grid-column: 1; align-self: center; width: 104px; aspect-ratio: 488 / 680; border-radius: 4.6% / 3.3%; pointer-events: none;
+  --lx: var(--mx, calc(var(--holo-pos) + var(--foil-x, 50%) - 50%)); --ly: var(--my, calc(100% - var(--holo-pos)));
+  transform: perspective(900px) rotateY(calc(var(--turn) + var(--tilt-y, 0deg) + var(--ry, 0deg))) rotateX(calc(4deg + var(--tilt-x, 0deg) + var(--rx, 0deg)));
+  background:
+    radial-gradient(farthest-corner circle at var(--lx) var(--ly), rgb(255 255 255 / .3) 0%, rgb(255 255 255 / .06) 30%, transparent 60%),
+    linear-gradient(115deg, #000 34%, #fff 47%, #fff 53%, #000 66%) var(--lx) var(--ly) / 220% 220%,
+    repeating-linear-gradient(115deg, #ff9a96 0%, #ffe98a 2.7%, #b9ff8f 5.3%, #8ffff3 8%, #93a8ff 10.7%, #e09aff 13.3%, #ff9a96 16%) var(--lx) var(--ly) / 200% 200%;
+  background-blend-mode: normal, multiply, normal;
+  mix-blend-mode: color-dodge; opacity: .5;
+  -webkit-mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%); mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%); }
+html:root .cmdr.holo-cmdr.is-on::after { opacity: .85; }
+@media (min-width: 960px) { html:root .cmdr.holo-cmdr:has(img)::after { width: clamp(150px, 15vw, 210px); } }
+.cmdr.holo-cmdr > img { cursor: zoom-in; }
+
+/* ---------- the app look: the floating cards float as one piece with their foil ---------- */
+html.in-app .combo figure .holo, html.in-app .strip .holo, html.in-app .holo:has(> .swap-big), html.in-app .holo:has(> .swap-pic) { animation: bob 4.8s ease-in-out infinite; --bob: -4px; }
+html.in-app .combo figure:nth-child(2) .holo, html.in-app .strip figure:nth-child(3n+2) .holo { animation-delay: -1.6s; }
+html.in-app .combo figure:nth-child(3) .holo, html.in-app .strip figure:nth-child(3n) .holo { animation-delay: -3.1s; }
+html.in-app .strip figure:active .holo, html.in-app .combo figure:active .holo { --bob: -12px; }
+
+/* ---------- tap a card: it opens large and turns in the hand ---------- */
+dialog.holo-inspect { border: 0; padding: 0; margin: auto; background: transparent; color: #fff; overflow: visible; max-width: 100vw; max-height: 100dvh; }
+dialog.holo-inspect[open] { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+dialog.holo-inspect::backdrop { background: rgb(8 10 14 / .74); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.holo.holo-big { width: min(80vw, 420px, calc((100dvh - 110px) * 488 / 680)); touch-action: none; cursor: grab;
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.holo.holo-big.is-on { cursor: grabbing; transition: transform .06s linear; }
+.holo-big > img { width: 100%; height: auto; aspect-ratio: 488 / 680; border-radius: 4.75% / 3.4%; object-fit: cover; background: #222;
+  box-shadow: 0 40px 70px -20px rgb(0 0 0 / .8), 0 0 0 1px rgb(255 255 255 / .12); }
+.holo-big > .holo-shine { opacity: 1; }
+dialog.holo-inspect .holo-close { min-height: 44px; min-width: 104px; padding: 0 1.3rem; border: 0; border-radius: 999px; background: #fff; color: #14171b;
+  font: 600 1rem/1 var(--f-body, system-ui, sans-serif); cursor: pointer; }
+dialog.holo-inspect .holo-close:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 3px; }
+/* the card flips up out of the page when it opens */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="calm"]) dialog.holo-inspect[open] .holo-big { transition: transform .5s cubic-bezier(.2, .8, .2, 1), opacity .3s; }
+  @starting-style { html:not([data-motion="calm"]) dialog.holo-inspect[open] .holo-big { transform: perspective(1000px) rotateY(-75deg) scale(.7); opacity: 0; } }
+}
+
+/* ---------- still, for anyone who asked for less motion: a fixed sheen, no tilt, no float, no sweep ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .holo, html.in-app .holo, .holo.holo-big, .cmdr.holo-cmdr > img { transition: none; animation: none !important; }
+  .holo, .holo.holo-big { transform: none; }
+  .holo-shine, .afx-seatcard.holo-host > .holo-shine { animation: none; transition: none; opacity: .55; }
+  html:root .cmdr.holo-cmdr:has(img)::after { opacity: .35; }
+}
+html[data-motion="calm"] .holo, html[data-motion="calm"] .holo.holo-big { transform: none; transition: none; animation: none !important; }
+html[data-motion="calm"] .holo-shine { animation: none; transition: none; opacity: .55; }
+html[data-motion="calm"]:root .cmdr.holo-cmdr:has(img)::after { opacity: .35; }
+/* printing a deck: plain pictures */
+@media print { .holo-shine, .cmdr.holo-cmdr::after { display: none; } .holo { transform: none; } }
