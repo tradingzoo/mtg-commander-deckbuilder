@@ -1,7 +1,8 @@
 // WISHLIST BOT: runs the app on mock data and uses the wishlist the way a person would. On the deckbuilder:
-// a tick box in the top-right corner of every kind of card tile (hidden gems, gem ideas, the commander, cards that
-// define a direction, a loved card and the cards linked to it, Build the core, the card lists in the breakdown,
-// combos), never over the card's name, at least 44 px to tap; ticking one ticks every box for that card and
+// a tick box on every kind of card tile (top-right corner; on tiles with the picture above the name, beside the
+// name just under the picture) (hidden gems, gem ideas, the commander, cards that define a direction, a loved card
+// and the cards linked to it, Build the core, the card lists in the breakdown, combos), never over the card's name
+// or the mana cost of a named card's picture, at least 44 px to tap; ticking one ticks every box for that card and
 // counts in the header. On the Wishlist page: the ticked cards are listed, a typed card shows its cheapest copy
 // with the alt-art copies beside it, a card nobody stocks says so, paste adds several, Remove and Undo work,
 // the Brisbane switch re-checks, and nothing scrolls sideways or prints a script error.
@@ -50,6 +51,18 @@ const boxes = (p, scope, nameSel) => p.evaluate(([scope, nameSel]) => [...docume
     right: Math.round(h.right - r.right), top: Math.round(r.top - h.top),
     covers, hasName: !!n,
     hidden: !r.width,
+    // The card's mana cost: the top-right of the card picture in the tile (top 3-13 % of its height, right 45 %).
+    // Measured with the box itself (the visible square), not its larger tap area.
+    cost: (() => {
+      const img = host.querySelector('img, .noimg'), i = m.querySelector('input').getBoundingClientRect();
+      if (!img) return 0;
+      const c = img.getBoundingClientRect();
+      if (!c.width) return 0;
+      const top = c.top + c.height * .03, bot = c.top + c.height * .13, left = c.left + c.width * .55;
+      return Math.max(0, Math.min(i.right, c.right) - Math.max(i.left, left)) * Math.max(0, Math.min(i.bottom, bot) - Math.max(i.top, top));
+    })(),
+    // How far the visible box starts below the card picture's bottom edge (picture-on-top tiles).
+    belowPic: (() => { const img = host.querySelector('img, .noimg'); if (!img) return null; return Math.round(m.querySelector('input').getBoundingClientRect().top - img.getBoundingClientRect().bottom); })(),
   };
 }), [scope, nameSel]);
 
@@ -61,16 +74,28 @@ try {
     const deep = DEEP.has(tag);
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' });
     const p = await ctx.newPage();
+    // Test data has no card pictures. Give most cards one (a local image; not names whose length divides by 3), so
+    // tiles are checked both ways: with a picture (wrapped in its foil layer) and with the empty-picture box.
+    await p.route('**/api/cards', async (route) => {
+      const res = await route.fetch(); const j = await res.json();
+      (j.cards || []).forEach((c) => { if (c.name.length % 3 && !c.image) { c.image = '/icons/icon-512.png'; c.image_normal = '/icons/icon-512.png'; } });
+      await route.fulfill({ response: res, json: j });
+    });
     const errors = [];
     p.on('pageerror', e => errors.push(e.message));
     p.on('dialog', d => { errors.push('a pop-up opened: ' + d.message()); d.dismiss(); });
     const step = (msg) => console.log(`  ${tag} ${msg} (problems so far: ${fails.length})`);
-    const checkBoxes = async (label, scope, nameSel, { corner = true, min = 1 } = {}) => {
+    // corner: the box sits in the tile's top-right corner. under: picture-on-top tiles, where the box sits at the
+    // right just under the picture, beside the name, so it never covers the card's mana cost.
+    const checkBoxes = async (label, scope, nameSel, { corner = true, under = false, min = 1 } = {}) => {
       const list = (await boxes(p, scope, nameSel)).filter(b => !b.hidden);
       if (list.length < min) { fails.push(`${tag} ${label}: ${list.length} tick boxes, expected at least ${min}`); return list; }
       for (const b of list) {
         if (b.w < 44 || b.h < 44) fails.push(`${tag} ${label}: the box for ${b.card} is ${b.w}x${b.h} px to tap (under 44)`);
-        if (corner && (b.right > 8 || b.top > 8)) fails.push(`${tag} ${label}: the box for ${b.card} is not in the top-right corner (${b.right} px from the right, ${b.top} px from the top)`);
+        if (under) {
+          if (b.right > 8 || b.belowPic == null || b.belowPic < -2 || b.belowPic > 16) fails.push(`${tag} ${label}: the box for ${b.card} is not just under the picture at the right (${b.right} px from the right, ${b.belowPic} px below the picture)`);
+        } else if (corner && (b.right > 8 || b.top > 8)) fails.push(`${tag} ${label}: the box for ${b.card} is not in the top-right corner (${b.right} px from the right, ${b.top} px from the top)`);
+        if (nameSel && b.cost > 4) fails.push(`${tag} ${label}: the box for ${b.card} covers the card's mana cost (${Math.round(b.cost)} px²)`);
         if (b.covers) fails.push(`${tag} ${label}: the box for ${b.card} covers the card's name`);
         if (nameSel && !b.hasName) fails.push(`${tag} ${label}: a box sits in a tile with no name`);
       }
@@ -100,7 +125,7 @@ try {
       });
       if (hdr && (hdr.cut > 1 || hdr.brand > 1 || hdr.left < 4 || hdr.right < 4)) fails.push(`${tag} header after a search: links cut by ${hdr.cut} px, brand cut by ${hdr.brand} px, gaps ${Math.round(hdr.left)} / ${Math.round(hdr.right)} px`);
       const gems = await checkBoxes('hidden gems', '#gemsList > li', 'h3');
-      await checkBoxes('gem ideas', '.ltiles.ideas li', '.tname', { min: deep ? 1 : 0 });
+      await checkBoxes('gem ideas', '.ltiles.ideas li', '.tname', { under: true, min: deep ? 1 : 0 });
       await checkBoxes('commander', '#cmdr', 'h2');
 
       // Tick the first gem: every box for that card ticks, the header counts it, a short note says so.
@@ -137,7 +162,7 @@ try {
           await p.waitForFunction(() => !document.querySelector('#go').disabled && document.querySelector('#dirInfo .defgrid, #dirInfo .note'), null, { timeout: 20000 }).catch(() => {});
           await p.waitForTimeout(300);
           await checkBoxes('direction banner picture', '.dirtop figure', null, { min: 0 });
-          if (await p.locator('.defgrid li').count()) await checkBoxes('cards that define the direction', '.defgrid li', ':scope > span:not(.noimg)');
+          if (await p.locator('.defgrid li').count()) await checkBoxes('cards that define the direction', '.defgrid li', ':scope > span:not(.noimg, .holo)', { under: true });
           else step('no defining cards in this direction (mock data)');
         }
         // A loved card (from the ideas), its panel and the cards linked to it.
@@ -147,7 +172,7 @@ try {
           await p.waitForSelector('.lovepanel', { timeout: 15000 }).catch(() => {});
           await p.waitForTimeout(1500);
           await checkBoxes('loved card panel', '.lovepanel .lovetext', 'h3');
-          await checkBoxes('cards linked to a loved card', '.lovepanel .ltiles li', '.tname', { min: 0 });
+          await checkBoxes('cards linked to a loved card', '.lovepanel .ltiles li', '.tname', { under: true, min: 0 });
           // A second loved card makes "How your cards link" rows: one box per card named, the second under the first.
           const idea2 = p.locator('.ltiles.ideas button[data-idea]').first();
           if (await idea2.count()) { await idea2.click(); await p.waitForTimeout(2500); }

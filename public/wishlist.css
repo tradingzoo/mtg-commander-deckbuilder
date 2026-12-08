@@ -20,7 +20,7 @@
 .wish-mark input:focus-visible { outline: 3px solid var(--accent, #c08a2a); outline-offset: 2px; }
 /* Leave room for the box so it never sits on the card's name. */
 #gemsList > li.wish-host > div > h3, .lovepanel .lovetext.wish-host > h3, #cmdr.wish-host h2 { padding-right: 44px; }
-.ltiles li.wish-host .tname, .defgrid li.wish-host > span { padding-right: 34px; }
+.ltiles li.wish-host .tname, .defgrid li.wish-host > span:not(.noimg, .holo) { padding-right: 34px; }
 #coreList li.wish-host, #coreDiff li.wish-host, tr.cards li.wish-host, #lovePairs li.wish-host { padding-right: 48px; min-height: 44px; }
 .combo figure.wish-host, #deckPics figure.wish-host { position: relative; }
 li.swap-row.wish-host { padding-right: 48px; }
@@ -40,6 +40,14 @@ tr.cards li.wish-host { position: relative; display: flex; align-items: center; 
 .lcombos li.wish-host { padding-right: 48px; min-height: 44px; }
 .lcombos li.wish-host:has(.n2) { min-height: 92px; }
 .lcombos li .wish-mark.n2 { top: 46px; }
+/* Tiles with the picture on top and the name under it (gem ideas, cards linked to a loved card, cards that define a
+   direction): the box sits beside the name, just under the picture, so it never covers the card's mana cost.
+   The picture fills the tile's width, so its height is the tile's width (100cqw) times the card's shape. */
+.ltiles li.wish-host, .defgrid li.wish-host { container-type: inline-size; }
+/* It reaches 8 px into the gap beside the tile, so its 44 px tap area stays clear of the name (which keeps 34 px). */
+.ltiles li.wish-host > .wish-mark, .defgrid li.wish-host > .wish-mark { top: calc(100cqw * 204 / 146 - 6px); right: -8px; }
+/* The dark app look: the empty box gets a light edge so it can be seen on dark tiles and dark card frames. */
+html.in-app .wish-mark input:not(:checked) { border-color: color-mix(in srgb, var(--ink) 78%, transparent); background: rgb(12 15 20 / .78); }
 /* The direction banner picture and the cut/add picture strip: the box sits on the picture's corner. */
 .dirtop figure.wish-host, .swap-side li.wish-host { position: relative; }
 
