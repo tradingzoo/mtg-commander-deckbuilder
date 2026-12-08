@@ -337,3 +337,27 @@ test('singles skip opening Shopify products the search says are sold out; the Ca
     clearSinglesMemo();
   }
 });
+
+test('paced: a shop that says "slow down" twice gets one more, longer wait before the card counts as not checked', async () => {
+  const { PACE, BUSY_WAIT_MS } = await import('../api/_stores.js');
+  const { singlesBatch, clearSinglesMemo } = await import('../api/_singles.js');
+  const keep = { ...PACE }, keepBusy = { ...BUSY_WAIT_MS };
+  Object.assign(PACE, { gapMs: 5, slowGapMs: 5 });
+  Object.assign(BUSY_WAIT_MS, { default: 5, again: 40 });
+  clearSinglesMemo();
+  try {
+    mockStores.busyOnce = 2;
+    const t = Date.now();
+    const out = await singlesBatch(['Gimli of the Glittering Caves'], { region: 'th', fx: { usdToThb: 32.5 }, day: DAY });
+    assert.ok(Date.now() - t >= 40, 'waited the longer second time');
+    assert.equal(out.stores.find(s => s.id === 'firstpick').failed, 0, 'third try answered: checked');
+    mockStores.busyOnce = 3;
+    clearSinglesMemo();
+    const out2 = await singlesBatch(['Gimli of the Glittering Caves'], { region: 'th', fx: { usdToThb: 32.5 }, day: DAY });
+    assert.equal(out2.stores.find(s => s.id === 'firstpick').failed, 1, 'three 429s: not checked there');
+  } finally {
+    mockStores.busyOnce = 0;
+    Object.assign(PACE, keep); Object.assign(BUSY_WAIT_MS, keepBusy);
+    clearSinglesMemo();
+  }
+});

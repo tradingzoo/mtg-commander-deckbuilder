@@ -44,8 +44,9 @@ const between = (s, open, close) => {
 const stripTags = (s) => decodeEntities(s.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
 const money = (s) => { const n = Number(String(s).replace(/[^0-9.]/g, '')); return Number.isFinite(n) && n > 0 ? n : null; };
 
-// A store that answers 429 ("slow down") is asked once more after the wait it names (at most 5 seconds; 3 if it names none).
-export const BUSY_WAIT_MS = { max: 5000, default: 3000 };
+// A store that answers 429 ("slow down") is asked once more after the wait it names (at most 5 seconds; 3 if it names
+// none). In paced mode (singles) a second 429 gets one more try after `again`: some shops count requests per minute.
+export const BUSY_WAIT_MS = { max: 5000, default: 3000, again: 10000 };
 
 // Paced mode (the Deals page's singles, which check 100 cards in a row): one request at a time per store site, at
 // least PACE.gapMs after the last one finished. A site that answers 429 gets PACE.slowGapMs between requests for the
@@ -64,30 +65,30 @@ function turn(host) {
 }
 
 // Each request a store reader makes; a lost one (error, timeout, still busy) is counted in `lost` for the caller.
-async function get(url, accept, retried = false) {
-  if (paced.getStore() && !retried) {
+async function get(url, accept) {
+  if (paced.getStore()) {
     const t = await turn(new URL(url).hostname);
-    try { return await getNow(url, accept); } finally { t.done(); }
+    try { return await getNow(url, accept, 2); } finally { t.done(); }
   }
-  return getNow(url, accept, retried);
+  return getNow(url, accept, 1);
 }
-async function getNow(url, accept, retried = false) {
+async function getNow(url, accept, triesLeft, tried = 0) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   let wait = 0;
   try {
     const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': USER_AGENT, Accept: accept } });
     if (r.status === 429) slowUntil.set(new URL(url).hostname, Date.now() + PACE.slowForMs);
-    if (r.status === 429 && !retried) {
+    if (r.status === 429 && tried < triesLeft) {
       const after = Number(r.headers.get('retry-after')) * 1000;
-      wait = Math.min(BUSY_WAIT_MS.max, after > 0 ? after : BUSY_WAIT_MS.default);
+      wait = tried ? BUSY_WAIT_MS.again : Math.min(BUSY_WAIT_MS.max, after > 0 ? after : BUSY_WAIT_MS.default);
     } else {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return accept.includes('json') ? await r.json() : await r.text();
     }
   } finally { clearTimeout(t); }
   await new Promise(res => setTimeout(res, wait));
-  return getNow(url, accept, true);
+  return getNow(url, accept, triesLeft, tried + 1);
 }
 
 // ---------- 1st Pick (Shopify) ----------
