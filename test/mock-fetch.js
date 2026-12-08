@@ -3,6 +3,7 @@ import { CARDS, EDHREC, COMBOS, LOVE_TIES } from './fixtures.js';
 import { ARCHIDEKT_JESKA, ARCHIDEKT_TNT } from './deck-fixtures.js';
 import { cardKey } from '../public/js/combos.js';
 import { MOCK_PRICES, MOCK_PRINTS } from './price-fixtures.js';
+import { TOP_NAMES, SINGLES_PRINTS, SABAI_SOLRING_HTML } from './singles-fixtures.js';
 import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED, GOODGAMES_SEALED, WARGAMERS_SEALED } from './sealed-fixtures.js';
 import { GIMLI, GIMLI_PRINTS, FIRSTPICK_SUGGEST, FIRSTPICK_PRODUCT, YANNICK_HTML, YANNICK_SOLD_OUT_HTML, SABAI_HTML, FX, POWER9_SUGGEST, POWER9_PRODUCT, LEVELMAX_HTML, NOX_SINGLES, NOX_FOILS,
   GOODGAMES_SUGGEST, GOODGAMES_PRODUCT, RAPTOR_SEARCH_HTML, RAPTOR_PRODUCT, PLAYMANTIS_PRODUCT, WONDERLAND_SUGGEST, WONDERLAND_FF_PRODUCT } from './store-fixtures.js';
@@ -22,7 +23,9 @@ function findCard(name) {
 
 export const calls = [];
 // Flip these in tests to see how the card finder copes with a store that is down or sold out.
-export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false };
+// Singles deals: Scryfall's top-card list or its printings search down.
+export const mockSingles = { topDown: false, printsDown: false, topBusyOnce: 0 };
+export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false, busyOnce: 0, busyAlways: false };
 const html = (body) => new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
 // Flip these in tests to see how the price route copes with Scryfall down, busy or answering in pages,
 // the rates down, or Scryfall suddenly naming a copy nobody can play as a card's cheapest.
@@ -80,6 +83,7 @@ export function installMockFetch() {
 
     if (u.hostname === 'json.edhrec.com') {
       const key = u.pathname.replace(/^\/pages\//, '').replace(/\.json$/, '');
+      if (key === 'top/year') return json(200, { container: { json_dict: { cardlists: [{ header: 'Past 2 Years', cardviews: TOP_NAMES.map(name => ({ name })) }] } } });
       if (key === 'cards/edhrec-forbids') return json(403, { error: 'Forbidden' });
       if (key === 'cards/edhrec-down') return new Response('down', { status: 500 });
       return EDHREC[key] ? json(200, EDHREC[key]) : json(404, { error: 'Not found' });
@@ -113,8 +117,14 @@ export function installMockFetch() {
       return mockStores.sabaiDown ? new Response('Forbidden', { status: 403 }) : html(SABAI_SEALED);
     }
     if (u.hostname === '1stpickhs-onlineshop.com') {
-      if (u.pathname === '/search/suggest.json') return json(200, FIRSTPICK_SUGGEST);
-      if (u.pathname === `/products/${FIRSTPICK_PRODUCT.handle}.js`) return json(200, FIRSTPICK_PRODUCT);
+      if (mockStores.busyAlways || mockStores.busyOnce > 0) { mockStores.busyOnce--; return new Response('slow down', { status: 429 }); }
+      if (u.pathname === '/search/suggest.json') {
+        if (!mockStores.firstpickSoldOut) return json(200, FIRSTPICK_SUGGEST);
+        const sold = structuredClone(FIRSTPICK_SUGGEST);
+        for (const p of sold.resources.results.products) p.available = false;
+        return json(200, sold);
+      }
+      if (u.pathname === `/products/${FIRSTPICK_PRODUCT.handle}.js`) return mockStores.firstpickProductDown ? new Response('down', { status: 503 }) : json(200, FIRSTPICK_PRODUCT);
       return json(404, {});
     }
     if (u.hostname === 'power9cardstore.com') {
@@ -131,7 +141,8 @@ export function installMockFetch() {
       return html(mockStores.yannickSoldOut ? YANNICK_SOLD_OUT_HTML : YANNICK_HTML);
     }
     if (u.hostname === 'sabaicards.com' && u.pathname === '/products/singles') {
-      return mockStores.sabaiDown ? new Response('Forbidden', { status: 403 }) : html(SABAI_HTML);
+      if (mockStores.sabaiDown) return new Response('Forbidden', { status: 403 });
+      return html(/^sol ring$/i.test(u.searchParams.get('search') || '') ? SABAI_SOLRING_HTML : SABAI_HTML);
     }
     // Brisbane / Queensland stores: quick search, full search page and product .js.
     const AU = {
@@ -150,6 +161,16 @@ export function installMockFetch() {
     if (u.hostname === 'open.er-api.com') return mockPrices.fxDown ? new Response('down', { status: 503 }) : json(200, FX);
     if (u.hostname === 'api.scryfall.com') {
       const q = u.searchParams.get('q') || '';
+      // Singles deals: the top-card list, and every printing of a batch of cards in one search.
+      if (u.pathname === '/cards/search' && q === 'f:commander game:paper -t:basic') {
+        if (mockSingles.topBusyOnce > 0) { mockSingles.topBusyOnce--; return json(429, { object: 'error', code: 'rate_limited' }); }
+        return mockSingles.topDown ? json(500, { object: 'error' }) : json(200, { object: 'list', has_more: false, data: TOP_NAMES.map(name => ({ object: 'card', name })) });
+      }
+      if (u.pathname === '/cards/search' && /^\(!".*\) game:paper$/.test(q)) {
+        if (mockSingles.printsDown) return json(500, { object: 'error' });
+        const rows = askedNames(q).flatMap(n => SINGLES_PRINTS[n] || []);
+        return rows.length ? json(200, { object: 'list', has_more: false, data: rows.map(r => ({ object: 'card', ...r })) }) : json(404, { object: 'error', code: 'not_found' });
+      }
       if (u.pathname === '/cards/search' && (/cheapest:usd/.test(q) || / game:paper$/.test(q))) return priceSearch(u, q);
       // "Cards you love" searches: Goblins + Equipment or dying finds cards, Vehicles fails, anything else finds none.
       if (u.pathname === '/cards/search' && /legal:commander/.test(q)) {

@@ -424,7 +424,7 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       await p.goto(BASE + '/find.html' + RQ, { waitUntil: 'networkidle' });
       const region = await p.evaluate(() => document.body.dataset.region || '');
       if (REGION && REGION !== 'th') seen.region = region === REGION ? 'present' : 'missing';
-      note(`[${tag}] find region: body=${region || '(none)'} pressed=${await p.$$eval('.rswitch button', bs => bs.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent).join(','))} tabs=${await p.$$eval('.ftabs a', as => as.map(a => a.getAttribute('href')).join(' '))} lede="${(await p.$eval('.lede', e => e.innerText)).slice(0, 200)}"`);
+      note(`[${tag}] find region: body=${region || '(none)'} pressed=${await p.$$eval('.rswitch button[value="th"], .rswitch button[value="au"]', bs => bs.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent).join(','))} tabs=${await p.$$eval('.ftabs a', as => as.map(a => a.getAttribute('href')).join(' '))} lede="${(await p.$eval('.lede', e => e.innerText)).slice(0, 200)}"`);
       if (seen.region === 'missing') {
         // Asked for a region this build does not have. Say so, and do not walk Thailand a second time under another name.
         note(`[${tag}] REGION NOT ON THIS BUILD: asked for "${REGION}", but the card finder here has no such region. The finder steps are skipped.`);
@@ -499,6 +499,20 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
         await p.screenshot({ path: `${OUT}/${tag}-${pg}-2-filtered.png` }); count.pictures++;
       });
     }
+
+    // Deals page, Singles view: the first visit after the 6-hour refresh checks 100 cards at every store (a few minutes).
+    await step('find-deals singles', async () => {
+      await p.goto(`${BASE}/find-deals.html?what=singles${RA}`, { waitUntil: 'domcontentloaded' });
+      await p.waitForFunction(() => /deals? among|Could not/.test(document.querySelector('#status').textContent), null, { timeout: 420000 });
+      note(`[${tag}] find-deals singles status: "${await p.textContent('#status')}"`);
+      if (await isError('#status')) wrong('find-deals singles', 'the page ended in an error', `the Singles view ended in an error: "${(await p.textContent('#status')).slice(0, 120)}"`);
+      if (/couldn't be checked/.test(await p.textContent('#status'))) wrong('find-deals singles', 'some cards could not be checked', `"${(await p.textContent('#status')).slice(0, 200)}" (one slow day is not a fault; two runs in a row is)`);
+      await shot('find-deals-singles-1'); await check('find-deals singles');
+      await p.click('#storeInfo summary');
+      const stores = (await p.$eval('#storeList', e => e.innerText)).replace(/\s+/g, ' ');
+      note(`[${tag}] find-deals singles stores: ${stores}`);
+      if (/Couldn't check(?! \d)/.test(stores)) wrong('find-deals singles', 'a store could not be checked at all', `a store could not be checked for any card: ${stores.slice(0, 200)}`);
+    });
 
     // ---------- Game tracker ----------
     await step('tracker', async () => {

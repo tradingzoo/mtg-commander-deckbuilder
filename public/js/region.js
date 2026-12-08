@@ -21,13 +21,16 @@ export function money(n, region) {
   return r.symbol + v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+// The region buttons only: the Deals page has a second switch (Sealed / Singles) in the same style.
+const regionButtons = () => [...document.querySelectorAll('.rswitch button')].filter(b => b.value in REGIONS);
+
 // Shows the [data-r="th"] or [data-r="au"] text, wires the switch, and keeps the tab links on the same region.
 export function setupRegion(onChange) {
   let region = currentRegion();
   const apply = () => {
     document.body.dataset.region = region;
     for (const el of document.querySelectorAll('[data-r]')) el.hidden = el.dataset.r !== region;
-    for (const b of document.querySelectorAll('.rswitch button')) b.setAttribute('aria-pressed', String(b.value === region));
+    for (const b of regionButtons()) b.setAttribute('aria-pressed', String(b.value === region));
     for (const a of document.querySelectorAll('.ftabs a, a[data-keep-region]')) {
       const u = new URL(a.getAttribute('href'), location.origin);
       if (region === 'au') u.searchParams.set('region', 'au'); else u.searchParams.delete('region');
@@ -35,7 +38,7 @@ export function setupRegion(onChange) {
     }
   };
   apply();
-  for (const b of document.querySelectorAll('.rswitch button')) {
+  for (const b of regionButtons()) {
     b.addEventListener('click', () => {
       if (b.value === region) return;
       region = b.value;
