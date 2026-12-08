@@ -113,6 +113,12 @@ try {
       if ((await spill(p, w)).length) fails.push(`${tag} home spills: ${(await spill(p, w)).join(', ')}`);
       // The header's section links lead nowhere until there are results, so they stay hidden until then.
       if (await p.locator('nav.links').isVisible()) fails.push(`${tag} header section links show before a search`);
+      // The brand's own words (not just its box) must end before the Theme button: a long word can spill out of a narrow box
+      // (8 Dec 2026: "Deckbuilder" ran under the Theme button on 390 px phones once the Wishlist pill joined the header).
+      const brandRun = await p.evaluate(() => { const br = document.querySelector('header.top .brand'), lb = document.querySelector('header.top .look-btn');
+        if (!br || !lb || !lb.offsetParent) return 0; const r = document.createRange(); r.selectNodeContents(br);
+        return Math.max(0, Math.max(...[...r.getClientRects()].map(x => x.right)) - lb.getBoundingClientRect().left); });
+      if (brandRun > 1) fails.push(`${tag} header brand words run ${Math.round(brandRun)} px under the Theme button`);
       const ph = await p.$eval('#commander', el => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(el).font; return c.measureText(el.placeholder).width > el.clientWidth; });
       if (ph) fails.push(`${tag} commander hint text is cut off`);
       // A field under 16 px makes iPhones zoom the page on focus.
