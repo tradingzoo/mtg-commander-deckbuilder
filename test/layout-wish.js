@@ -90,6 +90,14 @@ try {
       await p.click('#go');
       await p.waitForFunction(() => !document.querySelector('#go').disabled && !document.querySelector('#results').hidden, null, { timeout: 20000 });
       await p.waitForSelector('#gemsList .wish-mark', { timeout: 10000 }).catch(() => {});
+      // After a search the header also shows the section links: none cut off, the brand not cut, nothing overlapping.
+      const hdr = await p.evaluate(() => {
+        const n = document.querySelector('#sectionLinks'), br = document.querySelector('header.top .brand'), hl = document.querySelector('.hdr-links');
+        if (!n.getBoundingClientRect().width) return null;
+        const nb = n.getBoundingClientRect(), bb = br.getBoundingClientRect(), hb = hl.getBoundingClientRect();
+        return { cut: n.scrollWidth - n.clientWidth, brand: br.scrollWidth - br.clientWidth, left: nb.left - bb.right, right: hb.left - nb.right };
+      });
+      if (hdr && (hdr.cut > 1 || hdr.brand > 1 || hdr.left < 4 || hdr.right < 4)) fails.push(`${tag} header after a search: links cut by ${hdr.cut} px, brand cut by ${hdr.brand} px, gaps ${Math.round(hdr.left)} / ${Math.round(hdr.right)} px`);
       const gems = await checkBoxes('hidden gems', '#gemsList > li', 'h3');
       await checkBoxes('gem ideas', '.ltiles.ideas li', '.tname', { min: deep ? 1 : 0 });
       await checkBoxes('commander', '#cmdr', 'h2');
@@ -148,6 +156,19 @@ try {
           const overlap = await p.$$eval('#lovePairs li', lis => lis.some(li => { const m = li.querySelectorAll(':scope > .wish-mark'); if (m.length < 2) return false; const a = m[0].getBoundingClientRect(), b = m[1].getBoundingClientRect(); return a.bottom > b.top + 1 && b.bottom > a.top + 1; }));
           if (overlap) fails.push(`${tag} How your cards link: the two boxes in a row sit on top of each other`);
         }
+        // Deck price: the dearest cards and the card-by-card lists (opened), one box per row, after the price.
+        await p.waitForSelector('#deckPrice:not([hidden]) .dk-cards li', { timeout: 20000 }).catch(() => {});
+        await p.evaluate(() => { for (const d of document.querySelectorAll('#deckPrice details')) d.open = true; });
+        await p.waitForTimeout(300);
+        await checkBoxes('deck price lists', '#deckPrice .dk-cards li', null, { corner: false });
+        const priceCover = await p.$$eval('#deckPrice .dk-cards li.wish-host', lis => lis.filter(li => li.getBoundingClientRect().width).some(li => {
+          const m = li.querySelector('.wish-mark').getBoundingClientRect(), a = li.querySelector('.dk-amt').getBoundingClientRect(), n = li.querySelector(':scope > div:first-child').getBoundingClientRect();
+          const hit = (x, y) => x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1;
+          return hit(m, a) || hit(m, n);
+        }));
+        if (priceCover) fails.push(`${tag} deck price lists: a box covers a card's name or price`);
+        const priceNames = await p.$$eval('#deckPrice .dk-cards li input.wish-box', els => els.map(e => e.dataset.card));
+        if (priceNames.some(n => /^\d+×/.test(n))) fails.push(`${tag} a deck price box kept the count in its name: ${priceNames.find(n => /^\d+×/.test(n))}`);
         // Build the core: one box per row, on the right.
         await p.click('#coreGo');
         await p.waitForSelector('#coreList li .wish-mark', { timeout: 20000 }).catch(() => {});

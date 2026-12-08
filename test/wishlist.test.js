@@ -364,7 +364,7 @@ test('pastes from other sites: bullets and TappedOut tags come off the names', (
 });
 
 test('one line with commas is split into cards, keeping names that hold a comma', () => {
-  assert.equal(commaPieces('Cloud, Midgar Mercenary'), null);      // one card with a comma
+  assert.deepEqual(commaPieces('Cloud, Midgar Mercenary'), ['Cloud', 'Midgar Mercenary']);   // joined back below when Scryfall knows it
   assert.equal(commaPieces('Sol Ring\nLightning Bolt, Shock'), null);  // more than one line: one card per line
   const pieces = commaPieces('Sol Ring, Cloud, Midgar Mercenary, Lightning Bolt');
   assert.deepEqual(pieces, ['Sol Ring', 'Cloud', 'Midgar Mercenary', 'Lightning Bolt']);
@@ -399,4 +399,24 @@ test('plain frame words are not alt arts; series and ink versions are', () => {
   assert.equal(artStyle({ name: 'Sol Ring (Neon Ink)' }, 'Sol Ring'), 'Neon Ink');
   assert.equal(artStyle({ name: 'Sol Ring (Stained Glass)' }, 'Sol Ring'), 'Stained Glass');
   assert.equal(artStyle({ name: 'Mysterious Egg (Godzilla Series)' }, 'Mysterious Egg'), 'Godzilla Series');
+});
+
+test('a card whose name holds a language word is not read as that language (Phyrexian Arena)', () => {
+  const l = (name, url) => ({ name, set: 'Commander Masters', finish: 'NM', url });
+  assert.equal(languageOf(l('Phyrexian Arena', 'https://www.goodgames.com.au/products/phyrexian-arena-cmm'), 'Phyrexian Arena'), null);
+  assert.equal(languageOf(l('Phyrexian Altar', 'https://1stpickhs.com/product/phyrexian-altar-2xm-nm'), 'Phyrexian Altar'), null);
+  assert.equal(languageOf(l('Phyrexian Arena', 'https://x.test/products/phyrexian-arena-one-phyrexian'), 'Phyrexian Arena'), 'Phyrexian');
+  assert.equal(languageOf(l('Phyrexian Arena (Japanese)', 'https://x.test/p/1'), 'Phyrexian Arena'), 'Japanese');
+  const f = { card: { name: 'Phyrexian Arena' }, stores: [{ id: 'a', name: 'A', ok: true, listings: [
+    { name: 'Phyrexian Arena', set: 'Commander Masters', finish: 'NM', price: 7.2, inStock: true, url: 'https://a.test/products/phyrexian-arena-cmm' }] }] };
+  assert.equal(pickCopies(f).cheapest?.price, 7.2);
+});
+
+test('pastes with prices, tabs and a dash with no space', () => {
+  assert.deepEqual(namesFromText('-Sol Ring\nSkullclamp\t฿60\n1\tLightning Bolt\n1x\tArcane Signet\t$0.50\nSwords to Plowshares  $1.50'),
+    ['Sol Ring', 'Skullclamp', 'Lightning Bolt', 'Arcane Signet', 'Swords to Plowshares']);
+  assert.deepEqual(commaPieces('Sol Ring, Skullclamp'), ['Sol Ring', 'Skullclamp']);
+  const known = (n) => n.toLowerCase() === 'cloud, midgar mercenary';
+  assert.deepEqual(splitCommaList(commaPieces('Cloud, Midgar Mercenary'), known), ['Cloud, Midgar Mercenary']);
+  assert.deepEqual(splitCommaList(commaPieces('Sol Ring, Skullclamp'), known), ['Sol Ring', 'Skullclamp']);
 });

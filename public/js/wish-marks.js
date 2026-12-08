@@ -31,6 +31,9 @@ const TARGETS = [
   { sel: '#coreDiff li', from: 'Build the core', names: (li) => [nameFromTileText(text(li))] },
   { sel: '#gemsPicked li', from: 'Hidden gems', names: (li) => [text(li.querySelector('span'))] },
   { sel: '.dirtop figure', from: 'Direction', names: (f) => [text(f.querySelector('figcaption')).split(' · art by ')[0]] },
+  { sel: '#deckPrice .dk-cards li', from: 'Deck price', names: (li) => [nameFromTileText(text(li.querySelector(':scope > div:first-child > a, :scope > div:first-child > b')))] },
+  // A combo under a loved card that still needs a card: a box for that card (full name in the pill's data-add).
+  { sel: '.lcombos li', from: 'Combos', names: (li) => (li.querySelector('.lpill[data-add]')?.dataset.add || '').split(' | ') },
 ];
 
 function boxHtml(name, i) {

@@ -59,18 +59,22 @@ export function fullFromShort(short, loved, shortName) {
 // Pastes from other sites: bullets ("- Sol Ring", "• Sol Ring") and TappedOut's tags ("*2X2*", "*f*", "*CMR*").
 export function tidyPaste(text) {
   return String(text || '').split(/\r?\n/).map(line => line
-    .replace(/^\s*(?:[-•·*–—]|\d+[.)])\s+(?=\S)/, '')
+    .replace(/^\s*(?:[-•·*–—]\s*|\d+[.)]\s+)(?=\S)/, '')
     .replace(/\s+\*[^*\s]{1,12}\*/g, '')
+    // A price after the name ("Sol Ring  $1.50", "Sol Ring\t฿60") or a tab and anything after it, past the name.
+    .replace(/(\S)\s+(?:US|A|AU)?[$฿€£]\s?\d[\d,]*(?:\.\d+)?\s*$/, '$1')
+    .replace(/^(\s*\d+x?\t)?([^\t]*\S)(?:\t.*)?$/i, (m, qty, name) => (qty ? `${qty.trim()} ${name}` : name))
     .trimEnd()).join('\n');
 }
 
-// One line with several commas ("Sol Ring, Lightning Bolt, Cloud, Midgar Mercenary") may be a list. Names can
-// hold a comma too, so it is split later, with Scryfall's help (see splitCommaList). -> the pieces, or null.
+// One line with commas ("Sol Ring, Lightning Bolt, Cloud, Midgar Mercenary") may be a list. Names can hold a
+// comma too ("Cloud, Midgar Mercenary" alone is one card), so it is split with Scryfall's help (splitCommaList).
+// -> the pieces, or null.
 export function commaPieces(text) {
   const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (lines.length !== 1) return null;
   const parts = lines[0].split(/\s*[,;]\s*/).map(cleanName).filter(Boolean);
-  return parts.length >= 3 || (parts.length === 2 && /;/.test(lines[0])) ? parts : null;
+  return parts.length >= 2 ? parts : null;
 }
 
 // The pieces of a one-line list -> card names. `known(name)` says whether a name is a real card (lowercase set
@@ -244,8 +248,12 @@ function textOf(listing, cardName = '') {
 // ".../lightning-bolt-42-sta-french"), so the last part of the link counts too.
 export function languageOf(listing, cardName = '') {
   let slug = '';
-  try { slug = new URL(listing?.url || '').pathname.split('/').filter(Boolean).pop() || ''; } catch { /* no link */ }
-  const t = `${textOf(listing, cardName)} | ${decodeURIComponent(slug).replace(/[-_]+/g, ' ')}`;
+  try { slug = decodeURIComponent(new URL(listing?.url || '').pathname.split('/').filter(Boolean).pop() || ''); } catch { /* no link */ }
+  // The card's own name is taken out of the link first: "phyrexian-arena-..." is not a Phyrexian copy.
+  const words = (x) => ` ${String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const front = String(cardName || '').split(' // ')[0];
+  const link = front ? words(slug).replace(words(front), ' ') : words(slug);
+  const t = `${textOf(listing, cardName)} | ${link}`;
   for (const [re, label] of LANGS) if (re.test(t)) return label;
   return null;
 }

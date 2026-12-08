@@ -124,7 +124,9 @@ function pump() {
     const k = `${reg}|${wishKey(name)}`;
     if (!hasCard(name)) { if (results.get(k)?.state === 'loading') results.delete(k); continue; }
     inflight.add(k);
-    check(name, reg).finally(() => { inflight.delete(k); pump(); render(); });
+    // checkMissing: a misspelt name corrected while the other region was on screen gets asked again under its
+    // new name for the region on screen.
+    check(name, reg).finally(() => { inflight.delete(k); pump(); render(); checkMissing(); });
   }
   progress();
 }
@@ -329,9 +331,14 @@ async function pastedNames(text) {
   let known = new Set();
   try {
     const r = await fetch('/api/cards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names: pairs }) });
+    if (!r.ok) throw new Error('busy');
     const d = await r.json();
     known = new Set((d.cards || []).map(c => c.name.toLowerCase()));
-  } catch { /* each piece is then a card of its own; a wrong one shows "No card called ..." */ }
+  } catch {
+    // Scryfall could not say: "Cloud, Midgar Mercenary" stays one card; a longer line is split at every comma,
+    // and a wrong piece shows "No card called ...".
+    if (pieces.length === 2) return namesFromText(text);
+  }
   return namesFromText(splitCommaList(pieces, (n) => known.has(n.toLowerCase())).join('\n'));
 }
 

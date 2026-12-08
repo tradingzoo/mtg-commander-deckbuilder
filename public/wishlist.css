@@ -33,6 +33,13 @@ tr.cards li.wish-host { position: relative; display: flex; align-items: center; 
 /* "Also picked for the core" chips: the box sits in the row, before Remove, so it covers neither. */
 .gpicked li.wish-host .wish-mark { position: static; order: 2; }
 .gpicked li.wish-host .gpick { order: 3; }
+/* Deck price rows (name, then price): the box sits in the row after the price, so it covers neither. */
+.dk-cards li.wish-host { align-items: center; }
+.dk-cards li.wish-host .wish-mark { position: static; flex: none; order: 3; margin-right: -6px; }
+/* Combo lines under a loved card: the box sits top-right, the words keep clear of it. */
+.lcombos li.wish-host { padding-right: 48px; min-height: 44px; }
+.lcombos li.wish-host:has(.n2) { min-height: 92px; }
+.lcombos li .wish-mark.n2 { top: 46px; }
 /* The direction banner picture and the cut/add picture strip: the box sits on the picture's corner. */
 .dirtop figure.wish-host, .swap-side li.wish-host { position: relative; }
 
@@ -123,3 +130,12 @@ body.has-mbar .wish-toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)
   .wrow { grid-template-columns: 64px minmax(0, 1fr); gap: .7rem; padding: .75rem; }
   .wimg { width: 64px; }
 }
+
+/* After a search the header also holds the section links: the Wishlist link shrinks to the star and the count
+   there too, so the links keep their full words (checked at 975 and 1366 px). */
+header.top:has(#sectionLinks:not([hidden])) .wish-word { display: none; }
+header.top:has(#sectionLinks:not([hidden])) .wish-star { display: inline; }
+header.top:has(#sectionLinks:not([hidden])) .hdr-pill.wish-pill { padding-inline: .7rem; }
+/* The section links keep their full width; the brand may take two lines instead of being cut off. */
+header.top:has(#sectionLinks:not([hidden])) nav.links { flex-shrink: 0; }
+header.top:has(#sectionLinks:not([hidden])) .brand { white-space: normal; line-height: 1.05; }
