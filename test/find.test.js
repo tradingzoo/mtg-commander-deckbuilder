@@ -146,3 +146,80 @@ test('/api/find: bad input', async () => {
   assert.equal(r.status, 404);
   assert.match(r.body.error, /No card called/);
 });
+
+// ---------- Brisbane / Queensland (region=au) ----------
+import { titleMatches as tm, auSearchHandles, isMtgSingle, parseAuProduct, scryfallIdTag, STORES_AU } from '../api/_stores.js';
+import { GOODGAMES_SUGGEST, GOODGAMES_PRODUCT, RAPTOR_SEARCH_HTML, RAPTOR_PRODUCT, PLAYMANTIS_PRODUCT, WONDERLAND_FF_PRODUCT } from './store-fixtures.js';
+import { money, currentRegion } from '../public/js/region.js';
+
+test('AU titles: a collector number after the name counts, only when asked', () => {
+  assert.ok(tm('Sol Ring 267/342 (Commander: Outlaws of Thunder Junction)', 'Sol Ring', { numbered: true }));
+  assert.ok(tm('Sol Ring 7 Rare Foil Commander Collection: Black NM/M', 'Sol Ring', { numbered: true }));
+  assert.ok(!tm('Sol Ring 267/342 (Commander: Outlaws of Thunder Junction)', 'Sol Ring'), 'Thai stores keep the strict rule');
+  assert.ok(!tm('Sol Ring Sleeves', 'Sol Ring', { numbered: true }));
+  assert.ok(!tm("Balin's Tomb - Ancient Tomb 357", 'Ancient Tomb', { numbered: true }));
+});
+
+test('AU search: quick-search hits plus full-search links whose handle is the card, in stock first', () => {
+  const h = auSearchHandles(GOODGAMES_SUGGEST, RAPTOR_SEARCH_HTML, CARD);
+  assert.deepEqual(h, ['gimli-of-the-glittering-caves-115-commander-the-lord-of-the-rings-tales-of-middle-earth',
+    'gimli-of-the-glittering-caves-115-rare-tales-of-middle-earth-commander-nmm-1'], "puzzle, Gimli's Axe, gift card and Mournful Avenger left out");
+  assert.deepEqual(auSearchHandles(null, '', CARD), []);
+  assert.deepEqual(auSearchHandles(null, '<a href="/products/gimlis-axe-130">', "Gimli's Axe"), ['gimlis-axe-130'], 'apostrophes dropped like Shopify handles');
+});
+
+test('AU products: Magic singles only, buyable conditions in dollars, set from the title', () => {
+  assert.ok(isMtgSingle(GOODGAMES_PRODUCT), 'a "Card Type: Sorcery" tag does not make it another game');
+  assert.ok(isMtgSingle(RAPTOR_PRODUCT));
+  assert.ok(isMtgSingle(PLAYMANTIS_PRODUCT));
+  assert.ok(!isMtgSingle(WONDERLAND_FF_PRODUCT), 'Final Fantasy TCG');
+  assert.ok(!isMtgSingle({ type: 'Puzzles', vendor: 'Iello', tags: ['Magic: The Gathering'] }));
+  const gg = parseAuProduct(GOODGAMES_PRODUCT, 'https://www.goodgames.com.au', CARD);
+  assert.deepEqual(gg.map(r => [r.finish, r.price, r.inStock]), [['NM', 2.5, true], ['LP', 2, true]]);
+  assert.equal(gg[0].set, '115 (Commander: The Lord of the Rings: Tales of Middle-earth)');
+  assert.equal(gg[0].url, 'https://www.goodgames.com.au/products/gimli-of-the-glittering-caves-115-commander-the-lord-of-the-rings-tales-of-middle-earth');
+  const rp = parseAuProduct(RAPTOR_PRODUCT, 'https://raptorgames.com', CARD);
+  assert.deepEqual(rp.map(r => [r.set, r.finish, r.price]), [['115 Rare Tales of Middle-earth Commander', '', 3]], 'NM/M and Default Title dropped');
+  assert.equal(scryfallIdTag(PLAYMANTIS_PRODUCT), '880ffa23-ed71-4f39-aa66-0953a1f20fe9');
+  assert.equal(scryfallIdTag(GOODGAMES_PRODUCT), null);
+});
+
+test('/api/find?region=au: Brisbane stores in AUD, MTG Mate as a link, Thai stores untouched', async () => {
+  const r = await call(`/api/find?name=${encodeURIComponent(CARD)}&region=au`);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.region, 'au');
+  assert.equal(r.body.currency, 'AUD');
+  assert.deepEqual(r.body.stores.map(s => [s.id, s.inStock, s.cheapest]),
+    [['goodgames', true, 2], ['playmantis', true, 2.8], ['raptor', true, 3], ['wonderland', false, null], ['mtgmate', false, null]]);
+  assert.equal(r.body.stores.length, STORES_AU.length);
+  const pm = r.body.stores.find(s => s.id === 'playmantis');
+  assert.equal(pm.listings[0].set, 'Tales of Middle-earth Commander #115', 'set filled in from the Scryfall id');
+  assert.equal(pm.area, 'Annerley, Brisbane');
+  const mate = r.body.stores.find(s => s.id === 'mtgmate');
+  assert.equal(mate.linkOnly, true);
+  assert.equal(mate.searchUrl, 'https://www.mtgmate.com.au/cards/search?q=Gimli%20of%20the%20Glittering%20Caves');
+  assert.ok(!r.body.stores.find(s => s.id === 'wonderland').listings.length, 'the Final Fantasy card is left out');
+  assert.equal(r.body.online.usdToAud, 1.5);
+  const th = await call(`/api/find?name=${encodeURIComponent(CARD)}`);
+  assert.equal(th.body.region, 'th');
+  assert.ok(th.body.stores.every(s => !['goodgames', 'mtgmate'].includes(s.id)));
+});
+
+test('/api/find?region=au: a store that is down says so', async () => {
+  mockStores.raptorDown = true;
+  try {
+    const r = await call(`/api/find?name=${encodeURIComponent(CARD)}&region=au`);
+    const raptor = r.body.stores.find(s => s.id === 'raptor');
+    assert.equal(raptor.ok, false);
+    assert.match(raptor.searchUrl, /^https:\/\/raptorgames\.com\/search\?q=Gimli/);
+  } finally { mockStores.raptorDown = false; }
+});
+
+test('region helper: money formats and the saved choice', () => {
+  assert.equal(money(1250, 'th'), '฿1,250');
+  assert.equal(money(12.5, 'au'), 'A$12.50');
+  assert.equal(money(40, 'au'), 'A$40');
+  assert.equal(money(null, 'au'), '');
+  assert.equal(currentRegion('?region=au'), 'au');
+  assert.equal(currentRegion('?card=x'), 'th');
+});

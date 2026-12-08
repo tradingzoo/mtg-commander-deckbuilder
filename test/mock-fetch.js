@@ -1,8 +1,11 @@
 // Replaces global fetch with canned EDHREC/Scryfall answers (for tests and `npm run mock`).
-import { CARDS, EDHREC, COMBOS } from './fixtures.js';
+import { CARDS, EDHREC, COMBOS, LOVE_TIES } from './fixtures.js';
+import { ARCHIDEKT_JESKA, ARCHIDEKT_TNT } from './deck-fixtures.js';
 import { cardKey } from '../public/js/combos.js';
-import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED } from './sealed-fixtures.js';
-import { GIMLI, GIMLI_PRINTS, FIRSTPICK_SUGGEST, FIRSTPICK_PRODUCT, YANNICK_HTML, YANNICK_SOLD_OUT_HTML, SABAI_HTML, FX, POWER9_SUGGEST, POWER9_PRODUCT, LEVELMAX_HTML, NOX_SINGLES, NOX_FOILS } from './store-fixtures.js';
+import { MOCK_PRICES, MOCK_PRINTS } from './price-fixtures.js';
+import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED, GOODGAMES_SEALED, WARGAMERS_SEALED } from './sealed-fixtures.js';
+import { GIMLI, GIMLI_PRINTS, FIRSTPICK_SUGGEST, FIRSTPICK_PRODUCT, YANNICK_HTML, YANNICK_SOLD_OUT_HTML, SABAI_HTML, FX, POWER9_SUGGEST, POWER9_PRODUCT, LEVELMAX_HTML, NOX_SINGLES, NOX_FOILS,
+  GOODGAMES_SUGGEST, GOODGAMES_PRODUCT, RAPTOR_SEARCH_HTML, RAPTOR_PRODUCT, PLAYMANTIS_PRODUCT, WONDERLAND_SUGGEST, WONDERLAND_FF_PRODUCT } from './store-fixtures.js';
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -19,8 +22,56 @@ function findCard(name) {
 
 export const calls = [];
 // Flip these in tests to see how the card finder copes with a store that is down or sold out.
-export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false };
+export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false };
 const html = (body) => new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
+// Flip these in tests to see how the price route copes with Scryfall down, busy or answering in pages,
+// the rates down, or Scryfall suddenly naming a copy nobody can play as a card's cheapest.
+export const mockPrices = { down: false, busy: 0, pageSize: 0, fxDown: false, unplayable: [] };
+
+// The names inside the !"..." and !'...' terms of a search text.
+const askedNames = (q) => [...q.matchAll(/!"([^"]*)"|!'([^']*)'/g)].map(m => m[1] ?? m[2]);
+const byKey = (table, name) => Object.keys(table).find(n => cardKey(n) === cardKey(name));
+
+function priceRow(name, p) {
+  return { object: 'card', name, lang: 'en', set: p.set, set_name: p.set_name, set_type: 'expansion', collector_number: p.collector_number,
+    border_color: 'black', digital: false, prices: { usd: p.usd, usd_foil: p.usd_foil, usd_etched: p.usd_etched },
+    scryfall_uri: `https://scryfall.com/card/${p.set}/${p.collector_number}` };
+}
+
+// A gold-bordered World Championship copy, as if Scryfall had started to name it as the card's cheapest.
+function goldRow(name) {
+  const real = (MOCK_PRINTS[name] || []).find(r => r.border_color === 'gold');
+  if (real) return { object: 'card', ...real };
+  return { ...priceRow(name, { ...MOCK_PRICES[name], set: 'wc99', set_name: 'World Championship Decks 1999', usd: '0.08' }),
+    set_type: 'memorabilia', border_color: 'gold' };
+}
+
+// The price searches of api/prices.js: "... cheapest:usd" with one row per card, and "!"Name" game:paper" with every printing.
+function priceSearch(u, q) {
+  if (mockPrices.down) return json(500, { object: 'error', code: 'internal_server_error' });
+  if (mockPrices.busy > 0) { mockPrices.busy--; return json(429, { object: 'error', code: 'rate_limited' }); }
+  let rows = [];
+  if (/ game:paper$/.test(q)) {
+    const name = byKey(MOCK_PRINTS, askedNames(q)[0] || '');
+    rows = name ? MOCK_PRINTS[name].map(r => ({ object: 'card', ...r })) : [];
+  } else {
+    for (const asked of askedNames(q)) {
+      const gold = mockPrices.unplayable.find(n => cardKey(n) === cardKey(asked));
+      const name = byKey(MOCK_PRICES, asked);
+      if (gold) rows.push(goldRow(byKey(MOCK_PRINTS, asked) || name || gold));
+      else if (name) rows.push(priceRow(name, MOCK_PRICES[name]));
+    }
+  }
+  if (!rows.length) return json(404, { object: 'error', code: 'not_found', status: 404 });
+  const size = mockPrices.pageSize;
+  if (!(size > 0)) return json(200, { object: 'list', total_cards: rows.length, has_more: false, data: rows });
+  const page = Number(u.searchParams.get('page') || 1);
+  const has_more = page * size < rows.length;
+  const next = new URL(u.href);
+  next.searchParams.set('page', String(page + 1));
+  return json(200, { object: 'list', total_cards: rows.length, has_more, ...(has_more ? { next_page: next.href } : {}),
+    data: rows.slice((page - 1) * size, page * size) });
+}
 
 export function installMockFetch() {
   globalThis.fetch = async (url, init = {}) => {
@@ -29,6 +80,8 @@ export function installMockFetch() {
 
     if (u.hostname === 'json.edhrec.com') {
       const key = u.pathname.replace(/^\/pages\//, '').replace(/\.json$/, '');
+      if (key === 'cards/edhrec-forbids') return json(403, { error: 'Forbidden' });
+      if (key === 'cards/edhrec-down') return new Response('down', { status: 500 });
       return EDHREC[key] ? json(200, EDHREC[key]) : json(404, { error: 'Not found' });
     }
     // Sealed product lists (card finder's Sealed and Deals pages).
@@ -48,6 +101,9 @@ export function installMockFetch() {
       if (u.hostname === 'bigbearcards.com' && coll[1] === 'mtg-sealed') return json(200, BIGBEAR_SEALED);
       if (u.hostname === '1stpickhs-onlineshop.com' && coll[1] === 'mtg-sealed-product') return json(200, FIRSTPICK_SEALED);
       if (u.hostname === '1stpickhs-onlineshop.com' && coll[1] === 'mtg-commander-deck') return json(200, FIRSTPICK_DECKS);
+      if (u.hostname === 'www.goodgames.com.au' && coll[1] === 'magic-the-gathering') return json(200, GOODGAMES_SEALED);
+      if (u.hostname === 'www.wargamershub.com.au' && coll[1] === 'magic-the-gathering') return json(200, WARGAMERS_SEALED);
+      if (u.hostname === 'raptorgames.com' && mockStores.raptorDown) return new Response('down', { status: 503 });
       return json(200, empty);
     }
     if (u.hostname === 'noxtcg.com' && u.pathname === '/api/products') return json(200, NOX_SEALED);
@@ -77,8 +133,30 @@ export function installMockFetch() {
     if (u.hostname === 'sabaicards.com' && u.pathname === '/products/singles') {
       return mockStores.sabaiDown ? new Response('Forbidden', { status: 403 }) : html(SABAI_HTML);
     }
-    if (u.hostname === 'open.er-api.com') return json(200, FX);
+    // Brisbane / Queensland stores: quick search, full search page and product .js.
+    const AU = {
+      'www.goodgames.com.au': { suggest: GOODGAMES_SUGGEST, products: [GOODGAMES_PRODUCT] },
+      'raptorgames.com': { page: RAPTOR_SEARCH_HTML, products: [RAPTOR_PRODUCT] },
+      'playmantis.com.au': { page: '<a href="/products/gimli-of-the-glittering-caves-115">Gimli</a>', products: [PLAYMANTIS_PRODUCT] },
+      'www.wonderlandgames.com.au': { suggest: WONDERLAND_SUGGEST, products: [WONDERLAND_FF_PRODUCT] },
+    }[u.hostname];
+    if (AU) {
+      if (u.hostname === 'raptorgames.com' && mockStores.raptorDown) return new Response('down', { status: 503 });
+      if (u.pathname === '/search/suggest.json') return json(200, AU.suggest || { resources: { results: { products: [] } } });
+      if (u.pathname === '/search') return html(AU.page || '<p>No results</p>');
+      const prod = AU.products.find(p => u.pathname === `/products/${p.handle}.js`);
+      return prod ? json(200, prod) : json(404, {});
+    }
+    if (u.hostname === 'open.er-api.com') return mockPrices.fxDown ? new Response('down', { status: 503 }) : json(200, FX);
     if (u.hostname === 'api.scryfall.com') {
+      const q = u.searchParams.get('q') || '';
+      if (u.pathname === '/cards/search' && (/cheapest:usd/.test(q) || / game:paper$/.test(q))) return priceSearch(u, q);
+      // "Cards you love" searches: Goblins + Equipment or dying finds cards, Vehicles fails, anything else finds none.
+      if (u.pathname === '/cards/search' && /legal:commander/.test(q)) {
+        if (/vehicle/.test(q)) return new Response('down', { status: 500 });
+        if (/goblin/.test(q) && /equipment|dies/.test(q)) return json(200, { object: 'list', total_cards: LOVE_TIES.length, data: LOVE_TIES });
+        return json(404, { object: 'error', code: 'not_found' });
+      }
       if (u.pathname === '/cards/search' && /gimli of the glittering caves/i.test(u.searchParams.get('q') || '')) {
         return json(200, { object: 'list', data: GIMLI_PRINTS });
       }
@@ -86,6 +164,10 @@ export function installMockFetch() {
       if (u.pathname === '/cards/collection') {
         const { identifiers } = JSON.parse(init.body);
         if (identifiers.length > 75) return json(422, { object: 'error' });
+        if (identifiers.every(i => i.id)) {
+          const known = { '880ffa23-ed71-4f39-aa66-0953a1f20fe9': { set_name: 'Tales of Middle-earth Commander', collector_number: '115' } };
+          return json(200, { object: 'list', data: identifiers.filter(i => known[i.id]).map(i => ({ object: 'card', id: i.id, ...known[i.id] })), not_found: [] });
+        }
         const data = [], not_found = [];
         for (const id of identifiers) {
           const c = findCard(id.name);
@@ -102,6 +184,24 @@ export function installMockFetch() {
         const q = (u.searchParams.get('q') || '').toLowerCase();
         return json(200, { object: 'catalog', data: CARDS.map(c => c.name).filter(n => n.toLowerCase().includes(q)) });
       }
+    }
+    // Deck links: Archidekt's own API, and Spellbook's deck reader for Moxfield links.
+    if (u.hostname === 'archidekt.com') {
+      const id = (u.pathname.match(/^\/api\/decks\/(\d+)\/$/) || [])[1];
+      if (id === '1727139') return json(200, ARCHIDEKT_TNT);
+      if (id === '10424133') return json(200, ARCHIDEKT_JESKA);
+      if (id === '429') return json(429, { detail: 'slow down' });
+      return json(404, { error: 'Deck not found.' });
+    }
+    if (u.hostname === 'backend.commanderspellbook.com' && u.pathname === '/card-list-from-url') {
+      const link = u.searchParams.get('url') || '';
+      if (!/^https:\/\/moxfield\.com\/decks\//.test(link)) return json(400, { detail: 'Unsupported website' });
+      if (link.endsWith('/mockKrenko1')) {
+        return json(200, { commanders: [{ card: 'Krenko, Mob Boss', quantity: 1 }],
+          main: CARDS.filter(c => !/Krenko|Thrasios|Tymna|Mountain/.test(c.name)).map(c => ({ card: c.name, quantity: 1 })).concat([{ card: 'Mountain', quantity: 30 }]) });
+      }
+      if (link.endsWith('/mockBusy01')) return json(429, { detail: 'Too many requests' });
+      return json(400, { detail: 'Decklist not available' });
     }
     if (u.hostname === 'backend.commanderspellbook.com') {
       const { commanders = [], main = [] } = JSON.parse(init.body || '{}');

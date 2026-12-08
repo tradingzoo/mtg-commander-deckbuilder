@@ -67,7 +67,7 @@ const sabaiPage = {
 const attr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#039;');
 export const SABAI_HTML = `<!DOCTYPE html><html><body><div id="app" data-page="${attr(JSON.stringify(sabaiPage))}"></div></body></html>`;
 
-export const FX = { result: 'success', rates: { USD: 1, THB: 32.5, EUR: 0.86 } };
+export const FX = { result: 'success', rates: { USD: 1, THB: 32.5, AUD: 1.5, EUR: 0.86 } };
 
 // Power9: same Shopify setup as 1st Pick. On 2026-11-16 every Gimli printing was sold out.
 export const POWER9_SUGGEST = {
@@ -104,3 +104,38 @@ export const NOX_SINGLES = { count: 2, next: null, previous: null, results: [
     stock: [{ id: 3, condition: 'NM', quantity: 5, price_thb: 10 }] },
 ] };
 export const NOX_FOILS = { count: 0, next: null, previous: null, results: [] };
+
+// ---------- Brisbane / Queensland stores (Shopify, prices in Australian dollars) ----------
+// Shapes from 2026-12-03. Good Games: "Name NUM (Set)  - Finish" titles, conditions as variants, prices in cents.
+export const GOODGAMES_SUGGEST = { resources: { results: { products: [
+  { title: 'Gimli of the Glittering Caves 115 (Commander: The Lord of the Rings: Tales of Middle-earth)', handle: 'gimli-of-the-glittering-caves-115-commander-the-lord-of-the-rings-tales-of-middle-earth',
+    url: '/products/gimli-of-the-glittering-caves-115-commander-the-lord-of-the-rings-tales-of-middle-earth?_pos=1', available: true, type: 'Magic: The Gathering TCG' },
+  { title: 'Iello Twist Gimli of the Glittering Caves - 500 piece Puzzle', handle: 'gimli-puzzle', url: '/products/gimli-puzzle', available: true, type: 'Puzzles' },
+  { title: "Gimli's Axe 130 (The Lord of the Rings)", handle: 'gimlis-axe-130', url: '/products/gimlis-axe-130', available: true, type: 'Magic: The Gathering TCG' },
+] } } };
+export const GOODGAMES_PRODUCT = {
+  title: 'Gimli of the Glittering Caves 115 (Commander: The Lord of the Rings: Tales of Middle-earth)',
+  handle: 'gimli-of-the-glittering-caves-115-commander-the-lord-of-the-rings-tales-of-middle-earth',
+  url: '/products/gimli-of-the-glittering-caves-115-commander-the-lord-of-the-rings-tales-of-middle-earth',
+  type: 'Magic: The Gathering TCG', vendor: 'Online', tags: ['Inventory Type: SINGLES', 'Magic: The Gathering', 'Card Type: Sorcery'],
+  variants: [{ title: 'NM', price: 250, available: true }, { title: 'LP', price: 200, available: true }, { title: 'MP', price: 150, available: false }],
+};
+// Raptor Games: the quick search misses it; the full search page links it. Title runs on: "Name NUM Rarity Set NM/M".
+export const RAPTOR_SEARCH_HTML = `<div class="grid">
+  <a href="/products/raptor-games-gift-card">Gift card</a>
+  <a href="/collections/magic-the-gathering/products/gimli-of-the-glittering-caves-115-rare-tales-of-middle-earth-commander-nmm-1">Gimli</a>
+  <a href="/products/gimli-mournful-avenger-2-rare-nmm">Gimli, Mournful Avenger</a>
+</div>`;
+export const RAPTOR_PRODUCT = { title: 'Gimli of the Glittering Caves 115 Rare Tales of Middle-earth Commander NM/M',
+  handle: 'gimli-of-the-glittering-caves-115-rare-tales-of-middle-earth-commander-nmm-1', url: '/products/gimli-of-the-glittering-caves-115-rare-tales-of-middle-earth-commander-nmm-1',
+  type: 'TCG Singles', vendor: 'Wizards Of The Coast', tags: ['Card Uploader', 'MTG Singles'], variants: [{ title: 'Default Title', price: 300, available: true }] };
+// Playmantis: every printing titled just the card name; the Scryfall id is a tag.
+export const PLAYMANTIS_PRODUCT = { title: 'Gimli of the Glittering Caves', handle: 'gimli-of-the-glittering-caves-115', url: '/products/gimli-of-the-glittering-caves-115',
+  type: 'Single Card', vendor: 'Wizards of the Coast', tags: ['880ffa23-ed71-4f39-aa66-0953a1f20fe9', 'Buylist'],
+  variants: [{ title: 'Nonfoil', price: 280, available: true }, { title: 'Foil', price: 900, available: false }] };
+// Wonderland Games: Final Fantasy TCG cards share the shelf.
+export const WONDERLAND_SUGGEST = { resources: { results: { products: [
+  { title: 'Gimli of the Glittering Caves 3-001H (Opus III)', handle: 'gimli-ff-opus-3', url: '/products/gimli-ff-opus-3', available: true, type: 'Final Fantasy TCG' },
+] } } };
+export const WONDERLAND_FF_PRODUCT = { title: 'Gimli of the Glittering Caves 3-001H (Opus III)', handle: 'gimli-ff-opus-3', url: '/products/gimli-ff-opus-3',
+  type: 'Final Fantasy TCG', vendor: 'Wonderland Games', tags: ['Location: Gold Coast'], variants: [{ title: 'NM', price: 50, available: true }] };
