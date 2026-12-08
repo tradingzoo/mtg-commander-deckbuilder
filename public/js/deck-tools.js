@@ -382,7 +382,7 @@ $('#dkSavedCur')?.addEventListener('click', (e) => {
 const searchNow = () => ({
   text: $('#mydeck').value,
   slug: S.current?.data.slug || '', bracket: S.current?.data.bracket || '', budget: S.current?.data.budget || '',
-  theme: S.current ? S.current.data.theme || '' : null,
+  theme: screenDirection(byId(S.openId)).theme,
 });
 
 // The direction an answer from /api/edhrec is for: its slug ('' for all decks) and EDHREC's name for it.
@@ -390,6 +390,16 @@ const directionOf = (data) => ({
   theme: data?.theme || '',
   themeName: data?.theme ? (data.themes || []).find(t => t.slug === data.theme)?.value || '' : '',
 });
+
+// The direction on the page, as deck d sees it ({ theme: null } before any search). When d's direction was asked
+// for and EDHREC has no decks for it here any more, the page falls back to all decks: for d that is not an edit,
+// and a save keeps d's direction. Any later search (a chip, another bracket) clears the fallback.
+function screenDirection(d) {
+  if (!S.current) return { theme: null, themeName: '' };
+  const dir = directionOf(S.current.data);
+  if (!dir.theme && d?.theme && d.theme === S.current.missingTheme) return { theme: d.theme, themeName: d.themeName };
+  return dir;
+}
 
 function renderOpenLine() {
   const el = $('#deckOpen');
@@ -464,7 +474,7 @@ function save() {
   const r = saveDeck(S.decks, act, {
     name, text, input: S.current.input,
     commander: data.commander?.name || data.slug, colors: data.commander?.color_identity || [],
-    slug: data.slug, bracket: data.bracket || '', budget: data.budget || '', ...directionOf(data),
+    slug: data.slug, bracket: data.bracket || '', budget: data.budget || '', ...screenDirection(byId(S.openId)),
   });
   if (!r.ok) {
     if (r.problem === 'gone') S.openId = null;
@@ -527,7 +537,7 @@ async function openDeck(id, sure = false) {
     const now = S.current?.data;
     // A deck saved at a direction opens at it again; one whose direction is not known keeps the one on screen.
     const onScreen = now && !$('#results').hidden && now.slug === d.slug && (now.bracket || '') === d.bracket && (now.budget || '') === d.budget
-      && (d.theme == null || (now.theme || '') === d.theme);
+      && (d.theme == null || screenDirection(d).theme === d.theme);
     if (!onScreen) {
       $('#commander').value = searchText(d);
       $('#bracket').value = d.bracket;
@@ -982,7 +992,7 @@ async function priceCross() {
 // ---------- what app.js announces ----------
 
 document.addEventListener('deck:average', (e) => {
-  S.current = { data: e.detail.data, entries: e.detail.entries, input: e.detail.input };
+  S.current = { data: e.detail.data, entries: e.detail.entries, input: e.detail.input, missingTheme: e.detail.missingTheme || null };
   S.cards = e.detail.cards;
   if (!e.detail.hasMine) { S.mine = null; P.mine = null; }
   P.avg = null;

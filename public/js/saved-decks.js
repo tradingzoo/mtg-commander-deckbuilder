@@ -91,12 +91,13 @@ function cleanFields(x) {
     bracket: BRACKETS.includes(x.bracket) ? x.bracket : '',
     budget: BUDGETS.includes(x.budget) ? x.budget : '',
     theme: cleanTheme(x.theme),
-    themeName: cleanTheme(x.theme) ? cut(str(x.themeName).replace(/\s+/g, ' ').trim(), 40).trimEnd() : '',
+    themeName: cleanTheme(x.theme) ? cut(str(x.themeName).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim(), 40).trimEnd() : '',
   };
 }
 
-// The direction's name for a line about the deck: '' for all decks or when it is not known.
+// The direction's name for a line about the deck: "All decks" for a deck saved at all decks, '' when it is not known.
 export function directionName(deck) {
+  if (deck?.theme === '') return 'All decks';
   if (!deck?.theme) return '';
   return deck.themeName || deck.theme.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
