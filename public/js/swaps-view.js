@@ -255,8 +255,8 @@ function row(s, seen = null) {
       <p class="swap-meta dots">${dots(meta)}</p>
       ${s.side ? '<span class="swap-flag">In your sideboard</span>' : ''}${s.lessPlayed ? '<span class="swap-flag">Less played</span>' : ''}
     </div>
-    <button type="button" class="swap-btn" data-act="${act}" data-name="${esc(s.name)}"
-      aria-label="${act === 'keep' ? `Keep ${esc(s.name)}: do not offer it as a cut` : `Skip ${esc(s.name)}: do not offer it again`}">${act === 'keep' ? 'Keep' : 'Skip'}</button>
+    ${s.dup ? '<span class="swap-btn swap-one">One copy stays</span>' : `<button type="button" class="swap-btn" data-act="${act}" data-name="${esc(s.name)}"
+      aria-label="${act === 'keep' ? `Keep ${esc(s.name)}: do not offer it as a cut` : `Skip ${esc(s.name)}: do not offer it again`}">${act === 'keep' ? 'Keep' : 'Skip'}</button>`}
     <div class="swap-why">
       ${lead ? `<p>${esc(lead)}</p>` : ''}
       ${more.length || text ? `<details class="swap-text"><summary>${more.length ? 'More, and card text' : 'Card text'}</summary>${more.map(w => `<p class="swap-back">${esc(w)}</p>`).join('')}${text ? `<p class="swap-oracle">${esc(text)}</p>` : ''}</details>` : ''}
@@ -295,7 +295,7 @@ function hiddenButton(r) {
   const m = memory();
   const said = [m.keep.length ? `Kept: ${m.keep.join(', ')}.` : '', m.skip.length ? `Skipped: ${m.skip.join(', ')}.` : ''].filter(Boolean).join(' ');
   const one = m.keep.length + m.skip.length === 1 ? (m.keep[0] || m.skip[0]) : '';
-  return `${said ? `<span class="note swap-kept">${esc(said)}</span>` : ''}<button type="button" class="btn small line" id="swapsBack">Bring back ${one ? esc(one) : plural(n, 'hidden card')}</button>`;
+  return `${said ? `<span class="note swap-kept">${esc(said)}</span>` : ''}<button type="button" class="btn small line" id="swapsBack">${one ? `Undo ${m.keep.length ? 'Keep' : 'Skip'} on ${esc(one)}` : `Undo ${plural(n, 'Keep or Skip', 'Keeps and Skips')}`}</button>`;
 }
 
 const NOTE = '<p class="note swap-note">Roles come from rules text, so read a card before you swap it. EDHREC\'s numbers set the averages and the order; they are never the reason on their own.</p>';

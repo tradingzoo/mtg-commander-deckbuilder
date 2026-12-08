@@ -809,7 +809,7 @@ test('over size with nothing that can go: the line says so, and never blames the
   assert.equal(r.stop, 'size');
   assert.deepEqual(leftoverLines(r), [
     'Still short: Ramp (2 more). Your list is over 10, so nothing comes in until a card goes. Cards that would fill it are below: you pick what goes.',
-    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself. Or tap Bring back and the app cuts again.',
+    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself. Or tap Undo and the app cuts again.',
   ]);
   assert.ok(!leftoverLines(r).some(l => /hold no card/.test(l)));
   // Every card has a reason to stay: Lightning Bolt is the only answer (the answers rule holds it), Sol Ring the only
@@ -1009,12 +1009,13 @@ test('a second copy of a non-basic card goes first, at any size, and says why', 
   assert.ok(!swaps({ ...O, main: ['8 Mountain', '1 Sol Ring', '1 Lightning Bolt', '1 Mind Stone'] }).cuts.some(c => c.dup));
 });
 
-test('a doubled card the player kept stays, and a doubled name the app cannot find does not break the block', () => {
+test('a doubled card\'s extra copy goes even when the card is kept (one copy stays), and a doubled name the app cannot find does not break the block', () => {
   const O = { identity: ['R'], target: 10, avg: ['6 Mountain', '1 Sol Ring', '1 Mind Stone', '1 Arcane Signet', '1 Lightning Bolt'],
     main: ['6 Mountain', '1 Sol Ring', '1 Lightning Bolt', '2 Lightning Greaves', '1 Mind Stone'] };
-  // Keep on the extra copy: it is no longer cut.
+  // Keep leaves the card in the deck: one copy stays, the extra copy still goes (two would be an illegal list).
   const kept = swaps({ ...O, keep: ['Lightning Greaves'] });
-  assert.ok(!kept.cuts.some(c => c.name === 'Lightning Greaves'), names(kept.cuts).join(', '));
+  const g = kept.cuts.find(c => c.name === 'Lightning Greaves');
+  assert.ok(g && g.dup && g.qty === 1, names(kept.cuts).join(', '));
   // Two copies of a name with no card behind it: no error, and it is not cut as a copy.
   const unknown = swaps({ ...O, main: ['6 Mountain', '1 Sol Ring', '1 Lightning Bolt', '1 Lightning Greaves', '1 Mind Stone', '2 Qwxzy Plonkbeard'] });
   assert.ok(!unknown.cuts.some(c => c.dup), names(unknown.cuts).join(', '));
@@ -1186,7 +1187,7 @@ test('over size with nothing that stands out: the top Could go card is cut, says
   if (names(r.cuts).includes('Esper Sentinel')) {
     const c = r.cuts.find(x => x.name === 'Esper Sentinel');
     assert.equal(r.after, 10);
-    assert.match(c.why[0], /Keep brings it back/);
+    assert.match(c.why[0], /Keep leaves it in/);
     const k = swaps({ ...base, keep: [...base.keep, 'Esper Sentinel'] });
     assert.ok(!names(k.cuts).includes('Esper Sentinel'), names(k.cuts).join(', '));
   } else {
@@ -1209,7 +1210,7 @@ test('over size when only weakest-reason cards are left: the top one is cut too,
     assert.equal(r.after, 10, `cuts ${names(r.cuts).join(', ')}; could go ${r.couldGo.map(x => x.name).join(', ')}`);
     const c = r.cuts.find(x => x.name === 'Esper Sentinel');
     assert.ok(c, names(r.cuts).join(', '));
-    assert.match(c.why[0], /Keep brings it back\./);
+    assert.match(c.why[0], /Keep leaves it in\./);
   } finally { CARD_MAP.delete('esper sentinel'); }
 });
 
@@ -1271,7 +1272,7 @@ test('after Keep on an automatic cut, the app cuts the next card, and the Cut he
     const r2 = swaps({ ...base, keep: [...base.keep, first.name] });
     assert.equal(r2.after, 11, `after Keep on ${first.name}: cuts ${names(r2.cuts).join(', ')}; ${leftoverLines(r2).join(' ')}`);
     assert.ok(!names(r2.cuts).includes(first.name));
-    for (const c of r2.cuts) assert.match(c.why[0], /Keep brings it back\./);
+    for (const c of r2.cuts) assert.match(c.why[0], /Keep leaves it in\./);
   } finally { CARD_MAP.delete('esper sentinel'); }
 });
 
@@ -1324,4 +1325,21 @@ test('plan quote: a trigger line before a keyword line (a Sword\'s combat-damage
   const sword = { name: 'Sword of Feast and Famine', type_line: 'Artifact — Equipment', mana_cost: '{3}', cmc: 3,
     oracle_text: 'Equipped creature gets +2/+2 and has protection from black and from green.\nWhenever equipped creature deals combat damage to a player, that player discards a card and you untap all lands you control.\nEquip {2}' };
   assert.match(planSentence(sword, 'equipment'), /^Whenever equipped creature deals combat damage/);
+});
+
+test('a creature on a Creature row says its body (Bombur, Gentle Dreamer: a 3-mana 5/3 whose other line is a drawback)', () => {
+  const s = slim({ name: 'Bombur, Gentle Dreamer', type_line: 'Legendary Creature — Dwarf Bard', mana_cost: '{2}{W}', cmc: 3, power: '5', toughness: '3',
+    oracle_text: "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nBombur doesn't untap during your untap step unless you have an enduring story." });
+  assert.equal(s.power, '5');
+  assert.equal(s.toughness, '3');
+  CARD_MAP.set('bombur, gentle dreamer', s);
+  try {
+    const r = swaps({ identity: ['W'], target: 9, commander: 'Dáin of the Ancient Halls',
+      avg: ['5 Plains', '1 Sol Ring', '1 Bombur, Gentle Dreamer', '1 Mind Stone', '1 Thought Vessel'],
+      main: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel'], keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel'],
+      pool: [played('Bombur, Gentle Dreamer', 0.3, 0.2)] });
+    const b = [...r.adds, ...(r.options || []).flatMap(o => o.items)].find(x => x.name === 'Bombur, Gentle Dreamer');
+    assert.ok(b, JSON.stringify(r.gaps));
+    assert.match(b.why[0], /^A 3-mana 5\/3 creature: "Storied/);
+  } finally { CARD_MAP.delete('bombur, gentle dreamer'); }
 });

@@ -675,6 +675,7 @@ footer a { color: var(--brand-2); }
   .swap-flag + .swap-flag { margin-left: .35rem; }
   .swap-btn { min-height: 44px; min-width: 4.2rem; padding: 0 .95rem; border-radius: 999px; border: 1.5px solid var(--brand-2); background: transparent; color: var(--brand); font: 700 .88rem/1 var(--f-body); cursor: pointer; }
   .swap-btn:hover { background: var(--bg); }
+  .swap-btn.swap-one { display: inline-flex; align-items: center; border-style: dashed; color: var(--muted); cursor: default; font-weight: 600; }
   .swap-why { grid-column: 2 / -1; display: grid; gap: .3rem; min-width: 0; font-size: .9rem; line-height: 1.45; text-wrap: pretty; }
   .swap-back { font-size: .8rem; color: var(--muted); }
   .swap-text summary { position: relative; cursor: pointer; color: var(--brand-2); font-weight: 600; font-size: .85rem; }
