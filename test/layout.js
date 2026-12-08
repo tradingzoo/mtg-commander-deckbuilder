@@ -32,7 +32,10 @@ const spill = (p, w) => p.evaluate((w) => [...document.querySelectorAll('body *'
 // True when the page is wider than the screen (it would scroll sideways).
 const wide = (p, w) => p.evaluate((w) => document.documentElement.scrollWidth > w + 1, w);
 // Links whose tap area is under 40 px tall: tested by asking the page what sits 19 px above and below the middle.
-const smallTaps = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter(el => {
+// In the app look a loading panel covers the page while a search finishes; measure once it has gone.
+const settled = (p) => p.waitForFunction(() => !document.querySelector('.afx-load:not([hidden])'), null, { timeout: 5000 }).catch(() => {});
+const smallTaps = async (p, sel) => { await settled(p); return taps(p, sel); };
+const taps = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter(el => {
   if (!el.getBoundingClientRect().width) return false;
   el.scrollIntoView({ block: 'center', behavior: 'instant' });   // elementFromPoint only sees what is on screen
   const r = el.getBoundingClientRect();
@@ -62,6 +65,20 @@ const dark = (p, sels) => p.evaluate((sels) => sels.filter(sel => {
   for (let n = el; n; n = n.parentElement) { const cs = getComputedStyle(n); const l = lum(cs.backgroundColor); if (l != null) return l < 170; if (cs.backgroundImage !== 'none') return false; }
   return false;
 }), sels);
+// The app look (zac, 8 Dec 2026: "Full app look on the website too") is dark glass, so there the rule is readable
+// text, not a light background: each part's text against the first solid background behind it, 4.5:1 or more.
+const lowContrast = (p, sels) => p.evaluate((sels) => sels.filter(sel => {
+  const el = document.querySelector(sel); if (!el) return false;
+  const rgb = (c) => { const m = c.match(/[\d.]+/g); return m ? m.map(Number) : null; };
+  const L = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const fg = rgb(getComputedStyle(el).color);
+  for (let n = el; n; n = n.parentElement) {
+    const cs = getComputedStyle(n); const bg = rgb(cs.backgroundColor);
+    if (bg && (bg[3] === undefined || bg[3] >= 0.5)) { const [a, b] = [L(fg), L(bg)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05) < 4.5; }
+    if (cs.backgroundImage !== 'none') return false;   // a picture or gradient: the contrast tool checks those
+  }
+  return false;
+}), sels);
 const browser = await chromium.launch();
 try {
   for (const [w, h] of SIZES) {
@@ -72,11 +89,27 @@ try {
     const p = await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
     p.on('pageerror', e => fails.push(`${tag}: script error: ${e.message}`));
     try {
-      await p.goto(`http://localhost:${PORT}/`);
-      const dk = await dark(p, ['header.top', 'footer', 'form.quick']);
-      if (dk.length) fails.push(`${tag} dark where light mode wants light: ${dk.join(', ')}`);
+      // The plain website look (?app=0) keeps zac's light-mode rule: light header, footer and search form, dark hero text.
+      const web = await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
+      await web.goto(`http://localhost:${PORT}/?app=0`);
+      const dk = await dark(web, ['header.top', 'footer', 'form.quick']);
+      if (dk.length) fails.push(`${tag} website look dark where light mode wants light: ${dk.join(', ')}`);
       // The hero is a gradient, so check its text instead: light text means a dark band.
-      if (await p.$eval('.hero', el => { const [r, g, b] = getComputedStyle(el).color.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 128; })) fails.push(`${tag} hero band is dark (light text)`);
+      if (await web.$eval('.hero', el => { const [r, g, b] = getComputedStyle(el).color.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 128; })) fails.push(`${tag} website look hero band is dark (light text)`);
+      // Finder pages, website look: the headline and intro sit on the glass panel, not straight on the photo (8 Dec 2026).
+      for (const pg of ['find.html', 'find-sealed.html', 'find-deals.html']) {
+        await web.goto(`http://localhost:${PORT}/${pg}?app=0`);
+        const onPanel = await web.evaluate(() => { const wr = document.querySelector('.hero .wrap'), c = document.querySelector('.hero .hero-copy'); if (!wr || !c) return true;
+          const b = getComputedStyle(wr, '::before'), row = Number(getComputedStyle(c).gridRowStart);
+          return b.content !== 'none' && Number(b.gridRowStart) <= row && Number(b.gridRowEnd) > row; });
+        if (!onPanel) fails.push(`${tag} website look ${pg}: the headline sits straight on the photo (not on its panel)`);
+      }
+      await web.close();
+      // Everyone else gets the app look by default.
+      await p.goto(`http://localhost:${PORT}/`);
+      if (!(await p.evaluate(() => document.documentElement.classList.contains('in-app')))) fails.push(`${tag} the home page does not open in the app look`);
+      const lc = await lowContrast(p, ['header.top', 'footer', 'form.quick', '.hero h1']);
+      if (lc.length) fails.push(`${tag} app look text hard to read (under 4.5:1): ${lc.join(', ')}`);
       if ((await spill(p, w)).length) fails.push(`${tag} home spills: ${(await spill(p, w)).join(', ')}`);
       // The header's section links lead nowhere until there are results, so they stay hidden until then.
       if (await p.locator('nav.links').isVisible()) fails.push(`${tag} header section links show before a search`);
@@ -260,7 +293,13 @@ try {
       if (w >= 800 && !(await p.locator('nav.links').isVisible())) fails.push(`${tag} header section links missing after a search`);
       const overlap = await p.evaluate(() => { const b = document.querySelector('header.top .brand').getBoundingClientRect(); const n = document.querySelector('nav.links'); if (!n.offsetParent) return 0; const r = n.getBoundingClientRect(); const pill = document.querySelector('.hdr-pill').getBoundingClientRect(); return Math.max(b.right - r.left, r.right - pill.left, 0); });
       if (overlap > 0) fails.push(`${tag} header words overlap by ${Math.round(overlap)} px`);
-      const navTaps = await smallTaps(p, 'header.top a, .mbar a');   // the phone bar's "Brackets" button too
+      const navTaps = await smallTaps(p, 'header.top a');
+      // In the app look the phone bar steps aside while the search form is on screen; check it where it shows, down in the
+      // results (checking the header can scroll back up to it on short screens).
+      await p.evaluate(() => { document.querySelector('#breakdown')?.scrollIntoView({ block: 'start', behavior: 'instant' }); });
+      await p.waitForFunction(() => !document.documentElement.classList.contains('search-in-view'), null, { timeout: 2000 }).catch(() => {});
+      await p.waitForFunction(() => { const b = document.querySelector('.mbar'); return !b || !b.offsetParent || getComputedStyle(b).opacity === '1'; }, null, { timeout: 2000 }).catch(() => {});
+      navTaps.push(...await taps(p, '.mbar a'));   // the phone bar's "Brackets" button   // the phone bar's "Brackets" button too
       if (navTaps.length) fails.push(`${tag} header or phone bar small tap areas after a search: ${navTaps.join(', ')}`);
       await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp');
       await p.click('#compare');
@@ -383,6 +422,10 @@ try {
       await p.waitForSelector('#results:not([hidden]) .store', { timeout: 5000 });
       const fsp = await spill(p, w);
       if (fsp.length) fails.push(`${tag} finder results spill: ${fsp.join(', ')}`);
+      // "Prices to compare" is one card: its store list and note are not boxed again inside it (8 Dec 2026), and no
+      // words touch the card's sides.
+      const boxed = await p.$$eval('#onlineList > *', els => els.filter(e => parseFloat(getComputedStyle(e).borderTopWidth) > 0).map(e => e.tagName + '.' + e.className));
+      if (boxed.length) fails.push(`${tag} finder price list boxed inside its card: ${boxed.join(', ')}`);
       const ftaps = await smallTaps(p, 'header.top a, .rswitch button, .store > a.note');
       if (ftaps.length) fails.push(`${tag} finder small tap areas: ${ftaps.join(', ')}`);
       await p.waitForTimeout(700); // let the fade-in finish
@@ -418,8 +461,17 @@ try {
       await p.waitForSelector('.panel');
       // Upright, long names and commanders wrap whole instead of ending in "…" (a phone held sideways keeps one line).
       if (h >= 500) { const cutNames = await p.$$eval('.who .nm, .who .cmd', els => els.filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)); if (cutNames.length) fails.push(`${tag} tracker names cut: ${cutNames.join(', ')}`); }
-      const tdk = await dark(p, ['body', '.center']);
-      if (tdk.length) fails.push(`${tag} tracker dark where light mode wants light: ${tdk.join(', ')}`);
+      const tlc = await lowContrast(p, ['.center', '.who .nm']);
+      if (tlc.length) fails.push(`${tag} tracker text hard to read in the app look (under 4.5:1): ${tlc.join(', ')}`);
+      { // the plain website look keeps the light tracker
+        const web = await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
+        await web.goto(`http://localhost:${PORT}/tracker.html?app=0`);
+        await web.evaluate(() => localStorage.clear()); await web.reload();
+        await web.click('#start'); await web.waitForSelector('.panel');
+        const tdk = await dark(web, ['body', '.center']);
+        if (tdk.length) fails.push(`${tag} tracker website look dark where light mode wants light: ${tdk.join(', ')}`);
+        await web.close();
+      }
       const tsp = await spill(p, w);
       if (tsp.length) fails.push(`${tag} tracker table spills: ${tsp.join(', ')}`);
       const over = await p.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1);
