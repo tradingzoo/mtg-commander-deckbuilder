@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Wishlist · Commander Deckbuilder</title>
+  <meta name="description" content="Cards you want, with the cheapest copy in stock at Bangkok or Brisbane stores and the alt-art copies beside it.">
+  <meta name="theme-color" content="#fbfaf7">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Figtree:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/wishlist.css">
+</head>
+<body class="wishpage">
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="17" height="24" rx="3" fill="#c08a2a"/><rect x="10" y="6" width="17" height="24" rx="3" fill="#f2f1ec" stroke="#0f1a16" stroke-width="1.5"/></svg>
+        Commander Deckbuilder
+      </a>
+      <a class="hdr-pill" href="/find.html" data-keep-region>Find a card</a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <div class="rswitch" role="group" aria-label="Which stores">
+          <button type="button" value="th" aria-pressed="true">Thailand</button>
+          <button type="button" value="au" aria-pressed="false">Brisbane</button>
+        </div>
+        <p class="eyebrow">Wishlist · <span data-r="th">Thai stores</span><span data-r="au" hidden>Brisbane &amp; Queensland stores</span></p>
+        <h1>Your wishlist</h1>
+        <p class="lede">Each card shows its cheapest copy in stock<span data-r="th"> at the Bangkok stores and Nox TCG</span><span data-r="au" hidden> around Brisbane</span>, with the alt-art copies beside it. Tick the box on any card in the <a href="/">deckbuilder</a> to add it, or add cards here.</p>
+      </div>
+      <form id="wishAdd" class="quick" autocomplete="off">
+        <label class="wide">Add a card
+          <input id="wishInput" name="card" list="wishSuggest" placeholder="Sol Ring" required>
+        </label>
+        <datalist id="wishSuggest"></datalist>
+        <button type="submit" id="wishAddGo" class="btn">Add to wishlist</button>
+      </form>
+      <details id="wishPasteBox" class="wpaste">
+        <summary>Paste a list of cards</summary>
+        <label for="wishText">One card per line. Moxfield, Arena and "1x Name (SET) 123" lists all work.</label>
+        <textarea id="wishText" rows="6" placeholder="1 Sol Ring&#10;1 Smothering Tithe&#10;1 Skullclamp"></textarea>
+        <button type="button" id="wishPasteGo" class="btn dark small">Add these cards</button>
+      </details>
+      <p id="wishStatus" class="status" role="status"></p>
+    </div>
+  </section>
+
+  <section id="wishOut" class="tight">
+    <div class="wrap stack">
+      <div id="wishUndo" class="wundo" hidden><span></span> <button type="button" class="linkbtn">Undo</button></div>
+      <div id="wishSummary" class="card wsum" hidden>
+        <p class="wtotal"></p>
+        <p class="wmeta muted"></p>
+        <p class="wprog" role="status" hidden></p>
+        <div class="btnrow">
+          <button type="button" id="wishCheck" class="btn dark small">Check prices again</button>
+          <button type="button" id="wishCopy" class="btn small">Copy the card names</button>
+        </div>
+        <textarea id="wishCopyText" class="wcopytext" rows="4" hidden aria-label="Card names to copy"></textarea>
+      </div>
+      <div id="wishEmpty" class="card wempty" hidden>
+        <h2>No cards yet</h2>
+        <p>Tick the box in the top corner of any card in the <a href="/">deckbuilder</a> (hidden gems, cards you love, the core, cut and add, the card lists), or type a card above.</p>
+      </div>
+      <ul id="wishList" class="wlist"></ul>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <p>Your wishlist is saved in this browser on this device only. Stock and prices come from each store's public search page through the <a href="/find.html" data-keep-region>card finder</a>, checked at most once every 30 minutes per card; stock moves fast, so the store's page has the final word. Alt-art versions are read from the store's own titles, and from <a href="https://scryfall.com">Scryfall</a> when a store gives only a set and number.
+      Currency conversion from <a href="https://www.exchangerate-api.com">ExchangeRate-API</a>. Not affiliated with Wizards of the Coast or any store.</p>
+    </div>
+  </footer>
+
+  <script type="module" src="/js/wishlist.js"></script>
+</body>
+</html>

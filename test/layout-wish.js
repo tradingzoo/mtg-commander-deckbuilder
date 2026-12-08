@@ -1,0 +1,257 @@
+// WISHLIST BOT: runs the app on mock data and uses the wishlist the way a person would. On the deckbuilder:
+// a tick box in the top-right corner of every kind of card tile (hidden gems, gem ideas, the commander, cards that
+// define a direction, a loved card and the cards linked to it, Build the core, the card lists in the breakdown,
+// combos), never over the card's name, at least 44 px to tap; ticking one ticks every box for that card and
+// counts in the header. On the Wishlist page: the ticked cards are listed, a typed card shows its cheapest copy
+// with the alt-art copies beside it, a card nobody stocks says so, paste adds several, Remove and Undo work,
+// the Brisbane switch re-checks, and nothing scrolls sideways or prints a script error.
+// Run: npm run test:wish   (needs Playwright + Chromium; screenshots go to test/out/)
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = fileURLToPath(new URL('..', import.meta.url));
+const out = fileURLToPath(new URL('./out/', import.meta.url));
+mkdirSync(out, { recursive: true });
+const PORT = 3458;
+const BASE = `http://localhost:${PORT}`;
+const ALL_SIZES = [[320, 568], [375, 812], [412, 915], [975, 800], [1366, 768]];
+const SIZES = process.env.ONLY ? ALL_SIZES.filter(([w, h]) => process.env.ONLY.split(',').includes(`${w}x${h}`)) : ALL_SIZES;
+const DEEP = new Set(['375x812', '1366x768']);   // every section at one phone and one laptop size
+
+const answers = () => fetch(`${BASE}/`).then(r => r.ok, () => false);
+if (await answers()) throw new Error(`port ${PORT} is already in use by another server`);
+const server = spawn(process.execPath, ['server.js', '--mock'], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+for (let i = 0; !(await answers()); i++) {
+  if (i >= 60) { server.kill(); throw new Error('the test-data server did not start'); }
+  await new Promise(r => setTimeout(r, 250));
+}
+
+const wide = (p, w) => p.evaluate((w) => document.documentElement.scrollWidth > w + 1, w);
+
+// Every box in `scope`: where it sits in its tile, whether it covers the name, and its tap size.
+const boxes = (p, scope, nameSel) => p.evaluate(([scope, nameSel]) => [...document.querySelectorAll(`${scope} .wish-mark`)].map(m => {
+  const host = m.parentElement;
+  const r = m.getBoundingClientRect(), h = host.getBoundingClientRect();
+  const nameEl = nameSel ? host.querySelector(nameSel) : null;
+  const n = nameEl ? nameEl.getBoundingClientRect() : null;
+  // The words of the name, not its box: a line of text that ends before the tick box is fine.
+  let covers = false;
+  if (nameEl) {
+    const range = document.createRange(); range.selectNodeContents(nameEl);
+    covers = [...range.getClientRects()].some(t => t.width && t.right > r.left + 4 && t.left < r.right - 4 && t.bottom > r.top + 4 && t.top < r.bottom - 4);
+  }
+  return {
+    card: m.querySelector('input').dataset.card,
+    w: Math.round(r.width), h: Math.round(r.height),
+    right: Math.round(h.right - r.right), top: Math.round(r.top - h.top),
+    covers, hasName: !!n,
+    hidden: !r.width,
+  };
+}), [scope, nameSel]);
+
+const fails = [];
+const browser = await chromium.launch();
+try {
+  for (const [w, h] of SIZES) {
+    const tag = `${w}x${h}`;
+    const deep = DEEP.has(tag);
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' });
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('dialog', d => { errors.push('a pop-up opened: ' + d.message()); d.dismiss(); });
+    const step = (msg) => console.log(`  ${tag} ${msg} (problems so far: ${fails.length})`);
+    const checkBoxes = async (label, scope, nameSel, { corner = true, min = 1 } = {}) => {
+      const list = (await boxes(p, scope, nameSel)).filter(b => !b.hidden);
+      if (list.length < min) { fails.push(`${tag} ${label}: ${list.length} tick boxes, expected at least ${min}`); return list; }
+      for (const b of list) {
+        if (b.w < 44 || b.h < 44) fails.push(`${tag} ${label}: the box for ${b.card} is ${b.w}x${b.h} px to tap (under 44)`);
+        if (corner && (b.right > 8 || b.top > 8)) fails.push(`${tag} ${label}: the box for ${b.card} is not in the top-right corner (${b.right} px from the right, ${b.top} px from the top)`);
+        if (b.covers) fails.push(`${tag} ${label}: the box for ${b.card} covers the card's name`);
+        if (nameSel && !b.hasName) fails.push(`${tag} ${label}: a box sits in a tile with no name`);
+      }
+      step(`${label}: ${list.length} boxes looked at`);
+      return list;
+    };
+    try {
+      // ---------- deckbuilder ----------
+      await p.goto(BASE + '/', { waitUntil: 'networkidle' });
+      if ((await p.textContent('#wishCount')).trim() !== '0') fails.push(`${tag} the header count is not 0 on a first visit`);
+      if (await wide(p, w)) fails.push(`${tag} home: the page scrolls sideways (header with the Wishlist link)`);
+      const brand = await p.evaluate(() => { const b = document.querySelector('header.top .brand'); return b.scrollWidth - b.clientWidth; });
+      if (brand > 1) fails.push(`${tag} home: the brand name is cut off by ${brand} px`);
+      const link = await p.evaluate(() => { const r = document.querySelector('#wishLink').getBoundingClientRect(); return { w: r.width, h: r.height }; });
+      if (!link.w) fails.push(`${tag} home: the Wishlist link is not shown`);
+
+      await p.fill('#commander', 'Krenko, Mob Boss');
+      await p.click('#go');
+      await p.waitForFunction(() => !document.querySelector('#go').disabled && !document.querySelector('#results').hidden, null, { timeout: 20000 });
+      await p.waitForSelector('#gemsList .wish-mark', { timeout: 10000 }).catch(() => {});
+      const gems = await checkBoxes('hidden gems', '#gemsList > li', 'h3');
+      await checkBoxes('gem ideas', '.ltiles.ideas li', '.tname', { min: deep ? 1 : 0 });
+      await checkBoxes('commander', '#cmdr', 'h2');
+
+      // Tick the first gem: every box for that card ticks, the header counts it, a short note says so.
+      const first = gems[0]?.card;
+      if (first) {
+        await p.locator('#gemsList > li .wish-mark input').first().check();
+        await p.waitForTimeout(150);
+        if ((await p.textContent('#wishCount')).trim() !== '1') fails.push(`${tag} after ticking ${first} the header count is ${await p.textContent('#wishCount')}, not 1`);
+        if (!(await p.locator('#wishToast').isVisible())) fails.push(`${tag} no note after ticking ${first}`);
+        const toastSpill = await p.evaluate((w) => { const r = document.querySelector('#wishToast').getBoundingClientRect(); return r.left < 0 || r.right > w; }, w);
+        if (toastSpill) fails.push(`${tag} the note after a tick spills off the screen`);
+        const same = await p.$$eval('input.wish-box', (els, n) => els.filter(e => e.dataset.card.toLowerCase() === n.toLowerCase()).map(e => e.checked), first);
+        if (!same.length || same.some(x => !x)) fails.push(`${tag} not every box for ${first} ticked together`);
+        await p.evaluate(() => document.querySelector('#gems').scrollIntoView());
+        await p.screenshot({ path: `${out}wish-${tag}-gems.png` });
+        // Untick and tick again: off the list, then back.
+        await p.locator('#gemsList > li .wish-mark input').first().uncheck();
+        if ((await p.textContent('#wishCount')).trim() !== '0') fails.push(`${tag} unticking ${first} did not take it off the list`);
+        await p.locator('#gemsList > li .wish-mark input').first().check();
+      }
+      // The tick survives a redraw: Show more gems redraws the list.
+      if (await p.locator('#gemsMore').isVisible()) {
+        await p.click('#gemsMore');
+        await p.waitForTimeout(200);
+        const still = await p.$$eval('#gemsList input.wish-box', (els, n) => els.find(e => e.dataset.card === n)?.checked, first);
+        if (!still) fails.push(`${tag} the tick on ${first} was lost when the gem list was redrawn`);
+      }
+
+      if (deep) {
+        // A direction: cards that define it.
+        const chip = p.locator('#dirChips .chip').nth(1);
+        if (await chip.count()) {
+          await chip.click();
+          await p.waitForFunction(() => !document.querySelector('#go').disabled && document.querySelector('#dirInfo .defgrid, #dirInfo .note'), null, { timeout: 20000 }).catch(() => {});
+          await p.waitForTimeout(300);
+          if (await p.locator('.defgrid li').count()) await checkBoxes('cards that define the direction', '.defgrid li', ':scope > span:not(.noimg)');
+          else step('no defining cards in this direction (mock data)');
+        }
+        // A loved card (from the ideas), its panel and the cards linked to it.
+        const idea = p.locator('.ltiles.ideas button[data-idea]').first();
+        if (await idea.count()) {
+          await idea.click();
+          await p.waitForSelector('.lovepanel', { timeout: 15000 }).catch(() => {});
+          await p.waitForTimeout(1500);
+          await checkBoxes('loved card panel', '.lovepanel .lovetext', 'h3');
+          await checkBoxes('cards linked to a loved card', '.lovepanel .ltiles li', '.tname', { min: 0 });
+        }
+        // Build the core: one box per row, on the right.
+        await p.click('#coreGo');
+        await p.waitForSelector('#coreList li .wish-mark', { timeout: 20000 }).catch(() => {});
+        await checkBoxes('Build the core list', '#coreList li', 'a, b', { corner: false });
+        const coreNames = await p.$$eval('#coreList li input.wish-box', els => els.map(e => e.dataset.card));
+        if (coreNames.some(n => /^\d/.test(n) && !/^\d+ ?[a-z]/i.test(n))) fails.push(`${tag} a core box kept the count in its name: ${coreNames.find(n => /^\d/.test(n))}`);
+        // A breakdown row's card list.
+        await p.locator('#table button.rowbtn').first().click();
+        await p.waitForSelector('tr.cards li .wish-mark', { timeout: 5000 }).catch(() => {});
+        await checkBoxes('breakdown card list', 'tr.cards li', null, { corner: false });
+        const listNames = await p.$$eval('tr.cards li input.wish-box', els => els.map(e => e.dataset.card));
+        if (listNames.some(n => /^\d+×/.test(n) || /Wishlist:/.test(n))) fails.push(`${tag} a card-list box read a wrong name: ${listNames.find(n => /^\d+×|Wishlist:/.test(n))}`);
+        // Combos on a pasted deck.
+        await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 The Reaver Cleaver\n1 Aggravated Assault\n1 Sol Ring\n35 Mountain');
+        await p.click('#combosGo');
+        await p.waitForSelector('.combo figure .wish-mark', { timeout: 15000 }).catch(() => {});
+        await checkBoxes('combo pictures', '.combo figure', null);
+        if (await wide(p, w)) fails.push(`${tag} deckbuilder with every section open: the page scrolls sideways`);
+        await p.screenshot({ path: `${out}wish-${tag}-deckbuilder-full.png`, fullPage: true });
+        // An imported deck's pictures (Archidekt link).
+        await p.fill('#commander', 'https://archidekt.com/decks/1727139/tnt');
+        await p.click('#go');
+        await p.waitForSelector('#deckPics figure .wish-mark', { timeout: 20000 }).catch(() => {});
+        await checkBoxes('imported deck pictures', '#deckPics figure', null);
+      }
+      const ticked = Number((await p.textContent('#wishCount')).trim());
+
+      // ---------- Wishlist page ----------
+      await p.click('#wishLink');
+      await p.waitForURL(/wishlist\.html/);
+      await p.waitForFunction(() => !document.querySelector('#wishList li[data-state="loading"]'), null, { timeout: 30000 }).catch(() => {});
+      const rows = await p.locator('#wishList > li.wrow').count();
+      if (rows !== ticked) fails.push(`${tag} the wishlist page lists ${rows} cards; ${ticked} were ticked`);
+      // A typed card the mock stores have: cheapest copy plus alt arts.
+      await p.fill('#wishInput', 'gimli of the glittering caves');
+      await p.click('#wishAddGo');
+      await p.waitForFunction(() => { const li = document.querySelector('#wishList > li.wrow'); return li && li.dataset.state !== 'loading'; }, null, { timeout: 30000 }).catch(() => {});
+      const top = p.locator('#wishList > li.wrow').first();
+      const topName = (await top.locator('h3').textContent()).trim();
+      if (topName !== 'Gimli of the Glittering Caves') fails.push(`${tag} the typed card shows as "${topName}", not Scryfall's spelling`);
+      if (!(await top.locator('.wcheap, .wcopy').count())) fails.push(`${tag} Gimli shows no cheapest copy`);
+      else {
+        const label = (await top.locator('.wcopy .wlabel').first().textContent()).trim();
+        if (!/^Cheapest copy/.test(label)) fails.push(`${tag} the first copy is labelled "${label}"`);
+        const buy = await top.locator('.wcopy a.wbuy').first().getAttribute('href');
+        if (!/^https:\/\//.test(buy || '')) fails.push(`${tag} Gimli's Buy link is "${buy}"`);
+      }
+      if (!(await top.locator('.walt').count())) fails.push(`${tag} Gimli shows no alt-art copy (the mock stores have an Extended Art copy)`);
+      if (await wide(p, w)) fails.push(`${tag} wishlist page: scrolls sideways`);
+      await p.screenshot({ path: `${out}wish-${tag}-page.png`, fullPage: true });
+
+      // Copy prices side by side on a laptop; under each other on a phone.
+      const side = await top.evaluate((li) => {
+        const c = li.querySelector('.wcopies'), a = li.querySelector('.walts');
+        if (!c || !a) return null;
+        const rc = c.getBoundingClientRect(), ra = a.getBoundingClientRect();
+        return { sideBySide: ra.left >= rc.right - 1 && ra.top < rc.bottom, stacked: ra.top >= rc.bottom - 1 };
+      });
+      if (side && w >= 975 && !side.sideBySide) fails.push(`${tag} the cheapest copy and the alt arts are not side by side`);
+      if (side && w < 760 && !side.stacked) fails.push(`${tag} on a phone the alt arts do not sit under the cheapest copy`);
+      // Taps of 44 px on the page's own controls.
+      const small = await p.evaluate(() => [...document.querySelectorAll('#wishList button, #wishList a, #wishSummary button, #wishPasteBox summary')]
+        .filter(el => el.getBoundingClientRect().width).filter(el => { const r = el.getBoundingClientRect(); return r.height < 43.5; })
+        .map(el => (el.textContent || '').trim().slice(0, 30)));
+      if (small.length) fails.push(`${tag} controls under 44 px tall on the wishlist page: ${[...new Set(small)].slice(0, 4).join(' | ')}`);
+
+      if (deep) {
+        // Paste three cards (one already there, one misspelt section header in between).
+        await p.click('#wishPasteBox summary');
+        await p.fill('#wishText', 'Deck\n1 Sol Ring\n1x Skullclamp (C21) 252\n1 Gimli of the Glittering Caves\n');
+        await p.click('#wishPasteGo');
+        const msg = await p.textContent('#wishStatus');
+        if (!/Added 2 cards\. 1 was already on it\./.test(msg)) fails.push(`${tag} paste said "${msg}"`);
+        await p.waitForFunction(() => !document.querySelector('#wishList li[data-state="loading"]'), null, { timeout: 30000 }).catch(() => {});
+        // A card nobody stocks says so and offers the online price.
+        const none = p.locator('#wishList > li.wrow', { hasText: 'Skullclamp' });
+        if (!(await none.locator('.wnone').count())) fails.push(`${tag} Skullclamp (no store has it in the mock) does not say "Not in stock"`);
+        // Remove and Undo.
+        const before = await p.locator('#wishList > li.wrow').count();
+        await none.locator('button.wremove').click();
+        if (await p.locator('#wishList > li.wrow').count() !== before - 1) fails.push(`${tag} Remove did not take the card off`);
+        await p.click('#wishUndo button');
+        if (await p.locator('#wishList > li.wrow').count() !== before) fails.push(`${tag} Undo did not bring the card back`);
+        // Reload: the list stays.
+        await p.reload({ waitUntil: 'networkidle' });
+        if (await p.locator('#wishList > li.wrow').count() !== before) fails.push(`${tag} the list changed after a reload`);
+        // Brisbane: every card is checked again at the Australian stores.
+        await p.click('.rswitch button[value="au"]');
+        await p.waitForFunction(() => !document.querySelector('#wishList li[data-state="loading"]'), null, { timeout: 30000 }).catch(() => {});
+        const aud = await p.locator('#wishList > li.wrow', { hasText: 'Gimli' }).locator('.wcopy .wprice').first().textContent().catch(() => '');
+        if (!/^A\$/.test(aud.trim())) fails.push(`${tag} Brisbane: Gimli's price reads "${aud}", not in Australian dollars`);
+        if (!/A\$/.test(await p.textContent('#wishSummary .wtotal'))) fails.push(`${tag} Brisbane: the total is not in Australian dollars`);
+        await p.screenshot({ path: `${out}wish-${tag}-page-brisbane.png`, fullPage: true });
+        // Back on the deckbuilder, the ticks made on the page show.
+        await p.goto(BASE + '/', { waitUntil: 'networkidle' });
+        const n = (await p.textContent('#wishCount')).trim();
+        if (n !== String(before)) fails.push(`${tag} the deckbuilder header counts ${n}, the wishlist has ${before}`);
+      }
+      // Empty list state.
+      await p.evaluate(() => localStorage.removeItem('cdb.wish'));
+      await p.goto(BASE + '/wishlist.html', { waitUntil: 'networkidle' });
+      if (!(await p.locator('#wishEmpty').isVisible())) fails.push(`${tag} an empty wishlist does not say how to add cards`);
+      if (deep) await p.screenshot({ path: `${out}wish-${tag}-empty.png` });
+    } catch (e) {
+      fails.push(`${tag} stopped: ${e.message.split('\n')[0]}`);
+    }
+    for (const e of errors) fails.push(`${tag} script error: ${e}`);
+    step('done');
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+  server.kill();
+}
+console.log(fails.length ? 'WISHLIST FAILED:\n  ' + fails.join('\n  ') : `WISHLIST PASSED: ${SIZES.length} sizes, every section at ${[...DEEP].join(' and ')}`);
+process.exit(fails.length ? 1 : 0);
