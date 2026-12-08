@@ -24,7 +24,7 @@ if (!POSTER && innerWidth < 700) [DECK_PAGE && STILL.home, CARD_FINDER && STILL.
 
 function start() {
   root.classList.add('afx-app');
-  livingBg();
+  if (!bgVideo()) livingBg();
   if (CARD_FINDER) { root.classList.add('afx-finder'); heroWords('.hero-finder .lede'); topBand(); finderRing(); foundCard(); }
   else if (FINDER_PAGE) { topBand(); signalReady(); }       // Sealed and Deals: the app look is on, lift the cover
   if (TRACKER_PAGE) { root.classList.add('afx-tracker'); seatCards(); panelArt(); }
@@ -65,6 +65,52 @@ function heroWords(sel = '.hero .lede') {
     more.textContent = open ? 'Less' : 'More';
   });
   lede.after(more);
+}
+
+/* ---------- the 4K video background (zac, 8 Dec 2026: "video 4k effects"): computers only ----------
+ * The app's default background art (fiord at twilight, data-bg "m-twilight") as a 20 s seamless 4K loop, made from the
+ * picture itself and its depth map: drifting mist, churning cloud, rippling water, a slow camera with depth parallax
+ * (tools: the job folder's bgvideo.py). Only on a large screen with a mouse, full motion, no data saver, not a slow link,
+ * and only for that default background. It starts after the page has loaded, so it never slows the first paint, and it
+ * replaces the living background there (one moving layer, not two). Phones, small windows, Motion: calm, reduced motion,
+ * another background, or any error: the living background (or the still picture) as before. */
+const BGV = { bg: 'm-twilight', av1uhd: '/fx/bg-twilight-2160-av1.mp4', hevcuhd: '/fx/bg-twilight-2160-hevc.mp4', av1hd: '/fx/bg-twilight-1080-av1.mp4', h264hd: '/fx/bg-twilight-1080-h264.mp4' };
+const BIG_SCREEN = '(min-width: 1100px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
+function wantsBgVideo() {
+  if (root.getAttribute('data-bg') !== BGV.bg || root.getAttribute('data-motion') === 'calm' || !matchMedia(BIG_SCREEN).matches) return false;
+  const c = navigator.connection;
+  return !(c && (c.saveData || /2g|3g/.test(c.effectiveType || '')));
+}
+function bgVideo() {
+  if (!wantsBgVideo() || document.querySelector('.afx-bgvideo')) return false;
+  const v = document.createElement('video');
+  v.className = 'afx-bgvideo';
+  v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.preload = 'none'; v.disablePictureInPicture = true;
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.tabIndex = -1;
+  const uhd = screen.width * (devicePixelRatio || 1) >= 2560;          // a 4K-class screen gets the 3840 x 2160 file
+  const src = uhd
+    ? [[BGV.av1uhd, 'video/mp4; codecs="av01.0.12M.08"'], [BGV.hevcuhd, 'video/mp4; codecs="hvc1.1.6.L150.B0"'], [BGV.h264hd, 'video/mp4; codecs="avc1.640028"']]
+    : [[BGV.av1hd, 'video/mp4; codecs="av01.0.08M.08"'], [BGV.h264hd, 'video/mp4; codecs="avc1.640028"']];
+  src.forEach(([s, type]) => { const el = document.createElement('source'); el.src = s; el.type = type; v.append(el); });
+  let gaveUp = false;
+  const fallBack = () => { if (gaveUp) return; gaveUp = true; v.remove(); livingBg(); };
+  v.addEventListener('playing', () => v.classList.add('is-on'), { once: true });
+  v.lastElementChild.addEventListener('error', fallBack);                  // no source it can play
+  v.addEventListener('error', fallBack);
+  document.body.prepend(v);
+  const go = () => {
+    v.load();
+    const p = v.play(); if (p && p.catch) p.catch(fallBack);              // autoplay refused: the living background instead
+    setTimeout(() => { if (!v.classList.contains('is-on')) fallBack(); }, 15000);   // too slow a link: give up quietly
+  };
+  const idle = () => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 3000 }) : setTimeout(go, 800));
+  if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
+  // a hidden tab stops decoding; Motion: calm, another background or a smaller window hand back to the living background
+  document.addEventListener('visibilitychange', () => { if (!v.isConnected || gaveUp) return; if (document.hidden) v.pause(); else if (v.classList.contains('is-on') && !v.dataset.held) v.play().catch(() => {}); });
+  const recheck = () => { if (v.isConnected && !gaveUp && !wantsBgVideo()) fallBack(); };
+  new MutationObserver(recheck).observe(root, { attributes: true, attributeFilter: ['data-bg', 'data-motion'] });
+  const mq = matchMedia(BIG_SCREEN); mq.addEventListener && mq.addEventListener('change', recheck);
+  return true;
 }
 
 /* the living background: the page's own background picture with its depth map, gently moving (fx/living-bg.js) */
@@ -160,6 +206,9 @@ async function cardTunnel() {
     tunnel.setPaused(!tunnel.paused);
     pause.setAttribute('aria-pressed', String(tunnel.paused));
     pause.setAttribute('aria-label', tunnel.paused ? 'Play the cards' : 'Pause the cards');
+    // the 4K video background (computers) stops and starts with the cards
+    const v = document.querySelector('.afx-bgvideo');
+    if (v) { v.dataset.held = tunnel.paused ? '1' : ''; if (tunnel.paused) v.pause(); else v.play().catch(() => {}); }
   });
 
   let defaults = [];

@@ -14,6 +14,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  // the computer-only 4K background video streams straight from the network (range requests; far too big to keep offline)
+  if (/\.(mp4|webm)$/i.test(url.pathname)) return;
   // The game tracker is used at the table, often with weak signal: answer from the cache straight away
   // and refresh the cache in the background, so the next launch gets any update.
   if (/^\/(tracker|js\/tracker|icons\/tracker)/.test(url.pathname)) {
