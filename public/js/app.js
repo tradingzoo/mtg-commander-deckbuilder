@@ -936,8 +936,8 @@ function renderLove() {
           const others = elsewhere.filter(o => o !== lshort);
           const why = fit.length ? (others.length ? `They are shown in the ${others.join(' and ')} panel${others.length > 1 ? 's' : ''}.` : 'They are shown in the row above.')
             : labelled.length ? `Every one of them is already common in ${short} decks.`
-              // Only what the search found: it reads rules text, so a card that simply is one of the two can be missed.
-              : `A rules-text search found no card in ${short}'s colours that ties both.`;
+              // Only what the search found (one Scryfall page, most played first).
+              : `A Scryfall search found no card in ${short}'s colours that ties both.`;
           parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><p class="muted">${esc(why)}</p>`);
         }
       }

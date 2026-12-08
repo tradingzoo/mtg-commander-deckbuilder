@@ -62,8 +62,10 @@ test('love: tieWords pairs the commander word with the loved card word', () => {
 });
 
 test('love: tieQuery only builds searches from the fixed word list', () => {
-  assert.equal(tieQuery(['dwarf', 'artifact'], ['R', 'W']), 'id<=rw legal:commander -t:basic (t:dwarf or o:dwarf or o:dwarves) o:artifact');
-  assert.equal(tieQuery(['dwarf', 'artifact'], []), 'id<=c legal:commander -t:basic (t:dwarf or o:dwarf or o:dwarves) o:artifact');
+  assert.equal(tieQuery(['dwarf', 'artifact'], ['R', 'W']), 'id<=rw legal:commander -t:basic (t:dwarf or o:dwarf or o:dwarves) ((o:artifact) or t:artifact)');
+  assert.equal(tieQuery(['dwarf', 'artifact'], []), 'id<=c legal:commander -t:basic (t:dwarf or o:dwarf or o:dwarves) ((o:artifact) or t:artifact)');
+  // A card can tie a word by being one: Squirrel Nest is an enchantment that cares about Squirrels.
+  assert.equal(tieQuery(['squirrel', 'enchantment'], ['B', 'G']), 'id<=bg legal:commander -t:basic (t:squirrel or o:squirrel or o:squirrels) (((o:"enchantment spell" or o:"enchantments you control" or o:"enchantment card")) or t:enchantment)');
   assert.equal(tieQuery(['dwarf', 'o:"anything"'], ['R']), null);
   assert.equal(tieQuery(['__proto__'], ['R']), null);
   assert.equal(tieQuery([], ['R']), null);
@@ -324,7 +326,7 @@ test('love: Aura, graveyard and blink words read real rules text', () => {
   assert.deepEqual(doesWhat(W["Kodama's Reach"]), []);
   // Links read from both cards.
   assert.deepEqual(tieWords(W['Brago, King Eternal'], W.Mulldrifter), ['blink', 'draw']);
-  assert.match(tieQuery(['blink', 'graveyard'], ['W', 'U']), /^id<=wu legal:commander -t:basic \(o:"return it to the battlefield"/);
+  assert.match(tieQuery(['blink', 'graveyard'], ['W', 'U']), /^id<=wu legal:commander -t:basic \(\(\(o:"return it to the battlefield"[^)]*\) -o:transformed\) or \(o:"when ~ enters"/);
   assert.match(tieQuery(['aura'], ['W']), /\(t:aura or o:aura\)/);
   assert.equal(reasonLine(W.Mulldrifter, W['Brago, King Eternal']), 'Mulldrifter is a card with an "enters" effect, and Brago cares about blinking (exile, then return).');
   assert.equal(reasonLine(W.Rancor, W["Light-Paws, Emperor's Voice"]), 'Rancor is an Aura, and Light-Paws cares about Auras.');

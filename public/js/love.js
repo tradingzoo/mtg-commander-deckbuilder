@@ -72,7 +72,7 @@ export const TIE_WORDS = {
   artifact: {
     label: 'artifacts', noun: 'artifacts', a: 'an artifact',
     care: /\bartifacts?\b/i, is: /\bArtifact\b/, has: (c) => /\bArtifact\b/.test(c.type_line || ''),
-    clause: 'o:artifact',
+    clause: 'o:artifact', isClause: 't:artifact',
   },
   spells: {
     label: 'instants and sorceries', noun: 'instants and sorceries', a: 'an instant or sorcery',
@@ -84,7 +84,7 @@ export const TIE_WORDS = {
   enchantment: {
     label: 'enchantments', noun: 'enchantments', a: 'an enchantment',
     care: /\benchantments?\b/i, is: /\bEnchantment\b/, has: (c) => /\bEnchantment\b/.test(c.type_line || ''),
-    clause: '(o:"enchantment spell" or o:"enchantments you control" or o:"enchantment card")',
+    clause: '(o:"enchantment spell" or o:"enchantments you control" or o:"enchantment card")', isClause: 't:enchantment',
   },
   land: {
     label: 'lands', noun: 'lands', a: 'a land',
@@ -120,6 +120,7 @@ export const TIE_WORDS = {
     isCard: (t) => /\bWhen CARDNAME enters\b/.test(t),
     has: (c) => BLINK.test(ownText(c)) || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
     clause: '(o:"return it to the battlefield" or o:"return that card to the battlefield" or o:"return those cards to the battlefield" or o:"return them to the battlefield") -o:transformed',
+    isClause: '(o:"when ~ enters" or o:"when this creature enters")',
   },
   draw: {
     label: 'drawing cards', noun: 'cards that draw', a: 'a card that draws cards',
@@ -258,7 +259,9 @@ export function tieWords(commander, loved) {
 export function tieQuery(words, colours) {
   if (!Array.isArray(words) || !words.length || words.some(w => !Object.hasOwn(TIE_WORDS, w))) return null;
   const id = (colours || []).join('').toLowerCase().replace(/[^wubrg]/g, '') || 'c';
-  return `id<=${id} legal:commander -t:basic ${words.map(w => TIE_WORDS[w].clause).join(' ')}`;
+  // A card ties a word by caring about it (rules text) or by being one (Squirrel Nest is an enchantment).
+  const one = (w) => (TIE_WORDS[w].isClause ? `((${TIE_WORDS[w].clause}) or ${TIE_WORDS[w].isClause})` : TIE_WORDS[w].clause);
+  return `id<=${id} legal:commander -t:basic ${words.map(one).join(' ')}`;
 }
 
 // Colours the card needs that the commander doesn't have, e.g. ['U'].
