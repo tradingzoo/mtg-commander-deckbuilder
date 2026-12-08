@@ -8,7 +8,7 @@ import { TIE_WORDS, tieQuery } from '../public/js/love.js';
 
 const MAX_PLAYED = 600;
 // Scryfall lists the most played first; the page drops those, so it needs the whole first page's worth.
-const MAX_TIES = 60;
+const MAX_TIES = 175;   // one Scryfall page: ordered most played first, so a shorter cut drops the lesser-played cards
 // EDHREC's commander lists and "New ..." lists on a card page are not cards played with it.
 const SKIP_LISTS = /commanders|^new /i;
 

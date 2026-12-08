@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import {
   caresAbout, isWords, tieWords, tieQuery, offColour, colourWords, shortName, whyLine, reasonLine, doesWhat,
-  playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel,
+  playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -18,10 +19,11 @@ const KRENKO = { name: 'Krenko, Mob Boss', type_line: 'Legendary Creature — Go
 test('love: caresAbout and isWords read real rules text', () => {
   const expect = {
     'Dáin of the Ancient Halls': [['dwarf', 'attack'], ['dwarf']],
-    'Craterclaw Colossus': [['artifact'], ['artifact']],
+    // A "When ... enters" effect makes a card worth blinking: it shows in what the card is (for Brago-style commanders).
+    'Craterclaw Colossus': [['artifact'], ['artifact', 'blink']],
     // An Equipment's own "equipped creature" and "Equip" lines are about itself.
-    'Mjölnir, Storm Hammer': [['attack'], ['equipment', 'artifact']],
-    'Cloud, Midgar Mercenary': [['equipment'], ['soldier']],
+    'Mjölnir, Storm Hammer': [['attack'], ['equipment', 'artifact', 'blink']],
+    'Cloud, Midgar Mercenary': [['equipment'], ['soldier', 'blink']],
     'Magda, Brazen Outlaw': [['dwarf', 'dragon', 'treasure'], ['dwarf', 'berserker']],
     // "Sacrifice this artifact" in the ability it gives Treasures is about the Treasure itself.
     'Goldspan Dragon': [['treasure', 'attack'], ['dragon']],
@@ -32,7 +34,7 @@ test('love: caresAbout and isWords read real rules text', () => {
     // Reminder text ("It's an artifact with ...") does not count; the Treasure line itself does.
     'Storm-Kiln Artist': [['treasure', 'artifact', 'spells'], ['dwarf', 'shaman']],
     'Orthion, Hero of Lavabrink': [[], ['soldier']],
-    'Baleful Strix': [[], ['artifact', 'draw']],
+    'Baleful Strix': [[], ['artifact', 'blink', 'draw']],
   };
   for (const [name, [cares, is]] of Object.entries(expect)) {
     assert.deepEqual(caresAbout(C[name]), cares, `${name} cares about`);
@@ -60,8 +62,10 @@ test('love: tieWords pairs the commander word with the loved card word', () => {
 });
 
 test('love: tieQuery only builds searches from the fixed word list', () => {
-  assert.equal(tieQuery(['dwarf', 'artifact'], ['R', 'W']), 'id<=rw legal:commander -t:basic (t:dwarf or o:dwarf or o:dwarves) o:artifact');
-  assert.equal(tieQuery(['dwarf', 'artifact'], []), 'id<=c legal:commander -t:basic (t:dwarf or o:dwarf or o:dwarves) o:artifact');
+  assert.equal(tieQuery(['dwarf', 'artifact'], ['R', 'W']), 'id<=rw legal:commander -t:basic (t:dwarf or o:dwarf or o:dwarves) ((o:artifact) or t:artifact)');
+  assert.equal(tieQuery(['dwarf', 'artifact'], []), 'id<=c legal:commander -t:basic (t:dwarf or o:dwarf or o:dwarves) ((o:artifact) or t:artifact)');
+  // A card can tie a word by being one: Squirrel Nest is an enchantment that cares about Squirrels.
+  assert.equal(tieQuery(['squirrel', 'enchantment'], ['B', 'G']), 'id<=bg legal:commander -t:basic (t:squirrel or o:squirrel or o:squirrels) (((o:"enchantment spell" or o:"enchantments you control" or o:"enchantment card")) or t:enchantment)');
   assert.equal(tieQuery(['dwarf', 'o:"anything"'], ['R']), null);
   assert.equal(tieQuery(['__proto__'], ['R']), null);
   assert.equal(tieQuery([], ['R']), null);
@@ -77,7 +81,7 @@ test('love: reasonLine reads both cards and backs it with the average deck', () 
   ];
   const opts = { commanderShort: 'Dáin', dirLabel: 'Equipment', avgCards };
   assert.equal(reasonLine(C['Craterclaw Colossus'], DAIN, opts), 'Craterclaw Colossus counts your artifacts, and the average Dáin Equipment deck has 19 artifacts.');
-  assert.equal(reasonLine(C['Cloud, Midgar Mercenary'], DAIN, opts), 'Cloud finds you an Equipment and doubles its triggers, and the average Dáin Equipment deck has 12 Equipment.');
+  assert.equal(reasonLine(C['Cloud, Midgar Mercenary'], DAIN, opts), 'Cloud finds you an Equipment and doubles triggers, and the average Dáin Equipment deck has 12 Equipment.');
   assert.equal(reasonLine(C['Mjölnir, Storm Hammer'], DAIN, opts), 'Mjölnir triggers each time the equipped creature attacks, and Dáin wants to attack every turn.');
   assert.equal(reasonLine(C['Magda, Brazen Outlaw'], DAIN, opts), 'Magda is a Dwarf, and Dáin cares about Dwarves; it also makes Treasure.');
   assert.equal(reasonLine(C['Puresteel Paladin'], DAIN, opts), 'Puresteel Paladin rewards each Equipment you play, and the average Dáin Equipment deck has 12 Equipment.');
@@ -278,4 +282,147 @@ test('love: famous commander + card pairs get a true link from the rules text', 
   // "non-Human" is not about Humans.
   const kinnan = LOVE_PAIRS.find(([c]) => /Kinnan/.test(c.name))[0];
   assert.deepEqual(caresAbout(kinnan), ['mana']);
+});
+
+test('love: Aura, graveyard and blink words read real rules text', () => {
+  const W = NEW_WORD_CARDS;
+  const expect = {
+    // [cares about, is]
+    'Muldrotha, the Gravetide': [['graveyard'], ['graveyard']],
+    'Karador, Ghost Chieftain': [['graveyard'], ['spirit', 'graveyard']],
+    "Stitcher's Supplier": [['graveyard', 'death'], ['zombie', 'graveyard', 'blink']],
+    'Eternal Witness': [['graveyard'], ['shaman', 'graveyard', 'blink']],
+    'Brago, King Eternal': [['blink'], ['spirit']],
+    // Two sentences: "Exile another target creature. Return that card to the battlefield ..."
+    'Roon of the Hidden Realm': [['blink'], ['soldier']],
+    // Exiling your own creature and returning it is a blink, not removal.
+    'Ephemerate': [['blink'], ['spells']],
+    "Conjurer's Closet": [['blink'], ['artifact']],
+    'Mulldrifter': [[], ['blink', 'draw']],
+    "Light-Paws, Emperor's Voice": [['aura'], []],
+    // "this Aura" is the card itself, so Rancor does not care about Auras; it is one.
+    'Rancor': [[], ['aura', 'enchantment']],
+    'Animate Dead': [['graveyard'], ['aura', 'enchantment', 'blink']],
+    "Sram, Senior Edificer": [['equipment', 'vehicle', 'aura'], ['dwarf', 'draw']],
+    // "Creatures can't attack you unless ..." is not caring about attacking.
+    'Ghostly Prison': [[], ['enchantment']],
+    "Kodama's Reach": [[], ['spells']],
+  };
+  for (const [name, [cares, is]] of Object.entries(expect)) {
+    assert.deepEqual(caresAbout(W[name]), cares, `${name} cares about`);
+    assert.deepEqual(isWords(W[name]), is, `${name} is`);
+  }
+  assert.equal(TIE_WORDS.graveyard.has(W["Stitcher's Supplier"]), true);
+  assert.equal(TIE_WORDS.graveyard.has(W["Kodama's Reach"]), false);
+  assert.equal(TIE_WORDS.blink.has(W.Mulldrifter), true, 'an "enters" effect is worth blinking');
+  assert.equal(TIE_WORDS.blink.has(W['Ghostly Prison']), false);
+  assert.equal(TIE_WORDS.aura.has(W.Rancor), true);
+  // What a card does, in words that are true of it.
+  assert.deepEqual(doesWhat(W['Ghostly Prison']).map(d => d.phrase), ['makes attacking you cost mana']);
+  assert.deepEqual(doesWhat(W.Propaganda).map(d => d.phrase), ['makes attacking you cost mana']);
+  assert.deepEqual(doesWhat(W.Ephemerate).map(d => d.phrase), ['exiles and returns permanents (blink)']);
+  assert.deepEqual(doesWhat(W['Eternal Witness']).map(d => d.phrase), ['brings cards back from your graveyard']);
+  assert.deepEqual(doesWhat(W["Stitcher's Supplier"]).map(d => d.phrase), ['mills cards']);
+  assert.deepEqual(doesWhat(W["Kodama's Reach"]), []);
+  // Links read from both cards.
+  assert.deepEqual(tieWords(W['Brago, King Eternal'], W.Mulldrifter), ['blink', 'draw']);
+  assert.match(tieQuery(['blink', 'graveyard'], ['W', 'U']), /^id<=wu legal:commander -t:basic \(\(\(o:"return it to the battlefield"[^)]*\) -o:transformed\) or \(o:"when ~ enters"/);
+  assert.match(tieQuery(['aura'], ['W']), /\(t:aura or o:aura\)/);
+  assert.equal(reasonLine(W.Mulldrifter, W['Brago, King Eternal']), 'Mulldrifter is a card with an "enters" effect, and Brago cares about blinking (exile, then return).');
+  assert.equal(reasonLine(W.Rancor, W["Light-Paws, Emperor's Voice"]), 'Rancor is an Aura, and Light-Paws cares about Auras.');
+  assert.match(reasonLine(W['Eternal Witness'], W['Muldrotha, the Gravetide']), /^Eternal Witness is a card that fills or uses your graveyard, and Muldrotha cares about your graveyard/);
+  // Supporting cards: a blink card blinks the loved card; a graveyard card uses the graveyard too.
+  assert.equal(pickReason(W.Ephemerate, W.Mulldrifter, W['Brago, King Eternal']), 'Blinks Mulldrifter to use its "enters" effect again');
+  assert.equal(pickReason(W['Muldrotha, the Gravetide'], W['Eternal Witness'], W['Karador, Ghost Chieftain']), 'A card that fills or uses your graveyard for Eternal Witness');
+  assert.equal(pickReason(W['Animate Dead'], W['Eternal Witness'], W['Karador, Ghost Chieftain']), 'Uses your graveyard, like Eternal Witness');
+});
+
+test('love: dying and coming back, returning transformed or boosting tokens is not blink or token-making', () => {
+  const N = NOT_BLINK_CARDS;
+  for (const c of Object.values(N)) {
+    assert.equal(caresAbout(c).includes('blink'), false, `${c.name} does not care about blinking`);
+    assert.equal(caresWord(c, 'blink'), false, `${c.name} does not care about blinking (caresWord)`);
+    assert.equal(TIE_WORDS.blink.care.test(c.oracle_text), false, `${c.name} is not a blink card`);
+    const said = doesWhat(c).map(d => d.phrase);
+    assert.equal(said.includes('exiles and returns permanents (blink)'), false, `${c.name}: no blink line`);
+    assert.equal(said.includes('makes creature tokens'), false, `${c.name}: no token line`);
+  }
+  // Cards that only boost or protect creature tokens do not count as making them.
+  assert.equal(TIE_WORDS.token.has(N['Intangible Virtue']), false);
+  assert.equal(TIE_WORDS.token.has(N['Emmara Tandris']), false);
+  // Real blink cards still read as blink.
+  const W = NEW_WORD_CARDS;
+  for (const n of ['Roon of the Hidden Realm', 'Ephemerate', 'Brago, King Eternal', "Conjurer's Closet"]) {
+    assert.equal(caresAbout(W[n]).includes('blink'), true, `${n} blinks`);
+    assert.equal(caresWord(W[n], 'blink'), true, `${n} blinks (caresWord)`);
+  }
+});
+
+test('love: "protects your creatures" only for phasing out your own permanents, not Oubliette', () => {
+  const P = PROTECT_CARDS;
+  const says = (n) => doesWhat(P[n]).map(d => d.phrase).includes('protects your creatures');
+  assert.equal(says('Oubliette'), false, 'Oubliette phases out an opponent\'s creature');
+  assert.equal(says("Teferi's Protection"), true);
+  assert.equal(says('Clever Concealment'), true);
+});
+
+test('love: a commander that exiles only itself (any face name, or its first name) does not care about blinking', () => {
+  const W = NEW_WORD_CARDS;
+  for (const c of Object.values(SELF_EXILE_CARDS)) {
+    assert.equal(caresAbout(c).includes('blink'), false, `${c.name} does not care about blinking`);
+    assert.equal(caresWord(c, 'blink'), false, `${c.name} (caresWord)`);
+    assert.equal(doesWhat(c).map(d => d.phrase).includes('exiles and returns permanents (blink)'), false, `${c.name}: no blink line`);
+  }
+  // The false line the strict check saw live: Jill + Mulldrifter.
+  assert.doesNotMatch(reasonLine(W.Mulldrifter, SELF_EXILE_CARDS["Jill, Shiva's Dominant // Shiva, Warden of Ice"]), /blinking/);
+});
+
+test('love: a card naming itself with "\'s" or a two-letter name is about itself, not its own type', () => {
+  const O = OWN_NAME_CARDS;
+  const expect = {
+    'Moon Girl and Devil Dinosaur': ['artifact', 'draw'],
+    'Apocalypse Demon': ['graveyard', 'death'],
+    'Ulvenwald Hydra': [],
+    'Dragon Man, Reformed Robot': ['graveyard'],
+  };
+  for (const [n, cares] of Object.entries(expect)) assert.deepEqual(caresAbout(O[n]), cares, `${n} cares about`);
+  // "When Ao dies": Ao has its own death effect.
+  assert.equal(isWords(O['Ao, the Dawn Sky']).includes('death'), true);
+  // The false line round 3 saw live: Ghalta is a Dinosaur, so Moon Girl "cares about Dinosaurs".
+  const ghalta = { name: 'Ghalta, Primal Hunger', type_line: 'Legendary Creature — Dinosaur', oracle_text: 'This spell costs {X} less to cast, where X is the total power of creatures you control.\nTrample' };
+  assert.doesNotMatch(reasonLine(ghalta, O['Moon Girl and Devil Dinosaur']) || '', /cares about Dinosaurs/);
+});
+
+test('love: "non-Aura" is not caring about Auras', () => {
+  const A = NON_TYPE_CARDS["Abuelo's Awakening"];
+  assert.equal(caresAbout(A).includes('aura'), false);
+  assert.equal(caresAbout(A).includes('artifact'), true, 'it does return an artifact');
+  assert.equal(tieLabel(A, ['aura', 'enchantment']), '');
+  assert.deepEqual(caresAbout(NON_TYPE_CARDS['Sterling Grove']), ['enchantment']);
+});
+
+test('love: turning itself into a type ("becomes a Dinosaur", "It\'s an Aura") is not caring about that type', () => {
+  const S = SELF_TYPE_CARDS;
+  const expect = {
+    'Reptil, Dinomorpher': [],
+    "Frodo, Sauron's Bane": [],
+    'Nog, Ambitious Cadet': ['land', 'graveyard'],
+    'Kellan, Planar Trailblazer': [],
+    'The Irencrag': [],
+    'Necromancy': ['graveyard'],
+    'Harold and Bob, First Numens': ['death'],
+    'Weatherlight Compleated': ['death'],
+    'Kytheon, Hero of Akros // Gideon, Battle-Forged': ['attack'],
+    'Drana, the Last Bloodchief': ['graveyard', 'counters', 'attack'],
+    // Still caring: Emmara makes Soldier tokens, Hidetsugu casts an instant or sorcery, Lazav copies a graveyard card.
+    'Emmara, Soul of the Accord': ['soldier', 'token'],
+    'Hidetsugu and Kairi': ['spells', 'death'],
+  };
+  for (const [n, cares] of Object.entries(expect)) assert.deepEqual(caresAbout(S[n]), cares, `${n} cares about`);
+  assert.equal(caresWord(S['Lazav, the Multifarious'], 'graveyard'), true);
+  // The false lines the strict check saw live.
+  const ghalta = { name: 'Ghalta, Primal Hunger', type_line: 'Legendary Creature — Dinosaur', oracle_text: 'This spell costs {X} less to cast, where X is the total power of creatures you control.\nTrample' };
+  assert.doesNotMatch(reasonLine(ghalta, S['Reptil, Dinomorpher']) || '', /cares about Dinosaurs/);
+  assert.equal(tieLabel(S['The Irencrag'], ['equipment', 'artifact']), '');
+  assert.equal(tieLabel(S.Necromancy, ['aura', 'enchantment']), '');
 });
