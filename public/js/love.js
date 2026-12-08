@@ -58,6 +58,12 @@ export const TIE_WORDS = {
     care: /\bvehicles?\b|\bcrew\b/i, is: /\bVehicle\b/, has: (c) => /\bVehicle\b/.test(c.type_line || ''),
     clause: '(t:vehicle or o:vehicle)',
   },
+  aura: {
+    label: 'Auras', noun: 'Auras', a: 'an Aura',
+    // An Aura's own "this Aura" reads as the card itself (see text()), so only other Auras count.
+    care: /\bauras?\b/i, is: /\bAura\b/, has: (c) => /\bAura\b/.test(c.type_line || ''),
+    clause: '(t:aura or o:aura)',
+  },
   artifact: {
     label: 'artifacts', noun: 'artifacts', a: 'an artifact',
     care: /\bartifacts?\b/i, is: /\bArtifact\b/, has: (c) => /\bArtifact\b/.test(c.type_line || ''),
@@ -89,6 +95,23 @@ export const TIE_WORDS = {
     isCard: (t) => /\bsacrifice CARDNAME\b|\bwhen(?:ever)? CARDNAME dies\b/i.test(t),
     has: (c) => /\bsacrifice (?:this|another)\b|\bdies\b/i.test(c.oracle_text || ''),
     clause: '(o:dies or o:"sacrifice another" or o:"whenever you sacrifice")',
+  },
+  graveyard: {
+    label: 'your graveyard', noun: 'cards that fill or use your graveyard', a: 'a card that fills or uses your graveyard',
+    // Casting or returning cards from a graveyard, counting them, or milling to fill it.
+    care: /\bfrom (?:your|a) graveyard\b|\bcards? in (?:your|a) graveyard\b|\bmills?\b/i,
+    // Lands from the graveyard (Crucible of Worlds) are the land word's business.
+    isCard: (t) => /\b(?:cast|return)\b(?![^.]*\bland cards?\b)[^.]*\bfrom your graveyard\b|\bplay (?!lands?\b)[^.]*\bfrom your graveyard\b|\bmills?\b/i.test(t),
+    has: (c) => /\bfrom your graveyard\b|\bmills?\b|\binto your graveyard\b/i.test(c.oracle_text || ''),
+    clause: '(o:"from your graveyard" or o:mill)',
+  },
+  blink: {
+    label: 'blinking (exile, then return)', noun: 'cards that blink or have "enters" effects', a: 'a card with an "enters" effect',
+    // Exile a permanent and return it: the payoff is every "when ... enters" effect.
+    care: /\breturn (?:it|that card|those cards|them|the exiled cards?) to the battlefield\b/i,
+    isCard: (t) => /\bWhen CARDNAME enters\b/.test(t),
+    has: (c) => /\breturn (?:it|that card|those cards|them) to the battlefield\b/i.test(c.oracle_text || '') || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
+    clause: '(o:"return it to the battlefield" or o:"return that card to the battlefield" or o:"return those cards to the battlefield" or o:"return them to the battlefield")',
   },
   draw: {
     label: 'drawing cards', noun: 'cards that draw', a: 'a card that draws cards',
@@ -130,7 +153,7 @@ export const TIE_WORDS = {
   },
 };
 // Order = priority: the more specific a word, the more it says about a card.
-const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicle', 'artifact', 'spells', 'enchantment', 'land', 'death', 'mana', 'draw', 'life', 'token', 'counters', 'attack'];
+const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicle', 'aura', 'artifact', 'spells', 'enchantment', 'land', 'graveyard', 'blink', 'death', 'mana', 'draw', 'life', 'token', 'counters', 'attack'];
 
 // Rules text without reminder text ("(It's an artifact with ...)") and without the card's own name.
 function text(card) {
@@ -139,20 +162,22 @@ function text(card) {
   const short = name.split(',')[0].trim();
   for (const n of [name, short]) if (n) t = t.split(n).join('CARDNAME');
   // Current rules text says "this Equipment" / "this artifact" for the card itself: that is about itself too.
-  t = t.replace(/\bthis (?:equipment|artifact|creature|enchantment|vehicle|land|permanent|token|spell|card)\b/gi, 'CARDNAME');
+  t = t.replace(/\bthis (?:equipment|artifact|creature|enchantment|aura|vehicle|land|permanent|token|spell|card)\b/gi, 'CARDNAME');
   // "can't be blocked except by artifact creatures" is evasion, not caring about artifacts.
   t = t.replace(/can't be blocked except by[^.]*\./gi, ' ');
   return t;
 }
 
 // Destroying or exiling "target artifact or enchantment" is removal, not caring about artifacts.
-const careText = (t) => t.replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, ' ');
+// Exiling your own thing and returning it to the battlefield is a blink, not removal, so that sentence stays.
+const careText = (t) => t.replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, (m) => (/\breturn\b[^.]*\bto the battlefield\b/i.test(m) ? m : ' '));
 
 // What a card's rules text cares about, most specific first (at most 3).
 // An Equipment's own "equipped creature" and "Equip {2}" lines are about itself, so they don't count.
 export function caresAbout(card) {
   if (!card) return [];
-  let t = careText(text(card));
+  // "Creatures can't attack you unless ..." (Ghostly Prison) keeps attackers away; it is not about attacking.
+  let t = careText(text(card)).replace(/[^.\n]*\bcan't attack\b[^.\n]*[.\n]?/gi, ' ');
   const ownEquipment = /\bEquipment\b/.test(card.type_line || '');
   if (ownEquipment) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
   if (/\bVehicle\b/.test(card.type_line || '')) t = t.replace(/^crew\b.*$/gim, ' ');
@@ -162,7 +187,8 @@ export function caresAbout(card) {
 // True when the card's own rules text cares about the word (no limit of three, unlike caresAbout).
 export function caresWord(card, w) {
   if (!card || !TIE_WORDS[w]) return false;
-  let t = careText(text(card));
+  // "Creatures can't attack you unless ..." (Ghostly Prison) keeps attackers away; it is not about attacking.
+  let t = careText(text(card)).replace(/[^.\n]*\bcan't attack\b[^.\n]*[.\n]?/gi, ' ');
   if (/\bEquipment\b/.test(card.type_line || '')) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
   return TIE_WORDS[w].care.test(t);
 }
@@ -236,11 +262,17 @@ const DOES = [
     (m) => [{ artifacts: 'artifact', dwarves: 'dwarf', dragons: 'dragon', treasures: 'treasure', vehicles: 'vehicle' }[(m[1] || m[2]).toLowerCase()] || (m[1] || m[2]).toLowerCase()],
     (m) => `counts your ${({ artifact: 'artifacts', dwarf: 'Dwarves', dragon: 'Dragons', treasure: 'Treasures', vehicle: 'Vehicles', equipment: 'Equipment' })[(m[2] || '').toLowerCase()] || (m[1].toLowerCase() === 'dwarves' ? 'Dwarves' : m[1].toLowerCase() === 'dragons' ? 'Dragons' : m[1].toLowerCase() === 'equipment' ? 'Equipment' : m[1].toLowerCase())}`],
   [/whenever an? (equipment|artifact|dwarf|dragon|vehicle)\b[^.]*enters/i, (m) => [m[1].toLowerCase()], (m) => `rewards each ${m[1].toLowerCase() === 'artifact' ? 'artifact' : m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()} you play`],
-  [/triggers? an additional time/i, () => [], () => 'doubles its triggers'],
+  // Cloud doubles its own and its Equipment's triggers, Bifur its Dwarves': "doubles triggers" is true of both.
+  [/triggers? an additional time/i, () => [], () => 'doubles triggers'],
   [/additional combat phase/i, () => ['combat'], () => 'gives extra combats'],
   [/whenever equipped creature attacks/i, () => ['attack'], () => 'triggers each time the equipped creature attacks'],
   [/whenever (?:CARDNAME|this creature|a creature you control|another creature you control) attacks/i, () => ['attack'], () => 'triggers when it attacks'],
   [/phases? out|(?:gains?|have) (?:hexproof|indestructible|protection)/i, () => [], () => 'protects your creatures'],
+  [/can't attack you\b[^.]*\bunless\b/i, () => [], () => 'makes attacking you cost mana'],
+  [/\breturn (?:it|that card|those cards|them) to the battlefield\b/i, () => ['blink'], () => 'exiles and returns permanents (blink)'],
+  // Playing lands from the graveyard (Crucible of Worlds) is about lands: the land word says it better.
+  [/\bcast\b[^.]*\bfrom your graveyard\b|\bplay (?!lands?\b)[^.]*\bfrom your graveyard\b|\breturn\b[^.]*\bfrom your graveyard to\b/i, () => ['graveyard'], () => 'brings cards back from your graveyard'],
+  [/\bmills?\b/i, () => ['graveyard'], () => 'mills cards'],
   [/if you would create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes extra Treasure'],
   [/create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes Treasure'],
   [/creature tokens?/i, () => ['token'], () => 'makes creature tokens'],
@@ -289,6 +321,9 @@ export function pickReason(pick, loved, commander) {
   const w1 = lCares.find(w => pIs.includes(w));
   if (w1) return `${cap(aWord(w1))} for ${lshort}`;
   const w2 = pCares.find(w => w !== 'attack' && isWords(loved).includes(w));
+  // A blink card doesn't "reward" blinking: it does the blinking, and the loved card's "enters" effect is the prize.
+  if (w2 === 'blink') return `Blinks ${lshort} to use its "enters" effect again`;
+  if (w2 === 'graveyard') return `Uses your graveyard, like ${lshort}`;
   if (w2) return `Rewards ${TIE_WORDS[w2].label} like ${lshort}`;
   const w4 = pIs.find(w => !TYPES[w] && w !== 'artifact' && isWords(loved).includes(w));
   if (w4) return `${cap(aWord(w4))}, like ${lshort}`;
