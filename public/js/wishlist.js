@@ -53,9 +53,12 @@ function save(next) {
 
 function slimCard(c) { return { name: c.name, type_line: c.type_line || '', image: c.image || null, scryfall_uri: c.scryfall_uri || null }; }
 
-// A busy Scryfall or store (429, 502, 503) usually answers a few seconds later: two more tries, 3 s and 8 s apart,
-// before the card shows "Try again".
-async function fetchJson(url, waits = [3000, 8000]) {
+// A busy Scryfall or store (429, 502, 503) usually answers a little later: three more tries, 4, 10 and 25 s apart,
+// before the card shows "Try again". While one card waits, no new card starts (holdUntil), so a busy Scryfall
+// gets fewer requests rather than more.
+let holdUntil = 0;
+const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+async function fetchJson(url, waits = [4000, 10000, 25000]) {
   for (let i = 0; ; i++) {
     let r = null, d = {};
     try { r = await fetch(url); d = await r.json().catch(() => ({})); } catch { r = null; }
@@ -64,7 +67,8 @@ async function fetchJson(url, waits = [3000, 8000]) {
       if (!r) throw new Error('Could not reach the card finder. Check the connection and try again.');
       return { ok: r.ok, status: r.status, d };
     }
-    await new Promise(res => setTimeout(res, waits[i]));
+    holdUntil = Math.max(holdUntil, Date.now() + waits[i]);
+    await sleep(waits[i]);
   }
 }
 
@@ -91,7 +95,7 @@ async function check(name, reg) {
     let printNote = '';
     if (needs) {
       try {
-        const p = await fetchJson(`/api/printings?name=${encodeURIComponent(front)}`, [3000]);
+        const p = await fetchJson(`/api/printings?name=${encodeURIComponent(front)}`, [4000, 10000]);
         if (p.ok) printings = p.d.printings || []; else printNote = 'Scryfall did not answer, so some art versions may show as regular copies.';
       } catch { printNote = 'Scryfall did not answer, so some art versions may show as regular copies.'; }
     }
@@ -109,7 +113,12 @@ async function check(name, reg) {
   }
 }
 
+let pumpTimer = null;
 function pump() {
+  if (Date.now() < holdUntil) {
+    if (!pumpTimer) pumpTimer = setTimeout(() => { pumpTimer = null; pump(); }, holdUntil - Date.now() + 50);
+    return progress();
+  }
   while (inflight.size < PARALLEL && queue.length) {
     const { name, reg } = queue.shift();
     const k = `${reg}|${wishKey(name)}`;
