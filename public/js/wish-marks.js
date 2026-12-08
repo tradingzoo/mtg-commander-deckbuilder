@@ -27,6 +27,10 @@ const TARGETS = [
   { sel: '#deckPics figure', from: 'Your deck', names: (f) => [f.querySelector('img')?.getAttribute('alt') || text(f.querySelector('.noimg'))] },
   { sel: '#cmdr', from: 'Commander', names: (el) => commanderNames(text(el.querySelector('h2'))) },
   { sel: 'li.swap-row', from: 'Cut and add', names: (li) => [li.querySelector('.swap-btn[data-name]')?.dataset.name || ''] },
+  { sel: '.swap-side li:not(.swap-more-li)', from: 'Cut and add', names: (li) => [li.querySelector('span[title]')?.getAttribute('title') || ''] },
+  { sel: '#coreDiff li', from: 'Build the core', names: (li) => [nameFromTileText(text(li))] },
+  { sel: '#gemsPicked li', from: 'Hidden gems', names: (li) => [text(li.querySelector('span'))] },
+  { sel: '.dirtop figure', from: 'Direction', names: (f) => [text(f.querySelector('figcaption')).split(' · art by ')[0]] },
 ];
 
 function boxHtml(name, i) {

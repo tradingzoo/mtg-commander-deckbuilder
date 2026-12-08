@@ -56,10 +56,38 @@ export function fullFromShort(short, loved, shortName) {
 }
 
 // Pasted text in any common list format, to card names (no quantities, no repeats, no section headers).
+// Pastes from other sites: bullets ("- Sol Ring", "• Sol Ring") and TappedOut's tags ("*2X2*", "*f*", "*CMR*").
+export function tidyPaste(text) {
+  return String(text || '').split(/\r?\n/).map(line => line
+    .replace(/^\s*(?:[-•·*–—]|\d+[.)])\s+(?=\S)/, '')
+    .replace(/\s+\*[^*\s]{1,12}\*/g, '')
+    .trimEnd()).join('\n');
+}
+
+// One line with several commas ("Sol Ring, Lightning Bolt, Cloud, Midgar Mercenary") may be a list. Names can
+// hold a comma too, so it is split later, with Scryfall's help (see splitCommaList). -> the pieces, or null.
+export function commaPieces(text) {
+  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (lines.length !== 1) return null;
+  const parts = lines[0].split(/\s*[,;]\s*/).map(cleanName).filter(Boolean);
+  return parts.length >= 3 || (parts.length === 2 && /;/.test(lines[0])) ? parts : null;
+}
+
+// The pieces of a one-line list -> card names. `known(name)` says whether a name is a real card (lowercase set
+// from Scryfall). "Cloud" + "Midgar Mercenary" join when "Cloud, Midgar Mercenary" is a card.
+export function splitCommaList(pieces, known) {
+  const out = [];
+  for (let i = 0; i < pieces.length; i++) {
+    const two = i + 1 < pieces.length ? `${pieces[i]}, ${pieces[i + 1]}` : null;
+    if (two && known(two)) { out.push(two); i++; } else out.push(pieces[i]);
+  }
+  return out;
+}
+
 export function namesFromText(text) {
   const seen = new Set();
   const out = [];
-  for (const e of parseDecklist(text)) {
+  for (const e of parseDecklist(tidyPaste(text))) {
     const n = cleanName(e.name);
     const k = wishKey(n);
     if (!n || n.length < 2 || seen.has(k)) continue;
@@ -192,7 +220,12 @@ const STYLES = [
   [/\bfull[\s-]*art\b/i, 'Full Art'],
   [/\bretro(?:[\s-]*frame)?\b|\bold[\s-]*(?:frame|border)\b/i, 'Retro Frame'],
   [/\betched\b/i, 'Etched'],
-  [/\bthrum of the vestige\b/i, 'Through the Ages frame'],
+  [/\bthrum of the vestige\b/i, 'Thrum of the Vestige'],
+  [/\bgodzilla\b/i, 'Godzilla Series'],
+  [/\bdracula\b/i, 'Dracula Series'],
+  [/\bneon[\s-]*ink\b/i, 'Neon Ink'],
+  [/\bstained[\s-]*glass\b/i, 'Stained Glass'],
+  [/\bposter\b/i, 'Poster'],
   [/\b([a-z]+) frame\b/i, (m) => `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} frame`],
   [/\balt(?:ernate|ernative|\.)?[\s-]*art\b/i, 'Alternate Art'],
   [/\bmagicfest\b|\bplayer rewards\b|\bfnm\b|\bprerelease\b|\bjudge\b|\bpromotional\b|\bstandard showdown\b|\barena league\b/i, 'Promo'],
@@ -207,11 +240,21 @@ function textOf(listing, cardName = '') {
   return [name, listing?.set, listing?.finish].filter(Boolean).join(' | ');
 }
 
-// "Japanese" for a Japanese copy, null for English.
+// "Japanese" for a Japanese copy, null for English. Some stores only say it in the link (Yannick:
+// ".../lightning-bolt-42-sta-french"), so the last part of the link counts too.
 export function languageOf(listing, cardName = '') {
-  const t = textOf(listing, cardName);
+  let slug = '';
+  try { slug = new URL(listing?.url || '').pathname.split('/').filter(Boolean).pop() || ''; } catch { /* no link */ }
+  const t = `${textOf(listing, cardName)} | ${decodeURIComponent(slug).replace(/[-_]+/g, ' ')}`;
   for (const [re, label] of LANGS) if (re.test(t)) return label;
   return null;
+}
+
+// Copies that are not the playable card: oversized, Art Series, tokens, gold-bordered and Collectors' Edition
+// cards (not legal), playtest cards and proxies. They never show as a copy to buy.
+const NOT_PLAYABLE = /\boversized\b|\bart series\b|\bart card\b|\btoken\b|\bgold[\s-]*border(?:ed)?\b|\bcollectors'?\s*edition\b|\binternational edition\b|\bworld championship\b|\bplaytest\b|\bproxy\b|\bjumbo\b|\bnot tournament legal\b/i;
+export function notPlayable(listing, cardName = '') {
+  return NOT_PLAYABLE.test(textOf(listing, cardName));
 }
 
 // The art version a store's listing names, or null for a regular copy. Foil alone is not an alt art.
@@ -222,7 +265,7 @@ export function artStyle(listing, cardName = '') {
     if (!m) continue;
     // "Commander Collection: Black", "Double Masters 2022 Variants" and plain set names are not frames.
     if (typeof label === 'function') {
-      if (/^(?:the|a|an|new|card|old)$/i.test(m[1])) continue;
+      if (/^(?:the|a|an|new|card|old|regular|normal|standard|modern|black|default|original|current|usual|m15)$/i.test(m[1])) continue;
       return label(m);
     }
     return label;
@@ -326,7 +369,7 @@ export function pickCopies(find, printings = [], { maxAlts = 6 } = {}) {
   for (const s of stores) {
     if (s.linkOnly || !s.ok) continue;
     for (const l of s.listings || []) {
-      if (!l.inStock || !(Number(l.price) > 0)) continue;
+      if (!l.inStock || !(Number(l.price) > 0) || notPlayable(l, cardName)) continue;
       const d = describeListing(l, printings, cardName);
       if (!d.known) unread.add(s.name);
       all.push({ store: s.name, storeId: s.id, area: s.area || '', name: l.name, set: l.set || '', finish: l.finish || '', price: Number(l.price), qty: l.qty ?? null, url: l.url || s.searchUrl || '', ...d });

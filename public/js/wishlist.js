@@ -2,7 +2,7 @@
 // its cheapest copy in stock and the alt-art copies beside it.
 import { setupRegion, money } from './region.js';
 import {
-  readWish, writeWish, addNames, removeName, restoreCard, renameCard, namesFromText, wishKey, WISH_KEY,
+  readWish, writeWish, addNames, removeName, restoreCard, renameCard, namesFromText, commaPieces, splitCommaList, wishKey, WISH_KEY,
   pickCopies, onlineEstimate, totalOf, readPrices, cachedPrice, storePrice, artStyle, languageOf, numberAndSet, PLAYED,
 } from './wishlist-core.js';
 
@@ -16,10 +16,12 @@ try { storage = window.localStorage; } catch { /* blocked */ }
 
 let cards = [];
 const results = new Map();   // `${region}|${key}` -> { state: 'loading' | 'done' | 'error', entry, error }
-const queue = [];
-let running = 0;
+const queue = [];            // { name, reg }: cards waiting for their turn, each for the region it was asked for
+const inflight = new Set();  // `${region}|${key}` being checked now
 let lastUndo = null;
-const region = setupRegion(() => { render(); checkMissing(); });
+// Switching region drops the other region's waiting cards (they are asked again on the way back); the two being
+// checked finish and are kept for their own region.
+const region = setupRegion(() => { dropOtherRegions(); render(); checkMissing(); });
 const where = () => (region() === 'au' ? 'around Brisbane' : 'in Thailand');
 const rk = (name) => `${region()}|${wishKey(name)}`;
 
@@ -66,11 +68,19 @@ async function fetchJson(url, waits = [3000, 8000]) {
   }
 }
 
-async function check(name) {
+function dropOtherRegions() {
   const reg = region();
+  for (let i = queue.length - 1; i >= 0; i--) {
+    if (queue[i].reg === reg) continue;
+    const k = `${queue[i].reg}|${wishKey(queue[i].name)}`;
+    if (results.get(k)?.state === 'loading') results.delete(k);
+    queue.splice(i, 1);
+  }
+}
+
+async function check(name, reg) {
   const key = `${reg}|${wishKey(name)}`;
   results.set(key, { state: 'loading' });
-  renderRow(name);
   try {
     const { ok, status, d } = await fetchJson(`/api/find?name=${encodeURIComponent(name)}${reg === 'au' ? '&region=au' : ''}`);
     if (!ok) throw Object.assign(new Error(d.error || `The card finder did not answer (${status}). Try again in a minute.`), { notFound: status === 404 });
@@ -97,18 +107,21 @@ async function check(name) {
   } catch (e) {
     results.set(key, { state: 'error', error: e.message || 'Could not check the stores. Try again in a minute.', notFound: !!e.notFound });
   }
-  if (reg === region()) render();
 }
 
 function pump() {
-  while (running < PARALLEL && queue.length) {
-    const name = queue.shift();
-    if (!hasCard(name)) continue;
-    running++;
-    check(name).finally(() => { running--; pump(); progress(); });
+  while (inflight.size < PARALLEL && queue.length) {
+    const { name, reg } = queue.shift();
+    const k = `${reg}|${wishKey(name)}`;
+    if (!hasCard(name)) { if (results.get(k)?.state === 'loading') results.delete(k); continue; }
+    inflight.add(k);
+    check(name, reg).finally(() => { inflight.delete(k); pump(); render(); });
   }
   progress();
 }
+
+// Cards of the region on screen still waiting or being checked.
+const busyHere = () => queue.some(q => q.reg === region()) || [...inflight].some(k => k.startsWith(`${region()}|`));
 
 // How many cards are still being checked: shown in the summary, so the status line keeps what the last action did.
 function progress() {
@@ -121,12 +134,15 @@ function progress() {
 const hasCard = (name) => cards.some(c => wishKey(c.name) === wishKey(name));
 
 function enqueue(names, force = false) {
+  const reg = region();
   for (const n of names) {
-    const st = results.get(rk(n));
-    if (!force && st && st.state !== 'error') continue;
-    if (st?.state === 'loading' || queue.some(q => wishKey(q) === wishKey(n))) continue;
-    results.set(rk(n), { state: 'loading' });
-    queue.push(n);
+    const k = rk(n);
+    if (inflight.has(k) || queue.some(q => q.reg === reg && wishKey(q.name) === wishKey(n))) continue;
+    const st = results.get(k);
+    // A card marked "checking" that is neither waiting nor being checked is asked again.
+    if (!force && st && st.state === 'done') continue;
+    results.set(k, { state: 'loading' });
+    queue.push({ name: n, reg });
   }
   render();
   pump();
@@ -142,7 +158,7 @@ function checkMissing() {
       if (hit) results.set(rk(c.name), { state: 'done', entry: hit });
     }
   }
-  enqueue(cards.map(c => c.name).filter(n => !results.has(rk(n))));
+  enqueue(cards.map(c => c.name).filter(n => results.get(rk(n))?.state !== 'done' && results.get(rk(n))?.state !== 'error'));
 }
 
 // ---------- drawing ----------
@@ -190,7 +206,7 @@ function rowHtml(c) {
     body = `<p class="wwait">Checking the stores ${esc(where())}…</p>`;
   } else if (st.state === 'error') {
     body = `<p class="status error">${esc(st.error)}</p>
-      <div class="btnrow"><button type="button" class="btn small dark wretry" data-retry="${esc(c.name)}">Try again</button></div>`;
+      ${st.notFound ? '<p class="muted">Remove it and add it again with the right spelling.</p>' : `<div class="btnrow"><button type="button" class="btn small dark wretry" data-retry="${esc(c.name)}">Try again</button></div>`}`;
   } else {
     const p = e.picks;
     const parts = [];
@@ -205,7 +221,8 @@ function rowHtml(c) {
     if (p.alts.length) {
       parts.push(`<div class="walts"><h4>Alt arts in stock</h4><ul>${p.alts.map(altHtml).join('')}</ul>${p.moreAlts ? `<p class="muted">${p.moreAlts} more on the <a href="${esc(finder)}">finder page</a>.</p>` : ''}</div>`);
     } else if (p.cheapest || p.checked) {
-      parts.push(`<p class="wnoalt muted">No alt-art copies in stock ${esc(where())}.</p>`);
+      const styled = p.cheapest?.style || p.cheapestGood?.style;
+      parts.push(`<p class="wnoalt muted">No ${styled ? 'other ' : ''}alt-art copies in stock ${esc(where())}.</p>`);
     }
     const notes = [];
     if (p.failed.length) notes.push(`Could not check ${p.failed.join(', ')} this time.`);
@@ -218,12 +235,6 @@ function rowHtml(c) {
   return `<li class="wrow" data-card="${esc(c.name)}" data-state="${esc(st.state)}">${img}<div class="wbody">${head}${body}</div></li>`;
 }
 
-function renderRow(name) {
-  const li = [...document.querySelectorAll('#wishList > li.wrow')].find(x => wishKey(x.dataset.card) === wishKey(name));
-  const c = cards.find(x => wishKey(x.name) === wishKey(name));
-  if (li && c) li.outerHTML = rowHtml(c);
-}
-
 function render() {
   $('#wishEmpty').hidden = cards.length > 0;
   $('#wishSummary').hidden = cards.length === 0;
@@ -231,7 +242,10 @@ function render() {
   const done = cards.map(c => results.get(rk(c.name))).filter(s => s?.state === 'done').map(s => s.entry.picks);
   const t = totalOf(done);
   const out = done.filter(p => !p.cheapest).length;
-  const waiting = cards.length - done.length;
+  const errs = cards.map(c => ({ c, st: results.get(rk(c.name)) })).filter(x => x.st?.state === 'error');
+  const listOf = (xs) => (xs.length > 4 ? `${xs.slice(0, 4).join(', ')} and ${xs.length - 4} more` : xs.join(', '));
+  const notFound = errs.filter(x => x.st.notFound).map(x => x.c.name);
+  const failed = errs.filter(x => !x.st.notFound).map(x => x.c.name);
   $('#wishSummary .wtotal').innerHTML = t.priced
     ? `Cheapest copies: <b>${esc(price(t.sum))}</b> for ${t.priced} of ${cards.length} card${cards.length === 1 ? '' : 's'}`
     : `${cards.length} card${cards.length === 1 ? '' : 's'} on your wishlist`;
@@ -239,7 +253,8 @@ function render() {
   const oldest = ages.length ? Math.round((Date.now() - Math.min(...ages)) / 60000) : null;
   $('#wishSummary .wmeta').textContent = [
     out ? `${out} not in stock ${where()}` : '',
-    waiting && !running && !queue.length ? `${waiting} not checked` : '',
+    notFound.length ? `No card called ${listOf(notFound)}` : '',
+    failed.length && !busyHere() ? `Could not check ${listOf(failed)} (Try again on ${failed.length === 1 ? 'its row' : 'their rows'})` : '',
     oldest != null && oldest >= 1 ? `prices from up to ${oldest} min ago` : '',
   ].filter(Boolean).join(' · ');
   progress();
@@ -296,8 +311,27 @@ $('#wishAdd').addEventListener('submit', (e) => {
   if (addFrom([name], 'typed')) $('#wishInput').value = '';
 });
 
-$('#wishPasteGo').addEventListener('click', () => {
-  if (addFrom(namesFromText($('#wishText').value), 'pasted')) $('#wishText').value = '';
+// One line with several commas is a list: names that hold a comma ("Cloud, Midgar Mercenary") are joined back
+// when Scryfall knows them.
+async function pastedNames(text) {
+  const pieces = commaPieces(text);
+  if (!pieces) return namesFromText(text);
+  const pairs = pieces.slice(0, -1).map((p, i) => `${p}, ${pieces[i + 1]}`);
+  let known = new Set();
+  try {
+    const r = await fetch('/api/cards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names: pairs }) });
+    const d = await r.json();
+    known = new Set((d.cards || []).map(c => c.name.toLowerCase()));
+  } catch { /* each piece is then a card of its own; a wrong one shows "No card called ..." */ }
+  return namesFromText(splitCommaList(pieces, (n) => known.has(n.toLowerCase())).join('\n'));
+}
+
+$('#wishPasteGo').addEventListener('click', async () => {
+  const btn = $('#wishPasteGo');
+  btn.disabled = true;
+  try {
+    if (addFrom(await pastedNames($('#wishText').value), 'pasted')) $('#wishText').value = '';
+  } finally { btn.disabled = false; }
 });
 
 $('#wishCheck').addEventListener('click', () => {

@@ -6,6 +6,7 @@ import {
   readWish, writeWish, addNames, removeName, restoreCard, setWish, renameCard, hasWish, wishKey, namesFromText,
   nameFromTileText, commanderNames, fullFromShort, artStyle, languageOf, conditionOf, numberAndSet, styleFromPrinting,
   printingFor, describeListing, pickCopies, onlineEstimate, totalOf, readPrices, cachedPrice, storePrice,
+  tidyPaste, commaPieces, splitCommaList, notPlayable,
   WISH_KEY, WISH_BROKEN, MAX_WISH, PRICE_TTL_MS,
 } from '../public/js/wishlist-core.js';
 import { shortName } from '../public/js/love.js';
@@ -169,7 +170,7 @@ const STYLE_CASES = [
   [L('Lightning Bolt (042)', 'SLD', 'Non-Foil - NM'), 'Secret Lair'],                                                          // Yannick (set code)
   [L('Lightning Bolt', 'STA', 'Non-Foil - NM'), 'Mystical Archive'],                                                           // Yannick
   [L('Smothering Tithe (0067 - Anime)', 'Wilds Of Eldraine Enchanting Tales', 'Non-foil'), 'Anime'],                          // Sabai
-  [L('Lightning Bolt (0040 - Thrum of the Vestige)', 'Final Fantasy Through The Ages', 'Foil'), 'Through the Ages frame'],     // Sabai
+  [L('Lightning Bolt (0040 - Thrum of the Vestige)', 'Final Fantasy Through The Ages', 'Foil'), 'Thrum of the Vestige'],     // Sabai
   [L('Lightning Bolt (MagicFest 2019 Non-Foil)', 'Promotional', 'Non-foil'), 'Promo'],                                        // Sabai
   [L('Gimli of the Glittering Caves (Extended Art)', 'LTC', 'Foil'), 'Extended Art'],                                         // Sabai
   [L('Lightning Bolt', 'PLST', 'NM'), null],                                                                                   // LeveLmax
@@ -354,4 +355,48 @@ test('answers are kept on the device for 30 minutes per region', () => {
   assert.equal(cachedPrice(prices, 'au', 'Sol Ring', now + 1000), null);
   assert.equal(cachedPrice(prices, 'th', 'Sol Ring', now + PRICE_TTL_MS + 1), null);
   assert.ok(wishKey('Sol Ring') in prices.at.th);
+});
+
+test('pastes from other sites: bullets and TappedOut tags come off the names', () => {
+  assert.deepEqual(namesFromText('- Sol Ring\n• Lightning Bolt\n* Skullclamp'), ['Sol Ring', 'Lightning Bolt', 'Skullclamp']);
+  assert.deepEqual(namesFromText('1x Swords to Plowshares *2X2* *f*\n1x Sol Ring *CMR*'), ['Swords to Plowshares', 'Sol Ring']);
+  assert.equal(tidyPaste('1x Sol Ring *f*'), '1x Sol Ring');
+});
+
+test('one line with commas is split into cards, keeping names that hold a comma', () => {
+  assert.equal(commaPieces('Cloud, Midgar Mercenary'), null);      // one card with a comma
+  assert.equal(commaPieces('Sol Ring\nLightning Bolt, Shock'), null);  // more than one line: one card per line
+  const pieces = commaPieces('Sol Ring, Cloud, Midgar Mercenary, Lightning Bolt');
+  assert.deepEqual(pieces, ['Sol Ring', 'Cloud', 'Midgar Mercenary', 'Lightning Bolt']);
+  const known = (n) => ['sol ring', 'cloud, midgar mercenary', 'lightning bolt'].includes(n.toLowerCase());
+  assert.deepEqual(splitCommaList(pieces, known), ['Sol Ring', 'Cloud, Midgar Mercenary', 'Lightning Bolt']);
+  assert.deepEqual(commaPieces('Sol Ring; Lightning Bolt'), ['Sol Ring', 'Lightning Bolt']);
+});
+
+test('the language can come from the link alone (Yannick)', () => {
+  const l = { name: 'Lightning Bolt (042)', set: 'STA', finish: 'Non-foil', url: 'https://www.yannickthegathering.com/products/lightning-bolt-42-sta-french' };
+  assert.equal(languageOf(l, 'Lightning Bolt'), 'French');
+  assert.equal(languageOf({ ...l, url: 'https://www.yannickthegathering.com/products/lightning-bolt-42-sta' }, 'Lightning Bolt'), null);
+});
+
+test('copies that are not the playable card never show', () => {
+  for (const [name, set] of [['Sol Ring (Oversized)', 'Commander 2015 Oversized'], ['Sol Ring', 'Art Series: Commander Legends'],
+    ['Lightning Bolt', "Collectors' Edition"], ['Lightning Bolt', 'World Championship Decks 1997'], ['Swords to Plowshares (Gold Border)', 'WC97']]) {
+    assert.ok(notPlayable({ name, set }, name.split(' (')[0]), `${name} · ${set}`);
+  }
+  assert.ok(!notPlayable({ name: 'Sol Ring', set: 'Commander Masters' }, 'Sol Ring'));
+  assert.ok(!notPlayable({ name: 'Tokens for Days' }, 'Tokens for Days'));   // the card's own name is left out
+  const f = { card: { name: 'Sol Ring' }, stores: [{ id: 'a', name: 'A', ok: true, listings: [
+    { name: 'Sol Ring (Oversized)', set: 'Commander 2015 Oversized', finish: 'NM', price: 20, inStock: true, url: 'https://a/1' },
+    { name: 'Sol Ring', set: 'Commander Masters', finish: 'NM', price: 45, inStock: true, url: 'https://a/2' }] }] };
+  const p = pickCopies(f);
+  assert.equal(p.cheapest.price, 45);
+  assert.equal(p.alts.length, 0);
+});
+
+test('plain frame words are not alt arts; series and ink versions are', () => {
+  for (const t of ['Regular frame', 'Normal Frame', 'Black frame']) assert.equal(artStyle({ name: `Sol Ring (${t})` }, 'Sol Ring'), null, t);
+  assert.equal(artStyle({ name: 'Sol Ring (Neon Ink)' }, 'Sol Ring'), 'Neon Ink');
+  assert.equal(artStyle({ name: 'Sol Ring (Stained Glass)' }, 'Sol Ring'), 'Stained Glass');
+  assert.equal(artStyle({ name: 'Mysterious Egg (Godzilla Series)' }, 'Mysterious Egg'), 'Godzilla Series');
 });

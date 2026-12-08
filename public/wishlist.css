@@ -21,13 +21,20 @@
 /* Leave room for the box so it never sits on the card's name. */
 #gemsList > li.wish-host > div > h3, .lovepanel .lovetext.wish-host > h3, #cmdr.wish-host h2 { padding-right: 44px; }
 .ltiles li.wish-host .tname, .defgrid li.wish-host > span { padding-right: 34px; }
-#coreList li.wish-host, tr.cards li.wish-host, #lovePairs li.wish-host { padding-right: 48px; min-height: 44px; }
+#coreList li.wish-host, #coreDiff li.wish-host, tr.cards li.wish-host, #lovePairs li.wish-host { padding-right: 48px; min-height: 44px; }
 .combo figure.wish-host, #deckPics figure.wish-host { position: relative; }
 li.swap-row.wish-host { padding-right: 48px; }
 /* Small list rows: the box sits at the right, centred. */
-#coreList li .wish-mark, tr.cards li .wish-mark { top: 50%; transform: translateY(-50%); }
+#coreList li .wish-mark, #coreDiff li .wish-mark, tr.cards li .wish-mark { top: 50%; transform: translateY(-50%); }
 tr.cards li.wish-host { position: relative; display: flex; align-items: center; }
-#lovePairs li .wish-mark.second { top: 44px; }
+/* "How your cards link" rows name two cards: the second box sits under the first. */
+#lovePairs li.wish-host:has(.n2) { min-height: 92px; }
+#lovePairs li .wish-mark.n2 { top: 46px; }
+/* "Also picked for the core" chips: the box sits in the row, before Remove, so it covers neither. */
+.gpicked li.wish-host .wish-mark { position: static; order: 2; }
+.gpicked li.wish-host .gpick { order: 3; }
+/* The direction banner picture and the cut/add picture strip: the box sits on the picture's corner. */
+.dirtop figure.wish-host, .swap-side li.wish-host { position: relative; }
 
 /* header link and its count */
 .hdr-pill.wish-pill { display: inline-flex; align-items: center; gap: .35rem; background: var(--card, #fbfaf7); color: var(--ink, #1f231d); border: 1px solid var(--line, #d3d2c9); }

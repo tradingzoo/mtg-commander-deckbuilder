@@ -127,6 +127,7 @@ try {
           await chip.click();
           await p.waitForFunction(() => !document.querySelector('#go').disabled && document.querySelector('#dirInfo .defgrid, #dirInfo .note'), null, { timeout: 20000 }).catch(() => {});
           await p.waitForTimeout(300);
+          await checkBoxes('direction banner picture', '.dirtop figure', null, { min: 0 });
           if (await p.locator('.defgrid li').count()) await checkBoxes('cards that define the direction', '.defgrid li', ':scope > span:not(.noimg)');
           else step('no defining cards in this direction (mock data)');
         }
@@ -138,6 +139,14 @@ try {
           await p.waitForTimeout(1500);
           await checkBoxes('loved card panel', '.lovepanel .lovetext', 'h3');
           await checkBoxes('cards linked to a loved card', '.lovepanel .ltiles li', '.tname', { min: 0 });
+          // A second loved card makes "How your cards link" rows: one box per card named, the second under the first.
+          const idea2 = p.locator('.ltiles.ideas button[data-idea]').first();
+          if (await idea2.count()) { await idea2.click(); await p.waitForTimeout(2500); }
+          const pairs = await checkBoxes('How your cards link', '#lovePairs li', 'b', { min: 0 });
+          const pairNames = pairs.map(b => b.card);
+          if (pairNames.some(n => / \+ /.test(n))) fails.push(`${tag} a How-your-cards-link box read two names as one: ${pairNames.find(n => / \+ /.test(n))}`);
+          const overlap = await p.$$eval('#lovePairs li', lis => lis.some(li => { const m = li.querySelectorAll(':scope > .wish-mark'); if (m.length < 2) return false; const a = m[0].getBoundingClientRect(), b = m[1].getBoundingClientRect(); return a.bottom > b.top + 1 && b.bottom > a.top + 1; }));
+          if (overlap) fails.push(`${tag} How your cards link: the two boxes in a row sit on top of each other`);
         }
         // Build the core: one box per row, on the right.
         await p.click('#coreGo');
@@ -156,6 +165,12 @@ try {
         await p.click('#combosGo');
         await p.waitForSelector('.combo figure .wish-mark', { timeout: 15000 }).catch(() => {});
         await checkBoxes('combo pictures', '.combo figure', null);
+        // The core compared with the pasted deck: every card listed gets a box, without its count.
+        await p.click('#coreCompare');
+        await p.waitForSelector('#coreDiff li .wish-mark', { timeout: 10000 }).catch(() => {});
+        await checkBoxes('core compared with your deck', '#coreDiff li', null, { corner: false });
+        const diffNames = await p.$$eval('#coreDiff li input.wish-box', els => els.map(e => e.dataset.card));
+        if (diffNames.some(n => /^\d+ /.test(n) && !/^\d+ ?[a-z]/i.test(n))) fails.push(`${tag} a core-compare box kept the count in its name: ${diffNames.find(n => /^\d+ /.test(n))}`);
         if (await wide(p, w)) fails.push(`${tag} deckbuilder with every section open: the page scrolls sideways`);
         await p.screenshot({ path: `${out}wish-${tag}-deckbuilder-full.png`, fullPage: true });
         // An imported deck's pictures (Archidekt link).
@@ -232,6 +247,35 @@ try {
         if (!/^A\$/.test(aud.trim())) fails.push(`${tag} Brisbane: Gimli's price reads "${aud}", not in Australian dollars`);
         if (!/A\$/.test(await p.textContent('#wishSummary .wtotal'))) fails.push(`${tag} Brisbane: the total is not in Australian dollars`);
         await p.screenshot({ path: `${out}wish-${tag}-page-brisbane.png`, fullPage: true });
+        // Switching region while cards are still being checked, then back: every card still gets its answer.
+        await p.route('**/api/find**', async (r) => { await new Promise(res => setTimeout(res, 1200)); await r.continue().catch(() => {}); });
+        await p.evaluate(() => localStorage.removeItem('cdb.wish.prices'));
+        await p.reload();
+        await p.waitForSelector('#wishList li[data-state="loading"]', { timeout: 5000 }).catch(() => {});
+        await p.click('.rswitch button[value="th"]');
+        await p.waitForTimeout(400);
+        await p.click('.rswitch button[value="au"]');
+        await p.waitForTimeout(400);
+        await p.click('.rswitch button[value="th"]');
+        await p.waitForFunction(() => !document.querySelector('#wishList li[data-state="loading"]'), null, { timeout: 45000 }).catch(() => {});
+        const stuck = await p.locator('#wishList li[data-state="loading"]').count();
+        if (stuck) fails.push(`${tag} after switching region while cards were loading, ${stuck} stayed on "Checking the stores"`);
+        await p.click('.rswitch button[value="au"]');
+        await p.waitForFunction(() => !document.querySelector('#wishList li[data-state="loading"]'), null, { timeout: 45000 }).catch(() => {});
+        const stuckAu = await p.locator('#wishList li[data-state="loading"]').count();
+        if (stuckAu) fails.push(`${tag} switching back to Brisbane left ${stuckAu} cards on "Checking the stores"`);
+        await p.unroute('**/api/find**');
+        // A name that is not a card: its row says so with no Try again, and the summary names it.
+        await p.fill('#wishInput', 'Zzyzx Notacard');
+        await p.click('#wishAddGo');
+        await p.waitForFunction(() => { const li = document.querySelector('#wishList > li.wrow'); return li && li.dataset.state !== 'loading'; }, null, { timeout: 30000 }).catch(() => {});
+        const bad = p.locator('#wishList > li.wrow').first();
+        if ((await bad.getAttribute('data-state')) === 'error') {
+          if (await bad.locator('.wretry').count()) fails.push(`${tag} a name that is not a card offers Try again`);
+          const meta = await p.textContent('#wishSummary .wmeta');
+          if (!/Zzyzx Notacard/.test(meta)) fails.push(`${tag} the summary does not name the card that was not found ("${meta}")`);
+        } else fails.push(`${tag} "Zzyzx Notacard" did not show as not found (state ${await bad.getAttribute('data-state')})`);
+        await bad.locator('button.wremove').click();
         // Back on the deckbuilder, the ticks made on the page show.
         await p.goto(BASE + '/', { waitUntil: 'networkidle' });
         const n = (await p.textContent('#wishCount')).trim();
