@@ -1,4 +1,5 @@
 import { primaryType, rolesOf, frontFace } from './classify.js';
+import { doesWhat } from './love.js';
 
 // "Build the core": commander + loved cards + the gems you picked + the cards that define the direction,
 // then lands, ramp, card draw, removal, board wipes and creatures filled to the direction's own numbers.
@@ -243,13 +244,16 @@ export function buildCore(input) {
     }
   };
 
+  // What a card filled in by fit does, when its own rules text says it plainly: ", makes Treasure".
+  const what = (n) => { const d = doesWhat(card(n))[0]; return d ? `, ${d.phrase}` : ''; };
+
   // 6. Creatures up to the direction's number, then 7. the rest by fit.
   const creatureCount = () => nonlands().filter(e => e.type === 'Creature').length;
   const wantCreatures = Math.round(targets.creatures ?? 0);
   for (const n of spellCands((c, type) => type === 'Creature')) {
     if (creatureCount() >= wantCreatures || room() <= 0) break;
     const s = statOf(n);
-    add(n, 'Creatures', `Creature · ${say(s) || `fits ${short}`}`);
+    add(n, 'Creatures', `Creature${what(n)} · ${say(s) || `fits ${short}`}`);
   }
   if (creatureCount() < wantCreatures && room() > 0) notes.push(`Creatures: ${creatureCount()} of the ${wantCreatures} the average ${dirLabel || short} deck runs; EDHREC lists no more.`);
   // The rest by fit: non-creatures first once the creature count is met, so the core keeps the direction's balance.
@@ -262,7 +266,7 @@ export function buildCore(input) {
     if (chosen.has(key(n))) continue;
     const s = statOf(n);
     const isCreature = (card(n).primary_type || primaryType(card(n).type_line)) === 'Creature';
-    add(n, isCreature ? 'Creatures' : 'Other spells', `${isCreature ? 'Creature' : `Fits ${dirLabel || short}`} · ${say(s)}`);
+    add(n, isCreature ? 'Creatures' : 'Other spells', `${isCreature ? 'Creature' : `Fits ${dirLabel || short}`}${what(n)} · ${say(s)}`);
   }
   // Over the creature number: say why (picks and role cards that are creatures, such as Dwarves that make Treasure).
   if (creatureCount() > wantCreatures + 2) {
