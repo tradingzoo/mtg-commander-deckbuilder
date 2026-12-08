@@ -423,6 +423,12 @@ function suggestOnce(input) {
   const landLine = (c) => {
     const more = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim())
       .find(l => l && !/^\{T\}: Add\b/.test(l) && !/^(?:This land|[^.]*) enters tapped\.?$/.test(l) && !/\benters tapped\b/.test(l));
+    // "As this land enters, choose a creature type." says little alone: the line it powers comes with it.
+    if (more && /\bchoose\b/i.test(more)) {
+      const ls = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim()).filter(Boolean);
+      const next = ls.slice(ls.indexOf(more) + 1).find(l => !/^\{T\}: Add \{[WUBRGC]\}\.$/.test(l));
+      if (next) return `A land that does more than make mana: "${quoteOf(`${more} ${next}`)}"`;
+    }
     if (more) return `A land that does more than make mana: "${quoteOf(more)}"`;
     // A dual land: its colours, and when it comes in untapped, in its own words.
     const COLOUR = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colourless' };
@@ -450,6 +456,7 @@ function suggestOnce(input) {
     if (!does) {
       const first = firstAbility(c);
       if (first) does = row && rows[row]?.kind === 'type' ? `${cap(ONE[row])}: "${quoteOf(first)}"` : `What it does: "${quoteOf(first)}"`;
+      else if (textOf(c).trim() && row && rows[row]?.kind === 'type') { const q = quoteOf(textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n')[0].trim()); does = `${cap(ONE[row])}: "${q}"${/[.!?…]$/.test(q) ? '' : '.'}`; }
       else if (fallback && row && rows[row]?.kind === 'type') does = `${cap(ONE[row])} for your ${LABELS[row]} row.`;
       else { const r = c.roles.find(x => ROLE_DOES[x]); if (r) does = ROLE_DOES[r]; }
     }
@@ -1063,6 +1070,20 @@ function suggestOnce(input) {
     for (const x of couldGo) settle(x);
   }
   for (const x of couldGo) x.inAvg = inAvg.has(x.key);
+  // Two cards that say the same thing (Goldvein Pick and Sword of Wealth and Power both make a Treasure on combat
+  // damage): the second and later ones add another line of their own, so no first line repeats in a view.
+  {
+    const seen = new Set();
+    const lead = (x) => {
+      if (!x.why?.length) return;
+      if (!seen.has(x.why[0])) { seen.add(x.why[0]); return; }
+      const t = String(x.card?.oracle_text || (x.card?.card_faces || []).map(f => f.oracle_text || '').join('\n')).replace(/\s*\([^)]*\)/g, '');
+      const extra = t.split('\n').map(l => l.trim()).find(l => l && /[.:]/.test(l) && !x.why[0].includes(l.slice(0, 30)) && !/^Equip(?: \{|—)/.test(l));
+      if (extra) x.why[0] = `${x.why[0]} Also: "${quoteOf(extra)}"`;
+      seen.add(x.why[0]);
+    };
+    for (const x of [...cuts, ...adds, ...ideas, ...options.flatMap(o => o.items), ...(couldGo || [])]) lead(x);
+  }
   // Over size, nothing named, and the player kept what was: the card least tied to the commander among the rest,
   // so the list still ends at 99 (zac, 7 Dec 2026). Never a favourite, Keep, Game Changer, staple, Dwarf (the counted
   // type), attack engine, land, planeswalker, the commander or a card the app cannot read.

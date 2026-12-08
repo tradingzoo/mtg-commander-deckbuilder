@@ -1239,3 +1239,22 @@ test('after Keep on an automatic cut, the app cuts the next card, and the Cut he
     for (const c of r2.cuts) assert.match(c.why[0], /Keep brings it back\./);
   } finally { CARD_MAP.delete('esper sentinel'); }
 });
+
+test('first lines: a keyword-only creature is quoted, and two cards with the same ability never share a first line', () => {
+  const base = CARD_MAP.get('goblin warchief');
+  CARD_MAP.set('sky dwarf', { ...base, name: 'Sky Dwarf', type_line: 'Creature — Dwarf', mana_cost: '{2}{W}', cmc: 3, oracle_text: 'Flying, vigilance, lifelink' });
+  const eq = (name, extra) => CARD_MAP.set(name.toLowerCase(), { ...CARD_MAP.get('bonesplitter'), name, mana_cost: '{2}', cmc: 2, type_line: 'Artifact — Equipment',
+    oracle_text: `Whenever equipped creature deals combat damage to a player, create a Treasure token.\n${extra}\nEquip {2}` });
+  eq('Pick One', 'Equipped creature gets +1/+1.'); eq('Pick Two', 'Equipped creature has first strike.');
+  try {
+    const r = swaps({ commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 9,
+      avg: ['5 Plains', '1 Sol Ring', '1 Pick One', '1 Pick Two', '1 Sky Dwarf', '1 Goblin Warchief', '1 Mind Stone'],
+      main: ['5 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel'], keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel'],
+      pool: [played('Pick One', 0.1, 0.2), played('Pick Two', 0.1, 0.2), played('Sky Dwarf', 0.1, 0.2)] });
+    const all = [...r.adds, ...(r.options || []).flatMap(o => o.items)];
+    const firsts = all.map(x => x.why[0]);
+    assert.equal(new Set(firsts).size, firsts.length, firsts.join(' | '));
+    const sky = all.find(x => x.name === 'Sky Dwarf');
+    if (sky) assert.match(sky.why[0], /"Flying, vigilance, lifelink"\./);
+  } finally { for (const n of ['sky dwarf', 'pick one', 'pick two']) CARD_MAP.delete(n); }
+});
