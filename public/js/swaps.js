@@ -502,7 +502,7 @@ function suggestOnce(input) {
     // 1. What the card does, in its own words, for the row it is listed under (an idea: its main role).
     let does = '';
     if (row && ROLE_VERB[row]) does = doesLine(c, row);
-    else if (row && rows[row]?.kind === 'type' && other) does = `${cap(ONE[row])} that ${ROLE_VERB[other].replace(/^It /, '')}: "${quoteRole(roleSentence(c.card, other), c.card, other)}"`;
+    else if (row && rows[row]?.kind === 'type' && other) does = `${cap(ONE[row])} that ${wipeVerb(other, roleSentence(c.card, other)).replace(/^It /, '')}: "${quoteRole(roleSentence(c.card, other), c.card, other)}"`;
     else if (!row && other) does = doesLine(c, other);
     if (!does && c.type === 'Land') does = landLine(c);
     if (!does) {

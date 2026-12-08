@@ -1231,7 +1231,7 @@ test('classifier: Treasure that cannot be sacrificed is not ramp (Quark, Humble 
 });
 
 test('classifier: a draw that needs a second copy of a legendary card is not card draw (Key to the Side-Door)', () => {
-  const key = { name: 'Key to the Side-Door', type_line: 'Artifact', mana_cost: '{2}', cmc: 2,
+  const key = { name: 'Key to the Side-Door', type_line: 'Artifact', mana_cost: '{1}', cmc: 1,
     oracle_text: "{2}, {T}: Target creature can't be blocked this turn.\n{1}, {T}, Discard a legendary card with the same name as a legendary permanent you control: Draw two cards." };
   assert.ok(!rolesOf(key).has('Card draw'), [...rolesOf(key)].join(', '));
   // A plain "Discard a card: Draw a card" still draws.
@@ -1295,8 +1295,8 @@ test('first lines: a keyword-only creature is quoted, and two cards with the sam
 });
 
 test('plan quote: the line that makes a card worth having, not its bare stat line; a drawback is not what a card is for', () => {
-  const axe = { name: "Gimli's Axe", type_line: 'Legendary Artifact — Equipment', mana_cost: '{1}{R}', cmc: 2,
-    oracle_text: 'Equipped creature gets +3/+0.\nAs long as equipped creature is legendary, it has menace.\nEquip {3}' };
+  const axe = { name: "Gimli's Axe", type_line: 'Artifact — Equipment', mana_cost: '{2}{R}', cmc: 3,
+    oracle_text: 'Equipped creature gets +3/+0.\nAs long as equipped creature is legendary, it has menace.\nEquip {2}' };
   assert.match(planSentence(axe, 'equipment'), /menace/);
   const cleave = { name: 'Embercleave', type_line: 'Legendary Artifact — Equipment', mana_cost: '{4}{R}{R}', cmc: 6,
     oracle_text: 'Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}' };
