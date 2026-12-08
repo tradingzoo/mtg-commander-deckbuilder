@@ -18,6 +18,9 @@
     },
     "api/prices.js": {
       "maxDuration": 30
+    },
+    "api/singles.js": {
+      "maxDuration": 60
     }
   }
 }

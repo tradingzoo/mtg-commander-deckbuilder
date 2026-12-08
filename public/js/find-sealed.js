@@ -1,4 +1,6 @@
-// Sealed and Deals pages of the card finder. One request for the whole catalogue, then filter here.
+// Sealed and Deals pages of the card finder. Sealed: one request for the whole catalogue, then filter here.
+// Singles (Deals page only): the server checks five cards per request, so the page asks for the batches a few at a
+// time and adds deals as they arrive.
 import { setupRegion, money } from './region.js';
 
 const $ = (s) => document.querySelector(s);
@@ -17,9 +19,9 @@ export function kindGroup(kind) {
   return 'other';
 }
 
-// Every word typed must appear in the title, store, set or type.
+// Every word typed must appear in the title, store, set, type or (singles) printing.
 export function matches(o, q) {
-  const hay = `${o.title} ${o.store} ${o.set || ''} ${o.kindLabel}`.toLowerCase();
+  const hay = `${o.title} ${o.store} ${o.set || ''} ${o.kindLabel || ''} ${o.detail || ''} ${o.ref?.name || ''}`.toLowerCase();
   return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w));
 }
 
@@ -68,15 +70,16 @@ export function statusText(mode, list, offers) {
 }
 
 function offerHtml(o) {
+  const single = !o.kindLabel; // singles carry the printing they were matched to instead of a product type
   const ref = o.ref
-    ? `<small>US price: ${o.ref.source === 'msrp' ? 'MSRP' : 'TCGplayer market'} <a href="${esc(safeUrl(o.ref.url))}" target="_blank" rel="noopener">US$${o.ref.usd.toFixed(2)}</a>${(o.ref.local ?? o.ref.thb) ? ` ≈ ${esc(price(o.ref.local ?? o.ref.thb))}` : ''}</small>`
+    ? `<small>US price: ${o.ref.source === 'msrp' ? 'MSRP' : 'TCGplayer market'} <a href="${esc(safeUrl(o.ref.url))}" target="_blank" rel="noopener">US$${o.ref.usd.toFixed(2)}</a>${(o.ref.local ?? o.ref.thb) ? ` ≈ ${esc(price(o.ref.local ?? o.ref.thb))}` : ''}${single && o.ref.name ? ` · ${esc(o.ref.name)}` : ''}</small>`
     // A US product was found, but its price is so far from the store's that the two may not be the same thing: name it, compare nothing.
     : o.far ? `<small>Not compared. Closest US product: <a href="${esc(safeUrl(o.far.url))}" target="_blank" rel="noopener">${esc(o.far.name)}</a>, US$${o.far.usd.toFixed(2)}${o.far.local ? ` ≈ ${esc(price(o.far.local))}` : ''}, far from this price.</small>`
     : '<small>No US price found</small>';
   const left = o.qty ? `<small>${esc(o.qty)} left</small>` : '';
   return `<li>
     <div><a href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(o.title)}</a>
-      <small>${esc(o.store)}${o.area !== 'Bangkok' && o.area !== 'Brisbane' ? ` · ${esc(o.area)}` : ''} · ${esc(o.kindLabel)}</small>
+      <small>${esc(o.store)}${o.area && o.area !== 'Bangkok' && o.area !== 'Brisbane' ? ` · ${esc(o.area)}` : ''} · ${esc(single ? (o.detail || 'Single') : o.kindLabel)}</small>
       ${ref}${preorderTag(o)}${badge(o)}${bigGap(o) ? '<small class="check">Big gap: open the US price to check it before you buy.</small>' : ''}</div>
     <div class="price">${esc(price(o.price))}${left}</div>
   </li>`;
@@ -87,13 +90,67 @@ function storesHtml(stores) {
     <div class="price"><small>${s.linkOnly ? 'Blocks checks · tap to browse' : s.ok ? `${s.count} in stock${s.preorders ? ` + ${s.preorders} pre-order${s.preorders === 1 ? '' : 's'}` : ''}` : esc(s.error || "Couldn't check")}</small></div></li>`).join('');
 }
 
+// Singles, one store in the Stores checked list: a short right-hand line (it never wraps) and a note under the name.
+export function singlesStoreText(s) {
+  if (s.linkOnly) return { right: 'Blocks checks · tap to browse', note: '' };
+  if (s.searched && s.failed === s.searched) return { right: "Couldn't check", note: '' };
+  const note = `${s.matched} matched to a US printing${s.failed ? ` · couldn't check ${s.failed} of ${s.searched} cards` : ''}`;
+  return { right: `${s.copies} in stock`, note };
+}
+
+// Adds one batch's answer to the singles state: offers by store link + printing + price (a repeat is dropped), store counts summed.
+export function addBatch(st, b) {
+  Object.assign(st, { batches: b.batches, total: b.total, fx: b.fx || st.fx });
+  st.day ||= b.day;
+  for (const o of b.offers || []) st.offers.set(`${o.url}|${o.detail}|${o.price}|${o.ref?.name}`, o);
+  for (const s of b.stores || []) {
+    const t = st.stores.get(s.id);
+    if (!t) { st.stores.set(s.id, { ...s }); continue; }
+    for (const k of ['searched', 'failed', 'copies', 'matched']) t[k] += s[k] || 0;
+  }
+  st.cardsChecked += (b.cards || []).length;
+}
+
+export function singlesStatus(st, list, cur) {
+  const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+  const checking = [...st.stores.values()].filter(s => !s.linkOnly);
+  const storesText = `${n(checking.length || (cur === 'au' ? 4 : 7), 'store', 'stores')}`;
+  const total = st.total || 100;
+  if (!st.finished) return `Checking the top ${total} Commander cards at ${storesText}… ${Math.min(st.cardsChecked, total)} of ${total} cards done, ${n(list.length, 'deal', 'deals')} so far.`;
+  const matched = [...st.offers.values()].length;
+  const missed = total - st.cardsChecked;
+  return `${n(list.length, 'deal', 'deals')} among ${n(matched, 'near-mint English copy', 'near-mint English copies')} matched to their US printing (top ${st.cardsChecked === total ? total : `${st.cardsChecked} of ${total}`} Commander cards, ${storesText}).${missed > 0 ? ` ${n(missed, 'card', 'cards')} couldn't be checked: try again in a minute.` : ''}`;
+}
+
 function start() {
   const MODE = document.body.dataset.mode; // "sealed" or "deals"
   let data = null;
-  const region = setupRegion(() => { data = null; $('#offers').innerHTML = ''; $('#storeList').innerHTML = ''; $('#status').textContent = 'Loading sealed product…'; load(); });
+  let singles = null; // { region, day, offers: Map, stores: Map, batches, total, cardsChecked, finished, fx }
+  let gen = 0;
+  let sealedLoading = false;        // bumps when a singles load is replaced (region switch), so an old load stops adding rows
+  const whatBox = $('#what');
+  const what = () => (whatBox?.querySelector('button[aria-pressed="true"]')?.value === 'singles' ? 'singles' : 'sealed');
+  const region = setupRegion(() => {
+    data = null; $('#offers').innerHTML = ''; $('#storeList').innerHTML = '';
+    if (what() === 'sealed') $('#status').textContent = 'Loading sealed product…';
+    load();
+    if (what() === 'singles') { singles = null; loadSingles(); }
+  });
+
+  function showWhat() {
+    const isSingles = what() === 'singles';
+    for (const el of document.querySelectorAll('[data-w]')) el.hidden = el.dataset.w !== what();
+    if ($('#kindBox')) $('#kindBox').hidden = isSingles;
+    if (MODE === 'deals') $('#q').placeholder = isSingles ? 'Card, set or store' : 'Commander deck';
+  }
 
   function render() {
+    showWhat();
+    if (what() === 'singles') return renderSingles();
     if (!data) return;
+    cur = data.region === 'au' ? 'au' : 'th';
+    $('#status').classList.remove('error');
+    $('#storeList').innerHTML = storesHtml(data.stores);
     const opts = { q: $('#q').value.trim(), kind: $('#kind').value, sort: $('#sort')?.value, within: Number($('#within')?.value || 0), mode: MODE };
     const list = pick(data.offers, opts);
     $('#offers').innerHTML = list.length
@@ -109,22 +166,97 @@ function start() {
       : `${statusText(MODE, list, data.offers)}.${rate}`;
   }
 
+  function renderSingles() {
+    if (!singles) return;
+    cur = singles.region;
+    $('#status').classList.toggle('error', !!singles.error);
+    if (singles.error) {
+      $('#status').textContent = 'Could not check singles right now. Try again in a minute.';
+      $('#offers').innerHTML = ''; $('#more').hidden = true; $('#storeList').innerHTML = '';
+      return;
+    }
+    const opts = { q: $('#q').value.trim(), within: Number($('#within')?.value || 0), mode: 'deals' };
+    const list = pick([...singles.offers.values()], opts);
+    $('#offers').innerHTML = list.length
+      ? `<div class="card"><ul class="listings offers">${list.slice(0, SHOW).map(offerHtml).join('')}</ul></div>`
+      : `<div class="card"><p class="note">${singles.finished ? `No singles at or below the US price right now${opts.q ? ' with these filters' : ''}.` : 'No deals yet. Still checking the stores…'}</p></div>`;
+    $('#more').hidden = list.length <= SHOW;
+    $('#more').textContent = `Showing ${SHOW} of ${list.length}. Search to narrow it down.`;
+    const usd = singles.fx?.usdToLocal;
+    const rate = usd ? ` US$1 = ${cur === 'au' ? 'A$' : '฿'}${usd.toFixed(2)}.` : (singles.fx ? ' No exchange rate right now, so no US comparison.' : '');
+    $('#status').textContent = `${singlesStatus(singles, list, cur)}${singles.finished ? rate : ''}`;
+    $('#storeList').innerHTML = [...singles.stores.values()].map(s => { const t = singlesStoreText(s); return `<li><div><a href="${esc(safeUrl(s.page))}" target="_blank" rel="noopener">${esc(s.name)}</a><small>${esc(s.area)}</small>${t.note ? `<small>${esc(t.note)}</small>` : ''}</div>
+      <div class="price"><small>${esc(t.right)}</small></div></li>`; }).join('');
+  }
+
+  async function getBatch(n, want, day) {
+    const u = `/api/singles?batch=${n}${want === 'au' ? '&region=au' : ''}${day ? `&day=${day}` : ''}`;
+    for (let tryNo = 0; tryNo < 2; tryNo++) {
+      try {
+        const r = await fetch(u);
+        if (r.ok) return await r.json();
+      } catch { /* try once more */ }
+    }
+    return null;
+  }
+
+  // Two batches at a time (gentle on the stores); each is cached on the server for 6 hours, so a later visit fills in fast.
+  async function loadSingles() {
+    const want = region();
+    if (singles && singles.region === want && !singles.error) return render();
+    const my = ++gen;
+    singles = { region: want, day: null, offers: new Map(), stores: new Map(), batches: 0, total: 0, cardsChecked: 0, finished: false, fx: null };
+    $('#offers').innerHTML = ''; $('#storeList').innerHTML = '';
+    render();
+    const first = await getBatch(0, want, null);
+    if (my !== gen) return;
+    if (!first) { singles.error = true; return render(); }
+    addBatch(singles, first);
+    render();
+    let next = 1;
+    await Promise.all([0, 1].map(async () => {
+      while (next < singles.batches) {
+        const b = await getBatch(next++, want, singles.day);
+        if (my !== gen) return;
+        if (b) addBatch(singles, b);
+        if (what() === 'singles') render();
+      }
+    }));
+    if (my !== gen) return;
+    singles.finished = true;
+    render();
+  }
+
   async function load() {
     const want = region();
-    $('#status').classList.remove('error');
+    sealedLoading = true;
+    if (what() === 'sealed') $('#status').classList.remove('error');
     try {
       const r = await fetch(`/api/sealed${want === 'au' ? '?region=au' : ''}`);
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`);
-      if (want !== region()) return; // switched region while this was loading
-      cur = d.region === 'au' ? 'au' : 'th';
+      if (want !== region()) return; // switched region while this was loading (that load clears the flag)
       data = d;
-      $('#storeList').innerHTML = storesHtml(d.stores);
-      render();
+      sealedLoading = false;
+      if (what() === 'sealed') render();
     } catch (e) {
+      if (want === region()) sealedLoading = false;
+      if (what() !== 'sealed') return;
       $('#status').textContent = `${e.message}. Try again in a minute.`;
       $('#status').classList.add('error');
     }
+  }
+
+  function setWhat(v, push = true) {
+    for (const b of whatBox.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === v));
+    if (push) {
+      const u = new URL(location.href);
+      if (v === 'singles') u.searchParams.set('what', 'singles'); else u.searchParams.delete('what');
+      history.replaceState(null, '', u.pathname + u.search);
+    }
+    if (v === 'singles') loadSingles();
+    else if (data) render();
+    else { showWhat(); $('#offers').innerHTML = ''; $('#storeList').innerHTML = ''; $('#status').classList.remove('error'); $('#status').textContent = 'Loading sealed product…'; if (!sealedLoading) load(); }
   }
 
   const p = new URLSearchParams(location.search);
@@ -132,6 +264,10 @@ function start() {
   let t;
   $('#filters').addEventListener('input', () => { clearTimeout(t); t = setTimeout(render, 150); });
   $('#filters').addEventListener('change', render);
+  if (whatBox) {
+    for (const b of whatBox.querySelectorAll('button')) b.addEventListener('click', () => { if (b.value !== what()) setWhat(b.value); });
+    if (p.get('what') === 'singles') setWhat('singles', false);
+  }
   load();
 }
 

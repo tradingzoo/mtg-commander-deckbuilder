@@ -43,14 +43,24 @@ const between = (s, open, close) => {
 const stripTags = (s) => decodeEntities(s.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
 const money = (s) => { const n = Number(String(s).replace(/[^0-9.]/g, '')); return Number.isFinite(n) && n > 0 ? n : null; };
 
-async function get(url, accept) {
+// A store that answers 429 ("slow down") is asked once more after the wait it names (at most 3 seconds).
+export const BUSY_WAIT_MS = { max: 3000, default: 1500 };
+async function get(url, accept, retried = false) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  let wait = 0;
   try {
     const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': USER_AGENT, Accept: accept } });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return accept.includes('json') ? await r.json() : await r.text();
+    if (r.status === 429 && !retried) {
+      const after = Number(r.headers.get('retry-after')) * 1000;
+      wait = Math.min(BUSY_WAIT_MS.max, after > 0 ? after : BUSY_WAIT_MS.default);
+    } else {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return accept.includes('json') ? await r.json() : await r.text();
+    }
   } finally { clearTimeout(t); }
+  await new Promise(res => setTimeout(res, wait));
+  return get(url, accept, true);
 }
 
 // ---------- 1st Pick (Shopify) ----------
@@ -134,11 +144,16 @@ export function parseSabai(html, cardName, base = 'https://sabaicards.com') {
   return rows.filter(r => titleMatches(r.original_name || r.name, cardName)).map(r => {
     const qty = Number(r.quantity) || 0;
     const extra = String(r.name || '').slice(String(r.original_name || '').length).trim();
+    const name = decodeEntities(r.original_name || r.name) + (extra ? ` ${extra}` : '');
     return {
-      name: decodeEntities(r.original_name || r.name) + (extra ? ` ${extra}` : ''),
-      set: r.expansion || '', finish: r.variation === 'foil' ? 'Foil' : 'Non-foil',
+      name, set: r.expansion || '', finish: r.variation === 'foil' ? 'Foil' : 'Non-foil',
       price: money(r.price), qty: qty || null, inStock: qty > 0 && Number(r.status ?? 1) === 1,
       url: `${base}/products/view/${r.id}`,
+      // For the Deals page's singles (the Cards page doesn't show these). Sabai files some foils as "regular" rows named
+      // "Sol Ring (1604 - Foil)" that share the non-foil row's Scryfall id, so the finish comes from the name too.
+      scryfallId: r.scryfall_id || null, number: r.card_number ? String(r.card_number) : null,
+      foil: r.variation === 'foil' || /\bfoil\b/i.test(extra.replace(/non[-\s]?foil/gi, '')),
+      preorder: !!r.preorder_tag,
     };
   });
 }
@@ -249,10 +264,12 @@ export function parseAuProduct(prod, base, cardName) {
   const title = decodeEntities(prod?.title || '').replace(/\s+/g, ' ').trim();
   const front = String(cardName).split(' // ')[0];
   const set = title.slice(front.length).replace(/^[\s\-–—|:,]+/, '').replace(/\s+(NM\/M|NM|LP|MP|HP)$/i, '').trim();
+  // Raptor writes the condition at the end of the title ("... NM/M"); kept apart for the Deals page.
+  const cond = (title.match(/\s(NM\/M|NM|LP|MP|HP)$/i) || [])[1] || '';
   const rows = (prod?.variants || []).map(v => {
     const vt = String(v.title || v.public_title || '');
     return {
-      name: front, set, finish: /default title/i.test(vt) ? '' : vt,
+      name: front, set, finish: /default title/i.test(vt) ? '' : vt, ...(cond ? { cond } : {}),
       price: typeof v.price === 'number' ? v.price / 100 : money(v.price),
       qty: null, inStock: !!v.available, url: base + String(prod.url || `/products/${prod.handle}`).split('?')[0],
     };
@@ -262,7 +279,7 @@ export function parseAuProduct(prod, base, cardName) {
 }
 
 const MAX_PRODUCTS = 8;
-const shopifyAu = (base) => async (cardName) => {
+const shopifyAu = (base) => async (cardName, { sets = true } = {}) => {
   const q = encodeURIComponent(cardName);
   const [suggest, page] = await Promise.all([
     get(`${base}/search/suggest.json?q=${q}&resources%5Btype%5D=product&resources%5Blimit%5D=10`, 'application/json').catch(() => null),
@@ -275,10 +292,12 @@ const shopifyAu = (base) => async (cardName) => {
     try { prod = await get(`${base}/products/${h}.js`, 'application/json'); } catch { continue; }
     if (!isMtgSingle(prod) || !titleMatches(prod.title, cardName, { numbered: true })) continue;
     const id = scryfallIdTag(prod);
-    listings.push(...parseAuProduct(prod, base, cardName).map(l => (id && !l.set ? { ...l, scryfallId: id } : l)));
+    listings.push(...parseAuProduct(prod, base, cardName).map(l => (id ? { ...l, scryfallId: id, fill: !l.set } : l)));
   }
-  await fillSets(listings);
-  return { listings: listings.map(({ scryfallId, ...l }) => l), searchUrl: `${base}/search?q=${q}` };
+  // The Cards page names the set of id-only listings with one Scryfall lookup; the Deals page's singles match ids
+  // against prints they already have, so they skip it (sets: false).
+  if (sets) await fillSets(listings);
+  return { listings: listings.map(({ fill, ...l }) => l), searchUrl: `${base}/search?q=${q}` };
 };
 
 // Some stores (Playmantis) title every printing just "Sol Ring" but tag the product with its Scryfall id.
@@ -290,7 +309,7 @@ export function scryfallIdTag(prod) {
 
 // One Scryfall lookup names the set for every listing that only has an id. Optional: on failure the set stays blank.
 async function fillSets(listings) {
-  const ids = [...new Set(listings.map(l => l.scryfallId).filter(Boolean))].slice(0, 75);
+  const ids = [...new Set(listings.filter(l => l.fill).map(l => l.scryfallId).filter(Boolean))].slice(0, 75);
   if (!ids.length) return;
   try {
     const r = await fetch('https://api.scryfall.com/cards/collection', {
@@ -299,7 +318,7 @@ async function fillSets(listings) {
     });
     if (!r.ok) return;
     const byId = new Map(((await r.json())?.data || []).map(c => [c.id, `${c.set_name} #${c.collector_number}`]));
-    for (const l of listings) if (l.scryfallId && byId.has(l.scryfallId)) l.set = byId.get(l.scryfallId);
+    for (const l of listings) if (l.fill && byId.has(l.scryfallId)) l.set = byId.get(l.scryfallId);
   } catch { /* names only */ }
 }
 
@@ -349,20 +368,21 @@ export function sortListings(list) {
   return [...list].sort((a, b) => (b.inStock - a.inStock) || ((a.price ?? 1e9) - (b.price ?? 1e9)));
 }
 
-export async function checkStore(store, cardName) {
+// opts.all: keep every listing (the Deals page's singles), not just the first 12. opts.sets: see shopifyAu.
+export async function checkStore(store, cardName, opts = {}) {
   if (store.linkOnly) {
     return { id: store.id, name: store.name, site: store.site, area: store.area, ok: true, linkOnly: true, inStock: false, cheapest: null,
       outOfStockCount: 0, searchUrl: store.search(cardName), listings: [] };
   }
   try {
-    const r = await store.run(cardName);
+    const r = await store.run(cardName, opts);
     const listings = sortListings(r.listings);
     const inStock = listings.filter(l => l.inStock);
     return {
       id: store.id, name: store.name, site: store.site, area: store.area || 'Bangkok', ok: true, searchUrl: r.searchUrl,
       inStock: inStock.length > 0, cheapest: inStock[0]?.price ?? null,
       outOfStockCount: (r.outOfStockCount || 0) + listings.filter(l => !l.inStock).length,
-      listings: listings.slice(0, 12),
+      listings: opts.all ? listings : listings.slice(0, 12),
     };
   } catch (e) {
     return { id: store.id, name: store.name, site: store.site, area: store.area || 'Bangkok', ok: false, searchUrl: store.search(cardName),

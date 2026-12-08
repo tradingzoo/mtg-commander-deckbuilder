@@ -406,6 +406,45 @@ try {
         }
         if (w === 390 || w === 800) await p.screenshot({ path: `${out}${name}-${tag}.png`, fullPage: true });
       }
+      // Deals page, Singles view, for Thailand and Brisbane: the switch, every price in its row, store list, nothing sideways.
+      for (const rq of ['', '&region=au']) {
+        const name = `find-singles${rq ? '-au' : ''}`;
+        await p.goto(`http://localhost:${PORT}/find-deals.html?what=singles${rq}`);
+        await p.waitForFunction(() => /deals? among/.test(document.querySelector('#status').textContent), null, { timeout: 20000 });
+        const st = await p.textContent('#status');
+        if (!/among \d+ near-mint English cop/.test(st) || !/top 100 Commander cards/.test(st)) fails.push(`${tag} ${name}: status reads "${st}"`);
+        if (await p.$eval('#kindBox', e => !e.hidden)) fails.push(`${tag} ${name}: the sealed Type filter shows on Singles`);
+        if (await p.$eval('[data-w="singles"]', e => e.hidden)) fails.push(`${tag} ${name}: the Singles intro is hidden`);
+        const rows = await p.$$eval('#offers li', ls => ls.map(l => l.innerText.replace(/\s+/g, ' ')));
+        if (!rows.length || !rows.every(r => /US price: TCGplayer market US\$\d/.test(r) && /#\w+/.test(r))) fails.push(`${tag} ${name}: rows missing the US printing: ${rows.slice(0, 2).join(' | ')}`);
+        if (rq && !rows.every(r => /A\$/.test(r))) fails.push(`${tag} ${name}: Brisbane rows not in Australian dollars`);
+        const ssp = await spill(p, w);
+        if (ssp.length) fails.push(`${tag} ${name} spills: ${ssp.join(', ')}`);
+        if (await wide(p, w)) fails.push(`${tag} ${name} scrolls sideways`);
+        const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li .price')].filter(b => { const a = b.closest('li').getBoundingClientRect(), r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.right > a.right + 1 || r.left < a.left - 1; }).length);
+        if (outside) fails.push(`${tag} ${name}: ${outside} prices do not fit their row`);
+        const taps = await smallTaps(p, '#what button, .rswitch button');
+        if (taps.length) fails.push(`${tag} ${name} small tap areas: ${taps.join(', ')}`);
+        await p.click('#storeInfo summary');
+        if (await wide(p, w)) fails.push(`${tag} ${name} scrolls sideways with Stores checked open`);
+        const stores = await p.$eval('#storeList', e => e.innerText.replace(/\s+/g, ' '));
+        if (!/matched to a US printing/.test(stores) || (rq && !/MTG Mate.*Blocks checks/.test(stores))) fails.push(`${tag} ${name}: store list reads "${stores.slice(0, 160)}"`);
+        if (w === 390 || w === 800) await p.screenshot({ path: `${out}${name}-${tag}.png`, fullPage: true });
+      }
+      // Switching: Singles -> Sealed -> region -> Singles keeps the right view, region and address.
+      await p.goto(`http://localhost:${PORT}/find-deals.html`);
+      await p.waitForSelector('#offers .card', { timeout: 8000 });
+      await p.click('#what button[value="singles"]');
+      await p.waitForFunction(() => /deals? among/.test(document.querySelector('#status').textContent), null, { timeout: 20000 });
+      if (!/[?&]what=singles/.test(p.url())) fails.push(`${tag} singles switch did not keep ?what=singles in the address`);
+      await p.click('.rswitch button[value="au"]');
+      await p.waitForFunction(() => /deals? among/.test(document.querySelector('#status').textContent) && /A\$/.test(document.querySelector('#offers').innerText), null, { timeout: 20000 })
+        .catch(() => fails.push(`${tag} singles did not reload in Australian dollars after the region switch`));
+      if (!/region=au/.test(p.url()) || !/what=singles/.test(p.url())) fails.push(`${tag} address after region switch: ${p.url()}`);
+      await p.click('#what button[value="sealed"]');
+      await p.waitForFunction(() => /sealed products? in stock|deals? out of/.test(document.querySelector('#status').textContent), null, { timeout: 8000 })
+        .catch(() => fails.push(`${tag} switching back to Sealed did not show sealed deals`));
+      if (await p.$eval('#kindBox', e => e.hidden)) fails.push(`${tag} the Type filter stayed hidden on Sealed`);
       await p.evaluate(() => localStorage.removeItem('finderRegion'));
       // Game tracker: setup, the table (no scrolling allowed), a player's sheet and the game log.
       await p.goto(`http://localhost:${PORT}/tracker.html`);
