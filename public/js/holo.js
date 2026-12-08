@@ -157,7 +157,7 @@ function inspect(img) {
   const card = dlg.querySelector('.holo-big'), pic = card.querySelector('img');
   pic.src = big(img.currentSrc || img.src);
   pic.onerror = () => { pic.onerror = null; pic.src = img.currentSrc || img.src; };   // no large picture: the one on the page
-  const name = img.alt || img.closest('[class*="row"], li, article, figure, .cmdr')?.querySelector('h2, h3, figcaption, .tname')?.textContent?.trim() || 'Card';
+  const name = img.alt || img.closest('[class*="row"], li, article, figure, .cmdr, #dirHead, #cardHead')?.querySelector('h2, h3, figcaption, .tname')?.textContent?.trim() || 'Card';
   pic.alt = name;
   dlg.setAttribute('aria-label', `${name}, large`);
   card.querySelector('.holo-shine').dataset.foil = foilFor(keyOf(img));

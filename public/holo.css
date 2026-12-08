@@ -35,21 +35,24 @@
 .holo-shine::after { background: radial-gradient(farthest-corner circle at var(--lx) var(--ly), rgb(255 255 255 / .32) 0%, rgb(255 255 255 / .08) 30%, transparent 60%);
   opacity: calc(.6 + var(--hyp, 0) * .4); }
 
-/* rainbow: spectral bands that slide as the light moves, brightest across a diagonal band through the light */
+/* rainbow: thin spectral bands (about three across the card, never one flat colour) lit in a diagonal band through the light */
 .holo-shine[data-foil="rainbow"]::before {
   background:
-    linear-gradient(115deg, #000 26%, #fff 46%, #fff 54%, #000 74%) var(--lx) var(--ly) / 260% 260%,
-    repeating-linear-gradient(115deg, #ff7773 0%, #ffed5f 7%, #a8ff5f 14%, #83fff7 21%, #7894ff 28%, #d875ff 35%, #ff7773 42%) var(--lx) var(--ly) / 400% 400%;
-  background-blend-mode: multiply; opacity: .45; filter: saturate(1.2); }
+    linear-gradient(115deg, #000 34%, #fff 47%, #fff 53%, #000 66%) var(--lx) var(--ly) / 220% 220%,
+    repeating-linear-gradient(115deg, #ff9a96 0%, #ffe98a 2.7%, #b9ff8f 5.3%, #8ffff3 8%, #93a8ff 10.7%, #e09aff 13.3%, #ff9a96 16%) var(--lx) var(--ly) / 200% 200%;
+  background-blend-mode: multiply; opacity: .5; }
 
 /* galaxy: a star field that glints where the light is, over faint colour; two star layers drift at different
    speeds, so the stars twinkle and swap as the light moves, like a real sparkle foil */
 .holo-shine[data-foil="galaxy"]::before {
   background:
-    url(/fx/holo-sparkle.webp) calc(var(--lx) * .6) calc(var(--ly) * .4) / 128px 128px,
-    url(/fx/holo-sparkle.webp) calc(var(--lx) * -1.1 + 37px) calc(var(--ly) * -.8 + 61px) / 96px 96px,
-    radial-gradient(farthest-corner circle at var(--lx) var(--ly), #fff 0%, #9cf 30%, #f8c 55%, #222 85%);
+    url(/fx/holo-sparkle.webp) calc(var(--lx) * .6) calc(var(--ly) * .4) / 120px 120px,
+    url(/fx/holo-sparkle.webp) calc(var(--lx) * -1.1 + 37px) calc(var(--ly) * -.8 + 61px) / 84px 84px,
+    radial-gradient(farthest-corner circle at var(--lx) var(--ly), #fff 0%, #bde0ff 35%, #ffc2ea 65%, #8a7fb8 100%);
   background-blend-mode: screen, multiply, normal; opacity: 1; }
+/* and a faint blue-violet galaxy tint over the whole art, so the card reads as galaxy foil even where no star glints */
+.holo-shine[data-foil="galaxy"] { background: linear-gradient(160deg, rgb(80 110 230 / .3), rgb(170 80 200 / .24) 50%, rgb(50 140 210 / .28));
+  -webkit-mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .2) 60% 100%); mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .2) 60% 100%); }
 .holo-shine[data-foil="galaxy"]::after {
   background: radial-gradient(farthest-corner circle at var(--lx) var(--ly), rgb(120 170 255 / .38) 0%, rgb(255 120 210 / .16) 38%, rgb(80 60 160 / .08) 70%, transparent 100%); }
 
@@ -88,8 +91,8 @@ html:root .cmdr.holo-cmdr:has(img)::after { content: ""; grid-row: 1; grid-colum
   transform: perspective(900px) rotateY(calc(var(--turn) + var(--tilt-y, 0deg) + var(--ry, 0deg))) rotateX(calc(4deg + var(--tilt-x, 0deg) + var(--rx, 0deg)));
   background:
     radial-gradient(farthest-corner circle at var(--lx) var(--ly), rgb(255 255 255 / .3) 0%, rgb(255 255 255 / .06) 30%, transparent 60%),
-    linear-gradient(115deg, #000 26%, #fff 46%, #fff 54%, #000 74%) var(--lx) var(--ly) / 260% 260%,
-    repeating-linear-gradient(115deg, #ff7773 0%, #ffed5f 7%, #a8ff5f 14%, #83fff7 21%, #7894ff 28%, #d875ff 35%, #ff7773 42%) var(--lx) var(--ly) / 400% 400%;
+    linear-gradient(115deg, #000 34%, #fff 47%, #fff 53%, #000 66%) var(--lx) var(--ly) / 220% 220%,
+    repeating-linear-gradient(115deg, #ff9a96 0%, #ffe98a 2.7%, #b9ff8f 5.3%, #8ffff3 8%, #93a8ff 10.7%, #e09aff 13.3%, #ff9a96 16%) var(--lx) var(--ly) / 200% 200%;
   background-blend-mode: normal, multiply, normal;
   mix-blend-mode: color-dodge; opacity: .5;
   -webkit-mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%); mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%); }

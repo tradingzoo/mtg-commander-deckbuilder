@@ -100,9 +100,14 @@ void main() {
   vec3 spec = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col += spec * (0.10 + 0.16 * art) * (0.35 + lum) * (0.55 + 0.45 * exp(-band * band / 0.05));
-  vec2 g = floor(cuv * vec2(90.0, 126.0));
+  // round, soft glints (not square cells): at most one per cell, placed off-centre, lit as the light band passes
+  vec2 gc = cuv * vec2(46.0, 64.0);
+  vec2 g = floor(gc);
   float sp = fract(sin(dot(g, vec2(12.9898, 78.233))) * 43758.5453);
-  col += vec3(1.0) * step(0.985, sp) * art * 0.55 * exp(-band * band / 0.03);
+  vec2 jit = vec2(fract(sp * 17.31), fract(sp * 41.77)) - 0.5;
+  float gd = length(fract(gc) - 0.5 - jit * 0.5);
+  float glint = smoothstep(0.22, 0.0, gd) * smoothstep(0.93, 0.99, sp);
+  col += vec3(1.0, 0.97, 0.9) * glint * art * 0.6 * exp(-band * band / 0.03);
   col = mix(col, uFogCol, uFog);
   vec3 shadowCol = vec3(0.07, 0.08, 0.09);
   gl_FragColor = vec4((col * card + shadowCol * sh) * uFade, (card + sh) * uFade);
