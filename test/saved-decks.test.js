@@ -339,9 +339,13 @@ test('saved decks: a deck keeps the direction it was saved at', () => {
 test('saved decks: an old deck or a bad direction reads as "not known"', () => {
   const old = { id: 'old1', name: 'Old deck', text: KRENKO, slug: 'krenko-mob-boss', saved: '2026-12-01T00:00:00Z' };
   const odd = { ...old, id: 'odd1', name: 'Odd', theme: 'Equipment/<b>', themeName: 'x' };
+  const tag = { ...old, id: 'tag1', name: 'Tag', theme: 'equipment', themeName: '<img src=x>Equipment' };
   const num = { ...old, id: 'num1', name: 'Num', theme: 7 };
-  const s = storage({ [STORE_KEY]: JSON.stringify({ v: VERSION, decks: [old, odd, num] }) });
-  for (const d of readDecks(s).decks) {
+  const s = storage({ [STORE_KEY]: JSON.stringify({ v: VERSION, decks: [old, odd, num, tag] }) });
+  const read = readDecks(s).decks;
+  const t = read.find(d => d.id === 'tag1');
+  assert.equal(t.themeName, 'img src=xEquipment', 'angle brackets are dropped from a stored name');
+  for (const d of read.filter(x => x !== t)) {
     assert.equal(d.theme, null, d.name);
     assert.equal(d.themeName, '', d.name);
   }
@@ -351,7 +355,7 @@ test('saved decks: the direction\'s name for a line about the deck', () => {
   assert.equal(directionName({ theme: 'equipment', themeName: 'Equipment' }), 'Equipment');
   assert.equal(directionName({ theme: 'plus-1-plus-1-counters', themeName: '+1/+1 Counters' }), '+1/+1 Counters');
   assert.equal(directionName({ theme: 'extra-combats', themeName: '' }), 'Extra Combats', 'falls back to the slug in words');
-  assert.equal(directionName({ theme: '', themeName: '' }), '');
+  assert.equal(directionName({ theme: '', themeName: '' }), 'All decks', 'saved at all decks');
   assert.equal(directionName({ theme: null }), '');
   assert.equal(directionName(null), '');
 });
