@@ -59,6 +59,9 @@ export default async function handler(req, res) {
     fxRates(),
   ]);
 
+  // Fields only the Deals page's singles use: kept out so the Cards page gets what it always got.
+  for (const s of stores) s.listings = s.listings.map(({ scryfallId, cond, number, foil, preorder, ...l }) => l);
+
   const img = card.image_uris || card.card_faces?.[0]?.image_uris || {};
   send(res, 200, {
     card: { name, type_line: card.type_line || card.card_faces?.[0]?.type_line || '', image: img.normal || img.small || null, scryfall_uri: card.scryfall_uri },

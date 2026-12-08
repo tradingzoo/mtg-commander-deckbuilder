@@ -67,7 +67,8 @@ test('Sabai: reads the Inertia page data, quantity 0 is sold out', () => {
   const rows = parseSabai(SABAI_HTML, CARD);
   assert.equal(rows.length, 2);
   assert.deepEqual(rows[0], { name: `${CARD} (Extended Art)`, set: 'The Lord of the Rings: Tales of Middle-earth Commander Decks Variants',
-    finish: 'Non-foil', price: 720, qty: 1, inStock: true, url: 'https://sabaicards.com/products/view/179789' });
+    finish: 'Non-foil', price: 720, qty: 1, inStock: true, url: 'https://sabaicards.com/products/view/179789',
+    scryfallId: null, number: null, foil: false, preorder: false });
   assert.equal(rows[1].inStock, false);
   assert.throws(() => parseSabai('<html>blocked</html>', CARD));
 });
@@ -165,6 +166,11 @@ test('AU search: quick-search hits plus full-search links whose handle is the ca
   assert.deepEqual(h, ['gimli-of-the-glittering-caves-115-commander-the-lord-of-the-rings-tales-of-middle-earth',
     'gimli-of-the-glittering-caves-115-rare-tales-of-middle-earth-commander-nmm-1'], "puzzle, Gimli's Axe, gift card and Mournful Avenger left out");
   assert.deepEqual(auSearchHandles(null, '', CARD), []);
+  const sold = structuredClone(GOODGAMES_SUGGEST);
+  for (const p of sold.resources.results.products) p.available = false;
+  assert.deepEqual(auSearchHandles(sold, RAPTOR_SEARCH_HTML, CARD), [h[1], h[0]], 'sold out last');
+  assert.deepEqual(auSearchHandles(sold, RAPTOR_SEARCH_HTML, CARD, { inStockOnly: true }), [h[1]],
+    'singles: the quick search says sold out, so not opened; a full-search link (stock unknown) still is');
   assert.deepEqual(auSearchHandles(null, '<a href="/products/gimlis-axe-130">', "Gimli's Axe"), ['gimlis-axe-130'], 'apostrophes dropped like Shopify handles');
 });
 
