@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   STORE_KEY, BROKEN_KEY, VERSION, MAX_NAME, MAX_TEXT, MAX_DECKS,
   cleanName, sameName, readDecks, writeDecks, deckFacts, suggestName, saveAction, saveDeck,
-  renameDeck, removeDeck, restoreDeck, setPrice, isDirty, savedDay,
+  renameDeck, removeDeck, restoreDeck, setPrice, isDirty, savedDay, directionName,
 } from '../public/js/saved-decks.js';
 
 // A stand-in for the browser's localStorage, kept in a Map.
@@ -27,7 +27,7 @@ function fullStorage(name = 'QuotaExceededError') {
 const KRENKO = 'Commander\n1 Krenko, Mob Boss\n\n1 Sol Ring\n34 Mountain\n';
 const fields = (over = {}) => ({
   name: 'Krenko goblins', text: KRENKO, input: 'Krenko, Mob Boss', commander: 'Krenko, Mob Boss', colors: ['R'],
-  slug: 'krenko-mob-boss', bracket: 'core', budget: '', ...over,
+  slug: 'krenko-mob-boss', bracket: 'core', budget: '', theme: 'goblins', themeName: 'Goblins', ...over,
 });
 const when = (iso, id) => ({ now: new Date(iso), id });
 // Saves the given decks one after another, a minute apart, and answers the list.
@@ -48,7 +48,7 @@ test('saved decks: a saved deck reads back whole, the pasted list byte for byte'
   const s = storage();
   const r = saveDeck([], { kind: 'new' }, fields({
     name: '  Dáin   test ', text, input: 'dain', commander: 'Dáin of the Ancient Halls', colors: ['R', 'W'],
-    slug: 'dain-of-the-ancient-halls', bracket: 'upgraded', budget: 'budget',
+    slug: 'dain-of-the-ancient-halls', bracket: 'upgraded', budget: 'budget', theme: 'equipment', themeName: 'Equipment',
   }), when('2026-12-04T09:30:00.000Z', 'abc123'));
   assert.equal(r.ok, true);
   assert.deepEqual(writeDecks(s, r.decks), { ok: true });
@@ -56,7 +56,7 @@ test('saved decks: a saved deck reads back whole, the pasted list byte for byte'
   assert.equal(back.problem, null);
   assert.deepEqual(back.decks, [{
     id: 'abc123', name: 'Dáin test', text, input: 'dain', commander: 'Dáin of the Ancient Halls', colors: ['R', 'W'],
-    slug: 'dain-of-the-ancient-halls', bracket: 'upgraded', budget: 'budget', cards: 38, saved: '2026-12-04T09:30:00.000Z', priced: null,
+    slug: 'dain-of-the-ancient-halls', bracket: 'upgraded', budget: 'budget', theme: 'equipment', themeName: 'Equipment', cards: 38, saved: '2026-12-04T09:30:00.000Z', priced: null,
   }]);
   assert.equal(back.decks[0].text, text, 'tabs, blank lines, accents and the last newline are kept');
   const stored = JSON.parse(s.getItem(STORE_KEY));
@@ -321,4 +321,55 @@ test('saved decks: the day a deck was saved, in words', () => {
   assert.equal(savedDay('', now), '');
   assert.equal(savedDay(undefined, now), '');
   assert.equal(savedDay(new Date(0).toISOString(), now), '', 'time 0 means "not known"');
+});
+
+test('saved decks: a deck keeps the direction it was saved at', () => {
+  const s = storage();
+  let r = saveDeck([], { kind: 'new' }, fields({ name: 'Equipment core', theme: 'equipment', themeName: '  Equipment ' }), when('2026-12-08T05:00:00Z', 'a1'));
+  assert.equal(r.deck.theme, 'equipment');
+  assert.equal(r.deck.themeName, 'Equipment');
+  r = saveDeck(r.decks, { kind: 'new' }, fields({ name: 'All decks list', theme: '', themeName: 'Equipment' }), when('2026-12-08T05:01:00Z', 'a2'));
+  assert.equal(r.deck.theme, '', 'all decks is kept as all decks');
+  assert.equal(r.deck.themeName, '', 'no name without a direction');
+  writeDecks(s, r.decks);
+  const back = readDecks(s).decks;
+  assert.deepEqual(back.map(d => [d.name, d.theme, d.themeName]), [['All decks list', '', ''], ['Equipment core', 'equipment', 'Equipment']]);
+});
+
+test('saved decks: an old deck or a bad direction reads as "not known"', () => {
+  const old = { id: 'old1', name: 'Old deck', text: KRENKO, slug: 'krenko-mob-boss', saved: '2026-12-01T00:00:00Z' };
+  const odd = { ...old, id: 'odd1', name: 'Odd', theme: 'Equipment/<b>', themeName: 'x' };
+  const tag = { ...old, id: 'tag1', name: 'Tag', theme: 'equipment', themeName: '<img src=x>Equipment' };
+  const num = { ...old, id: 'num1', name: 'Num', theme: 7 };
+  const s = storage({ [STORE_KEY]: JSON.stringify({ v: VERSION, decks: [old, odd, num, tag] }) });
+  const read = readDecks(s).decks;
+  const t = read.find(d => d.id === 'tag1');
+  assert.equal(t.themeName, 'img src=xEquipment', 'angle brackets are dropped from a stored name');
+  for (const d of read.filter(x => x !== t)) {
+    assert.equal(d.theme, null, d.name);
+    assert.equal(d.themeName, '', d.name);
+  }
+});
+
+test('saved decks: the direction\'s name for a line about the deck', () => {
+  assert.equal(directionName({ theme: 'equipment', themeName: 'Equipment' }), 'Equipment');
+  assert.equal(directionName({ theme: 'plus-1-plus-1-counters', themeName: '+1/+1 Counters' }), '+1/+1 Counters');
+  assert.equal(directionName({ theme: 'extra-combats', themeName: '' }), 'Extra Combats', 'falls back to the slug in words');
+  assert.equal(directionName({ theme: '', themeName: '' }), 'All decks', 'saved at all decks');
+  assert.equal(directionName({ theme: null }), '');
+  assert.equal(directionName(null), '');
+});
+
+test('saved decks: another direction on the page is a change, unless the deck\'s direction is not known', () => {
+  const [deck] = saveAll([{ name: 'One', theme: 'equipment', themeName: 'Equipment' }]);
+  const now = { text: deck.text, slug: deck.slug, bracket: deck.bracket, budget: deck.budget, theme: 'equipment' };
+  assert.equal(isDirty(deck, now), false);
+  assert.equal(isDirty(deck, { ...now, theme: '' }), true, 'all decks on the page');
+  assert.equal(isDirty(deck, { ...now, theme: 'dwarves' }), true);
+  assert.equal(isDirty(deck, { ...now, theme: null }), false, 'nothing searched yet');
+  const old = { ...deck, theme: null };
+  assert.equal(isDirty(old, { ...now, theme: 'dwarves' }), false, 'an old deck keeps working as before');
+  const all = { ...deck, theme: '' };
+  assert.equal(isDirty(all, { ...now, theme: '' }), false);
+  assert.equal(isDirty(all, now), true);
 });
