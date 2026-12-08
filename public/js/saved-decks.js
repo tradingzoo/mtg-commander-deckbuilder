@@ -11,11 +11,13 @@ export const MAX_TEXT = 60000;   // characters of pasted list kept
 export const MAX_DECKS = 200;
 
 // A saved deck is a plain object:
-//   { id, name, text, input, commander, colors, slug, bracket, budget, cards, saved, priced }
+//   { id, name, text, input, commander, colors, slug, bracket, budget, theme, themeName, cards, saved, priced }
 // text is the pasted list exactly as typed and input the commander box as typed. colors holds some of the
 // letters W U B R G, slug is EDHREC's name for the commander, cards counts the commander and the main deck,
 // and saved is an ISO time. priced is null, or { usd, at, missing }: the total, when it was looked up and
-// how many cards had no price.
+// how many cards had no price. theme is the build direction it was saved at: EDHREC's slug for it, such as
+// "equipment", '' for all decks, or null when it is not known (decks saved before directions were kept).
+// themeName is the direction's name as EDHREC writes it ("Equipment"), '' when there is none.
 
 const COLORS = ['W', 'U', 'B', 'R', 'G'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -72,7 +74,11 @@ function cleanColors(list) {
   return out;
 }
 
-// The eight fields that are typed or come from the search, each forced to its type and limits.
+// EDHREC's direction slugs are lower-case words joined by hyphens.
+const THEME_SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/;
+const cleanTheme = (v) => (v === '' || (typeof v === 'string' && THEME_SLUG.test(v)) ? v : null);
+
+// The fields that are typed or come from the search, each forced to its type and limits.
 // A save and a read both go through here, so they follow the same rules.
 function cleanFields(x) {
   return {
@@ -84,7 +90,16 @@ function cleanFields(x) {
     slug: str(x.slug),
     bracket: BRACKETS.includes(x.bracket) ? x.bracket : '',
     budget: BUDGETS.includes(x.budget) ? x.budget : '',
+    theme: cleanTheme(x.theme),
+    themeName: cleanTheme(x.theme) ? cut(str(x.themeName).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim(), 40).trimEnd() : '',
   };
+}
+
+// The direction's name for a line about the deck: "All decks" for a deck saved at all decks, '' when it is not known.
+export function directionName(deck) {
+  if (deck?.theme === '') return 'All decks';
+  if (!deck?.theme) return '';
+  return deck.themeName || deck.theme.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
 // A price is kept only when its total makes sense. Its time stays as it was written when it is a real
@@ -190,7 +205,7 @@ export function saveAction(decks, openId, name) {
   return open ? { kind: 'copy' } : { kind: 'new' };
 }
 
-// Carries out a save. fields: { name, text, input, commander, colors, slug, bracket, budget }.
+// Carries out a save. fields: { name, text, input, commander, colors, slug, bracket, budget, theme, themeName }.
 // opts.now (a Date) and opts.id let a test fix the time and the id.
 // -> { ok: true, decks, deck }, or { ok: false, problem } with 'name', 'empty', 'max' or 'gone'.
 // The list that was handed in is never changed: the answer is a new list, newest save first.
@@ -257,9 +272,11 @@ export function setPrice(decks, id, priced) {
   return decks.map(d => (d.id === id ? { ...d, priced: value } : d));
 }
 
-// now: { text, slug, bracket, budget } as they are on the page. True when any of them is not the deck's.
+// now: { text, slug, bracket, budget, theme } as they are on the page (theme '' for all decks). True when any of
+// them is not the deck's. A deck whose direction is not known is not "edited" by the direction on screen.
 export function isDirty(deck, now) {
-  return ['text', 'slug', 'bracket', 'budget'].some(key => deck[key] !== now[key]);
+  if (['text', 'slug', 'bracket', 'budget'].some(key => deck[key] !== now[key])) return true;
+  return deck.theme != null && now.theme != null && deck.theme !== now.theme;
 }
 
 // A short word for the day of a time, on this device's own calendar: "today", "yesterday", "2 Dec",
