@@ -349,6 +349,7 @@ function draw() {
     // With no swap at all, the cards that could come in lead (on a phone they would sit below the bars otherwise).
     + (nums || lists || ideas || options || couldGo ? `<div class="swap-grid">${lists ? `${nums}${lists}${couldGo}${options}` : `${couldGo}${options}${nums}`}${ideas}</div>` : '')
     + NOTE;
+  fitNames(body);
   // A picture that cannot load becomes a card-shaped tile with the card's type on it: never an empty box.
   for (const img of body.querySelectorAll('img.swap-big, img.swap-pic')) {
     const fail = () => {
@@ -496,3 +497,21 @@ $('#swaps').addEventListener('click', async (e) => {
     $('#search').requestSubmit();
   }
 });
+
+// A card name under its picture breaks only between words (first look 22: "Devastatin / g Onslaught" on a phone).
+// A word wider than the picture makes the name's type smaller, down to 9 px; only a word that still does not fit
+// may break inside.
+function fitNames(root) {
+  for (const s of root.querySelectorAll('.swap-strip .swap-card > span')) {
+    s.style.fontSize = '';
+    s.classList.add('swap-fit');
+    let size = parseFloat(getComputedStyle(s).fontSize);
+    while (s.scrollWidth > s.clientWidth + 0.5 && size - 0.5 >= 9) { size -= 0.5; s.style.fontSize = `${size}px`; }
+    if (s.scrollWidth > s.clientWidth + 0.5) s.classList.remove('swap-fit');
+  }
+}
+let fitTimer = 0;
+const refit = () => { const b = typeof document !== 'undefined' && document.querySelector('#swapsBody'); if (b) fitNames(b); };
+if (typeof addEventListener === 'function') addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(refit, 150); });
+// The web fonts can arrive after the block is drawn and change every name's width.
+if (typeof document !== 'undefined' && document.fonts) document.fonts.ready.then(refit);

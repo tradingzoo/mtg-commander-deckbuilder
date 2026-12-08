@@ -186,7 +186,7 @@ test('favourites set by the app are never cut, and are not counted as cards the 
 
 test('the count line, the copy text and the groups', () => {
   const r = swaps(W1);
-  assert.equal(countLine(r), '3 out, 3 in: you stay at 20 cards, and no swap opens a new gap or widens one.');
+  assert.equal(countLine(r), '3 out, 3 in: you stay at 20 cards. Removal 1 to 4 (average 4), Instants 0 to 2 (average 2), Artifacts 5 to 3 (average 3). No swap opens a new gap or widens one.');
   assert.equal(swapsText(r), 'Cut\n1 Bonesplitter\n1 Loxodon Warhammer\n1 Shared Animosity\n\nAdd\n1 Chaos Warp\n1 Lightning Bolt\n1 Goblin Bombardment');
   assert.deepEqual(grouped(r.cuts, r).map(g => [g.title, g.items.length]), [['To make room', 3]]);
   assert.deepEqual(grouped(r.adds, r).map(g => [g.title, g.items.length]), [['Removal: you run 1, the average runs 4.', 3]]);
@@ -347,7 +347,7 @@ test('open slots: adds alone, the rows 2 or more short first', () => {
   const r = swaps(W7);
   assert.deepEqual(names(r.adds), ['Siege-Gang Commander', 'Lightning Bolt']);
   assert.equal(r.cuts.length, 0);
-  assert.equal(countLine(r), '2 in, none out: that brings you to 12 cards, and no swap opens a new gap or widens one.');
+  assert.equal(countLine(r), '2 in, none out: that brings you to 12 cards. Removal 0 to 2 (average 2), Creatures 2 to 3 (average 3), Instants 0 to 1 (average 1). No swap opens a new gap or widens one.');
 });
 
 test('open slots left after the gaps are closed go to a card type the list is under on', () => {
@@ -1341,5 +1341,30 @@ test('a creature on a Creature row says its body (Bombur, Gentle Dreamer: a 3-ma
     const b = [...r.adds, ...(r.options || []).flatMap(o => o.items)].find(x => x.name === 'Bombur, Gentle Dreamer');
     assert.ok(b, JSON.stringify(r.gaps));
     assert.match(b.why[0], /^A 3-mana 5\/3 creature: "Storied/);
+    // Its catch is said too (first look 22), in its own words.
+    assert.match(b.why[0], /Its catch: "Bombur doesn't untap during your untap step unless you have an enduring story\."/, b.why[0]);
   } finally { CARD_MAP.delete('bombur, gentle dreamer'); }
+});
+
+test('a land says when it always enters tapped, and "only colourless" only when it is (Pit of Offerings, Urza\'s Cave)', () => {
+  const base = CARD_MAP.get('sol ring');
+  const mk = (n, t, o) => CARD_MAP.set(n.toLowerCase(), { ...(t === 'Land' ? CARD_MAP.get('command tower') : base), name: n, type_line: t, mana_cost: t === 'Land' ? '' : '{2}', cmc: t === 'Land' ? 0 : 2, oracle_text: o });
+  const run = (land) => swaps({ identity: ['R'], target: 10,
+    avg: ['8 Mountain', `1 ${land}`, '1 Sol Ring'],
+    main: ['5 Mountain', '1 Sol Ring', '1 Lightning Bolt', '1 Chaos Warp', '1 Blasphemous Act'],
+    pool: [played(land, 0.1, 0.05)] }).adds.find(a => a.name === land);
+  // Scryfall's text for both, 8 Dec 2026.
+  mk('Pit of Offerings', 'Land', "This land enters tapped.\nWhen this land enters, exile up to three target cards from graveyards.\n{T}: Add {C}.\n{T}: Add one mana of any of the exiled cards' colors.");
+  mk("Urza's Cave", 'Land', '{T}: Add {C}.\n{3}, {T}, Sacrifice this land: Search your library for a land card, put it onto the battlefield tapped, then shuffle.');
+  try {
+    const pit = run('Pit of Offerings');
+    assert.ok(pit, 'Pit of Offerings offered');
+    const pw = pit.why.join(' ');
+    assert.doesNotMatch(pw, /only colourless/, pw);
+    assert.match(pw, /It enters tapped\./, pw);
+    const cave = run("Urza's Cave");
+    const cw = cave.why.join(' ');
+    assert.match(cw, /It makes only colourless mana\./, cw);
+    assert.doesNotMatch(cw, /enters tapped/, cw);
+  } finally { for (const n of ['pit of offerings', "urza's cave"]) CARD_MAP.delete(n); }
 });

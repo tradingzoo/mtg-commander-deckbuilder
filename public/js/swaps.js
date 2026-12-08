@@ -477,11 +477,14 @@ function suggestOnce(input) {
       // Too long for both: the type is chosen as it enters, and the line it powers is quoted whole enough to tell two
       // such lands apart (Unclaimed Territory against Secluded Courtyard).
       if (next) return `${more.length + next.length < 138 ? `A land that does more than make mana: "${quoteOf(`${more} ${next}`)}"`
-        : `A land that names a creature type as it enters: "${quoteOf(next)}"`}`;
+        : `A land that names a creature type as it enters: "${quoteOf(next)}"`}${/^(?:This land|[^.]*) enters tapped\.?$/m.test(textOf(c)) ? ' It enters tapped.' : ''}`;
     }
     // A land that makes only colourless mana says so (Urza's Cave): it does not help cast coloured spells.
-    const onlyC = /\{C\}/.test(textOf(c)) && !/\{[WUBRG]\}|\bany colou?r\b|\bany type\b/i.test(textOf(c)) ? ' It makes only colourless mana.' : '';
-    if (more) return `A land that does more than make mana: "${quoteOf(more)}"${onlyC}`;
+    // Pit of Offerings also adds "one mana of any of the exiled cards' colors", so any word for colours rules it out.
+    const onlyC = /\{C\}/.test(textOf(c)) && !/\{[WUBRG]\}|\bany colou?r\b|\bcolou?rs\b|\bany type\b/i.test(textOf(c)) ? ' It makes only colourless mana.' : '';
+    // A land that always enters tapped says so (Iron Hills, Pit of Offerings): it costs a turn's mana.
+    const tapped = textOf(c).split('\n').some(l => /^(?:This land|[^.]*) enters tapped\.?$/.test(l.trim())) ? ' It enters tapped.' : '';
+    if (more) return `A land that does more than make mana: "${quoteOf(more)}"${onlyC}${tapped}`;
     // A dual land: its colours, and when it comes in untapped, in its own words.
     const COLOUR = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colourless' };
     const cs = [...new Set((textOf(c).match(/\{[WUBRGC]\}/g) || []).map(x => COLOUR[x[1]]))];
@@ -516,6 +519,11 @@ function suggestOnce(input) {
       else if (fallback && row && rows[row]?.kind === 'type') does = `${cap(ONE[row])} for your ${LABELS[row]} row.`;
       else { const r = c.roles.find(x => ROLE_DOES[x]); if (r) does = ROLE_DOES[r]; }
     }
+    // A card that does not untap by itself says so (Bombur: "doesn't untap during your untap step unless …"):
+    // it is the catch a player meets first (first look 22).
+    const catchLine = c.type !== 'Land' && textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim())
+      .find(l => /\b(?:doesn't|does not) untap during\b/.test(l));
+    if (does && catchLine && !does.includes(quoteOf(catchLine))) does += ` Its catch: "${quoteOf(catchLine)}"`;
     // 2. Joined to it, in the same line: what it does for this deck (the type it spares, the plan, the tribe, the attacks).
     const ties = [];
     if (spare) ties.push(spare);
@@ -1163,8 +1171,12 @@ function suggestOnce(input) {
   // Rows the swaps left further under the average than the list started (a doubled card's extra copy can do it).
   const widened = ROWS.filter(k => count(k) < rows[k].mine && count(k) < rows[k].avg)
     .map(k => ({ key: k, label: LABELS[k], before: rows[k].mine, after: count(k), avg: rows[k].avg }));
+  // Rows the swaps moved toward the average (first look 22: the top line says what the swap fixes).
+  const narrowed = ROWS.filter(k => count(k) !== rows[k].mine
+      && Math.abs(count(k) - rows[k].avg) < Math.abs(rows[k].mine - rows[k].avg))
+    .map(k => ({ key: k, label: LABELS[k], before: rows[k].mine, after: count(k), avg: rows[k].avg }));
   return {
-    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo, couldGoSoft, widened, lastResort,
+    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo, couldGoSoft, widened, narrowed, lastResort,
     cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
     after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
     quiet, tribe, tribePlural, cmdrShort, kept: keep.size, skipped: skip.size, overLeft, blocked, unforced, plan, ideas, options,
@@ -1195,6 +1207,8 @@ export function countLine(r) {
     : r.after > t ? `that leaves you at ${r.after} cards, ${r.after - t} over` : `that leaves you at ${r.after} cards, ${t - r.after} under`;
   const w = r.widened || [];
   if (w.length) return `${moves}: ${lands}. ${w.map(x => `${x.label} goes from ${x.before} to ${x.after} (average ${x.avg})`).join('; ')}: ${r.cuts.some(c => c.dup) ? 'the extra copy had to go' : r.size.total > t ? `the list had to get down to ${t}` : 'a swap left it there'}.`;
+  const n = (r.narrowed || []).slice(0, 3);
+  if (n.length) return `${moves}: ${lands}. ${n.map(x => `${x.label} ${x.before} to ${x.after} (average ${x.avg})`).join(', ')}. No swap opens a new gap or widens one.`;
   return `${moves}: ${lands}, and no swap opens a new gap or widens one.`;
 }
 
