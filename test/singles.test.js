@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { installMockFetch, mockStores, mockSingles, mockPrices } from './mock-fetch.js';
 import singles from '../api/singles.js';
 import find from '../api/find.js';
-import { copyInfo, printsForSet, matchPrint, clearSinglesMemo, BATCH, TOP_N, namesFromPages, topCards } from '../api/_singles.js';
+import { copyInfo, printsForSet, matchPrint, clearSinglesMemo, BATCH, TOP_N, namesFromPages, topCards, tidySet } from '../api/_singles.js';
 import { parseSabai } from '../api/_stores.js';
 import { pick, matches, addBatch, singlesStatus, singlesStoreText } from '../public/js/find-sealed.js';
 import { SOLRING_PRINTS, AU_PRINTS, SABAI_SOLRING_HTML, GIMLI_SINGLES_PRINTS, TOP_NAMES } from './singles-fixtures.js';
@@ -388,4 +388,51 @@ test('GET /api/singles: a batch with a store that couldn\'t check a card is cach
     mockStores.firstpickProductDown = false;
     clearSinglesMemo();
   }
+});
+
+test('store text that repeats the card number shows it once (display only)', () => {
+  assert.equal(tidySet('(1757) 1757 Rare Secret Lair Drop Series'), '1757 Rare Secret Lair Drop Series');
+  assert.equal(tidySet('(Borderless) (0052) 52 Foil Marvel Universe Eternal-Legal'), '(Borderless) 52 Foil Marvel Universe Eternal-Legal');
+  assert.equal(tidySet('(249) 249 Rare Foil Secret Lair Drop Series'), '249 Rare Foil Secret Lair Drop Series');
+  assert.equal(tidySet('(Retro Frame) 275 Uncommon Foil Dominaria Remastered'), '(Retro Frame) 275 Uncommon Foil Dominaria Remastered', 'nothing repeated: unchanged');
+  assert.equal(tidySet('(0230 - Traditional Foil)'), '(0230 - Traditional Foil)');
+  assert.equal(tidySet('(12) 125 Rare'), '(12) 125 Rare', 'a different number is not a repeat');
+  assert.equal(tidySet(undefined), '');
+});
+
+test('/api/find: each matched in-stock copy carries the US price of its own printing and how far under or over it is', async () => {
+  mockSingles.findRealPrints = true;
+  try {
+    const body = (await call(find, '/api/find?name=gimli glittering')).body;
+    const all = body.stores.flatMap(s => s.listings.map(l => ({ ...l, store: s.id })));
+    const fp = all.find(l => l.store === 'firstpick' && l.price === 45);
+    assert.deepEqual([fp.us.usd, fp.us.local, fp.vsUsPct, fp.us.name], [2, 65, 30.8, 'Tales of Middle-earth Commander #115'], 'US$2.00 x 32.5 = 65 baht; 45 is 30.8% under');
+    assert.equal(all.find(l => l.store === 'firstpick' && l.price === 40).us, undefined, 'Lightly Played: no comparison');
+    const sab = all.find(l => l.store === 'sabai' && l.price === 720);
+    assert.equal(sab.us.name, 'Tales of Middle-earth Commander #400', 'extended art matched to its own printing');
+    assert.deepEqual([sab.us.local, sab.vsUsPct], [780, 7.7], 'US$24 x 32.5 = 780 baht; 720 is 7.7% under');
+    const far = all.find(l => l.store === 'yannick' && l.price === 1250);
+    assert.deepEqual([far.us.far, far.us.local, far.vsUsPct], [true, 65, null], '1,250 baht vs 65: over 3x, so named but not compared');
+    assert.ok(all.every(l => !l.us || l.us.far || (l.price <= l.us.local * 3 && l.price >= l.us.local / 3)), 'every compared copy is within 3x of its US price');
+    for (const l of all.filter(l => !l.inStock)) assert.equal(l.us, undefined, 'sold-out copies get no comparison');
+    const keys = new Set(all.flatMap(l => Object.keys(l)));
+    for (const k of ['scryfallId', 'cond', 'number', 'foil', 'preorder']) assert.ok(!keys.has(k), k);
+  } finally { mockSingles.findRealPrints = false; }
+});
+
+test('Yannick sealed: a shop that claims more products than its pages hold is read up to its last page, then left alone', async () => {
+  const { calls } = await import('./mock-fetch.js');
+  const mod = await import('../api/_sealed.js');
+  const store = mod.SEALED_STORES.find(s => s.id === 'yannick');
+  assert.ok(store, 'Yannick in the sealed store list');
+  mockStores.yannickTotal = 600; mockStores.yannickPages = 3;
+  try {
+    const before = calls.length;
+    const items = await store.run();
+    const asked = calls.slice(before).filter(c => c.url.includes('yannickthegathering.com/collections/s/mtg-sealed')).map(c => Number(new URL(c.url).searchParams.get('page') || 1));
+    assert.ok(items.length > 0, 'pages 1-3 read');
+    assert.ok(asked.includes(2) && asked.includes(3), `asked ${asked}`);
+    assert.ok(asked.length <= 3 + 4, `asked ${asked.length} pages for a 3-page list (was 25)`);
+    assert.ok(Math.max(...asked) <= 3 + 4, 'stopped near the last page');
+  } finally { mockStores.yannickTotal = 0; mockStores.yannickPages = 0; }
 });

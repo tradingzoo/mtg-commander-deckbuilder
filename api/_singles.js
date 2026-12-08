@@ -243,7 +243,10 @@ function noteResult(id, ok) {
   resting.set(id, r);
 }
 
-const round = (n, region) => (region === 'au' ? Math.round(n * 100) / 100 : Math.round(n));
+// "(1757) 1757 Rare Secret Lair Drop Series" -> "1757 Rare Secret Lair Drop Series"; "(Borderless) (0052) 52 Foil" -> "(Borderless) 52 Foil".
+export const tidySet = (s) => String(s || '').replace(/\((0*)(\d+[a-z]?)\)\s+(\2)\b/gi, '$3');
+
+export const round = (n, region) => (region === 'au' ? Math.round(n * 100) / 100 : Math.round(n));
 
 export async function singlesBatch(names, { region = 'th', fx = {}, day = today() } = {}) {
   const { stores } = REGIONS[region];
@@ -278,7 +281,7 @@ export async function singlesBatch(names, { region = 'th', fx = {}, day = today(
         const local = rate ? round(m.usd * rate, region) : null;
         offers.push({
           // Sabai's finish says "Non-foil" on some foils (see parseSabai), so its detail names the finish we matched.
-          title: name, detail: [l.set, typeof l.foil === 'boolean' ? FINISH_LABEL[m.foil] : l.finish].filter(Boolean).join(' · '),
+          title: name, detail: [tidySet(l.set), typeof l.foil === 'boolean' ? FINISH_LABEL[m.foil] : l.finish].filter(Boolean).join(' · '),
           store: s.name, storeId: s.id, area: s.area, price: l.price, qty: l.qty, url: l.url,
           ref: { usd: m.usd, local, source: 'market',
             name: `${m.print.set_name} #${m.print.collector_number}${m.foil !== 'nonfoil' ? ` (${m.foil})` : ''}`,
