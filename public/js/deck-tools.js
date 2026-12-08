@@ -540,6 +540,8 @@ async function openDeck(id, sure = false) {
     // A deck saved at a direction opens at it again; one whose direction is not known keeps the one on screen.
     const onScreen = now && !$('#results').hidden && now.slug === d.slug && (now.bracket || '') === d.bracket && (now.budget || '') === d.budget
       && (d.theme == null || screenDirection(d).theme === d.theme);
+    // The fallback note ("EDHREC has no X decks ...") belongs to the deck that asked for X, not to this one.
+    if (onScreen && S.current.missingTheme && d.theme !== S.current.missingTheme) $('#dirStatus').textContent = '';
     if (!onScreen) {
       $('#commander').value = searchText(d);
       $('#bracket').value = d.bracket;
