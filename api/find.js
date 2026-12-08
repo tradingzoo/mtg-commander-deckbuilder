@@ -3,6 +3,7 @@
 // dollars with region=au), then online reference prices from Scryfall.
 import { send, query, getJson } from './_lib.js';
 import { REGIONS, checkStore } from './_stores.js';
+import { matchPrint, round, tidySet } from './_singles.js';
 
 const CACHE_SECONDS = 60 * 30; // store stock moves; half an hour keeps us polite without going stale
 
@@ -59,8 +60,28 @@ export default async function handler(req, res) {
     fxRates(),
   ]);
 
-  // Fields only the Deals page's singles use: kept out so the Cards page gets what it always got.
-  for (const s of stores) s.listings = s.listings.map(({ scryfallId, cond, number, foil, preorder, ...l }) => l);
+  // Each in-stock copy against the US (TCGplayer) price of its own printing and finish, when the printing is clear
+  // (the Deals page's matcher: played, other-language, unclear and not-yet-released copies get no comparison).
+  const rate = region === 'au' ? fx.usdToAud : fx.usdToThb;
+  const paper = prints.filter(p => !p.digital);
+  for (const s of stores) {
+    for (const l of s.listings) {
+      if (!l.inStock || !l.price || l.preorder) continue;
+      const m = matchPrint(l, paper);
+      if (!m) continue;
+      const local = rate ? round(m.usd * rate, region) : null;
+      l.us = { usd: m.usd, local, name: `${m.print.set_name} #${m.print.collector_number}${m.foil !== 'nonfoil' ? ` (${m.foil})` : ''}`,
+        url: m.print.purchase_uris?.tcgplayer || m.print.scryfall_uri };
+      // Far from the store's price (over 3x, or under a third): perhaps another version the store didn't name, so the
+      // printing is named but nothing is compared (as on the Sealed page).
+      if (local && (l.price > local * 3 || l.price < local / 3)) { l.us.far = true; l.vsUsPct = null; }
+      else l.vsUsPct = local ? Math.round(((local - l.price) / local) * 1000) / 10 : null;
+    }
+  }
+
+  // Fields only the matcher uses are kept out of the answer.
+  // The card number some stores write twice ("(1757) 1757 Rare ...") is shown once.
+  for (const s of stores) s.listings = s.listings.map(({ scryfallId, cond, number, foil, preorder, ...l }) => ({ ...l, set: tidySet(l.set) }));
 
   const img = card.image_uris || card.card_faces?.[0]?.image_uris || {};
   send(res, 200, {

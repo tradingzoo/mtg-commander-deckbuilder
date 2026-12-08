@@ -113,6 +113,12 @@ try {
       if ((await spill(p, w)).length) fails.push(`${tag} home spills: ${(await spill(p, w)).join(', ')}`);
       // The header's section links lead nowhere until there are results, so they stay hidden until then.
       if (await p.locator('nav.links').isVisible()) fails.push(`${tag} header section links show before a search`);
+      // The brand's own words (not just its box) must end before the Theme button: a long word can spill out of a narrow box
+      // (8 Dec 2026: "Deckbuilder" ran under the Theme button on 390 px phones once the Wishlist pill joined the header).
+      const brandRun = await p.evaluate(() => { const br = document.querySelector('header.top .brand'), lb = document.querySelector('header.top .look-btn');
+        if (!br || !lb || !lb.offsetParent) return 0; const r = document.createRange(); r.selectNodeContents(br);
+        return Math.max(0, Math.max(...[...r.getClientRects()].map(x => x.right)) - lb.getBoundingClientRect().left); });
+      if (brandRun > 1) fails.push(`${tag} header brand words run ${Math.round(brandRun)} px under the Theme button`);
       const ph = await p.$eval('#commander', el => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(el).font; return c.measureText(el.placeholder).width > el.clientWidth; });
       if (ph) fails.push(`${tag} commander hint text is cut off`);
       // A field under 16 px makes iPhones zoom the page on focus.
@@ -422,6 +428,12 @@ try {
       await p.waitForSelector('#results:not([hidden]) .store', { timeout: 5000 });
       const fsp = await spill(p, w);
       if (fsp.length) fails.push(`${tag} finder results spill: ${fsp.join(', ')}`);
+      // Copies matched to a US printing carry a "% under/over US" tag that fits inside its store row (8 Dec 2026).
+      const vs = await p.$$eval('.store .tag.vs', ts => ts.map(t => { const r = t.getBoundingClientRect(), b = t.closest('.store').getBoundingClientRect(); return { txt: t.textContent, out: r.right > b.right + 1 || r.left < b.left - 1 }; }));
+      if (!vs.length || !vs.every(v => /^(\d+% (under|over) US|At US price)$/.test(v.txt))) fails.push(`${tag} finder "% vs US" tags: ${JSON.stringify(vs.slice(0, 3))}`);
+      if (vs.some(v => v.out)) fails.push(`${tag} finder "% vs US" tag runs out of its store row`);
+      // A copy priced far from its matched printing names that printing and compares nothing.
+      if (!(await p.$$eval('.store small.us', ss => ss.some(x => /^Not compared\. Closest US printing: .+, US \$\d/.test(x.textContent))))) fails.push(`${tag} finder: a far-priced copy is not marked "Not compared"`);
       // "Prices to compare" is one card: its store list and note are not boxed again inside it (8 Dec 2026), and no
       // words touch the card's sides.
       const boxed = await p.$$eval('#onlineList > *', els => els.filter(e => parseFloat(getComputedStyle(e).borderTopWidth) > 0).map(e => e.tagName + '.' + e.className));
@@ -441,6 +453,25 @@ try {
         // Every price fits its own box and its row (long prices once ran out of a squeezed box on phones).
         const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li .price')].filter(b => { const a = b.closest('li').getBoundingClientRect(), r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.right > a.right + 1 || r.left < a.left - 1; }).length);
         if (outside) fails.push(`${tag} ${name}: ${outside} prices do not fit their row`);
+        // The intro is cut to one line in the app look: a More button must show the whole of it (8 Dec 2026).
+        const ledeCut = await p.$eval('.hero-finder .lede', e => e.scrollHeight > e.clientHeight + 2);
+        if (ledeCut) {
+          const more = p.locator('.hero-finder .afx-more');
+          if (!(await more.count()) || !(await more.isVisible())) fails.push(`${tag} ${name}: the intro is cut off with no More button`);
+          else {
+            await more.click();
+            if (await p.$eval('.hero-finder .lede', e => e.scrollHeight > e.clientHeight + 2)) fails.push(`${tag} ${name}: More did not show the whole intro`);
+            if (await wide(p, w)) fails.push(`${tag} ${name} scrolls sideways with the intro open`);
+            await more.click();
+          }
+        }
+        // Each switch on Deals says what it switches, so the two do not look alike.
+        if (pg.startsWith('find-deals')) {
+          const labels = await p.$$eval('.rswitch .rlabel', ls => ls.filter(l => l.getBoundingClientRect().width > 0).map(l => l.textContent.trim()));
+          if (labels.join('|') !== 'Stores|Deals on') fails.push(`${tag} ${name}: switch labels read "${labels.join('|')}"`);
+          const sw = await p.$$eval('.rswitch', rs => rs.filter(r => r.scrollWidth > r.clientWidth + 1).length);
+          if (sw) fails.push(`${tag} ${name}: ${sw} switch(es) wider than their box`);
+        }
         // A doubtful US product priced far from the store's is named, not compared, and is never a deal.
         if (pg.includes('region=au')) {
           const farRows = await p.$$eval('#offers li', ls => ls.map(l => l.innerText.replace(/\s+/g, ' ')).filter(t => /FINAL FANTASY Gift Bundle Carton/.test(t)));

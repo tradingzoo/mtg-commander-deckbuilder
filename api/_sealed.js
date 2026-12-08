@@ -419,8 +419,16 @@ async function yannick() {
   const first = await get(`${base}/collections/s/mtg-sealed`, 'text/html');
   const total = Number((first.match(/(\d+)\s*(?:<!-- -->)?\s*products/) || [])[1]) || 24;
   const pages = Math.min(Math.ceil(total / 24), 30);
-  const rest = await pool(Array.from({ length: pages - 1 }, (_, i) => i + 2), 4, (p) =>
-    get(`${base}/collections/s/mtg-sealed?page=${p}`, 'text/html').then(h => parseYannickTiles(h, base)).catch(() => []));
+  // Its product count runs ahead of its pages ("600 products", 10 pages on 2026-12-08): stop at the first page that
+  // is missing or empty, so at most the 3 asked alongside it are wasted.
+  let last = pages;
+  const rest = await pool(Array.from({ length: pages - 1 }, (_, i) => i + 2), 4, async (p) => {
+    if (p > last) return [];
+    const tiles = await get(`${base}/collections/s/mtg-sealed?page=${p}`, 'text/html').then(h => parseYannickTiles(h, base))
+      .catch(e => (/\b404\b/.test(e.message) ? [] : null)); // a page that failed for another reason: skip it, don't stop
+    if (tiles && !tiles.length) { last = Math.min(last, p - 1); return []; }
+    return tiles || [];
+  });
   return [parseYannickTiles(first, base), ...rest].flat();
 }
 

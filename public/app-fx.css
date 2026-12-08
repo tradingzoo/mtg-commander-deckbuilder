@@ -147,7 +147,9 @@ html.afx .hero .lede.afx-open { display: block; }
 html.afx .hero .lede a { color: #fff; }
 .afx-more { position: absolute; right: 0; bottom: -.45rem; margin: 0; padding: .35rem .25rem; min-height: 32px; border: 0; background: none; color: #fff; cursor: pointer;
   font: 600 .78rem/1 var(--f-body, system-ui, sans-serif); text-decoration: underline; text-underline-offset: 3px; text-shadow: 0 1px 6px rgb(0 0 0 / .4); }
-html:not(.afx):not(.afx-finder) .afx-more { display: none; }
+html:not(.afx):not(.afx-finder):not(.afx-finder-page) .afx-more { display: none; }
+html.afx-finder-page .hero-finder .lede.afx-open { display: block; }
+html.afx-finder-page .afx-more { text-shadow: none; color: var(--ink, #eef2f5); }
 .afx-more:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
 html.afx .hero .status { color: #fff; text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
 html.afx .hero .status.error { color: #fff; background: color-mix(in srgb, var(--bad, #b3261e) 85%, transparent); padding: .4rem .7rem; border-radius: 10px; text-shadow: none; }
@@ -217,6 +219,12 @@ html[data-dark] .afx-load-list li[data-state="done"] .afx-load-ic::after { borde
   filter: var(--photo-filter, none); }
 @media (prefers-reduced-motion: reduce) { .afx-living { display: none; } }
 html[data-motion="calm"] .afx-living { display: none; }
+/* the 4K video background on computers (js/app-fx.js bgVideo): placed like the still picture, fades in once it plays */
+.afx-bgvideo { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; object-fit: cover; object-position: 50% 45%; z-index: -1;
+  pointer-events: none; opacity: 0; transition: opacity 1.2s ease; filter: var(--photo-filter, none); background: transparent; }
+.afx-bgvideo.is-on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .afx-bgvideo { display: none; } }
+html[data-motion="calm"] .afx-bgvideo { display: none; }
 
 /* ---------- round 5: the ring is there from the first frame (a local still picture until the live ring draws) ---------- */
 .afx-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; transition: opacity .6s ease; }
