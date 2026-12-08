@@ -119,7 +119,7 @@ export function installMockFetch() {
     if (u.hostname === '1stpickhs-onlineshop.com') {
       if (mockStores.busyAlways || mockStores.busyOnce > 0) { mockStores.busyOnce--; return new Response('slow down', { status: 429 }); }
       if (u.pathname === '/search/suggest.json') return json(200, FIRSTPICK_SUGGEST);
-      if (u.pathname === `/products/${FIRSTPICK_PRODUCT.handle}.js`) return json(200, FIRSTPICK_PRODUCT);
+      if (u.pathname === `/products/${FIRSTPICK_PRODUCT.handle}.js`) return mockStores.firstpickProductDown ? new Response('down', { status: 503 }) : json(200, FIRSTPICK_PRODUCT);
       return json(404, {});
     }
     if (u.hostname === 'power9cardstore.com') {

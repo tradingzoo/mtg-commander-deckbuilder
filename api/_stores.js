@@ -1,6 +1,7 @@
 // Store lookups for the card finder. Each store reads its own public search page, the same one a
 // shopper sees, and turns it into { name, set, finish, price, qty, inStock, url } listings.
 // Parsers are pure functions so tests can feed them saved page shapes.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { USER_AGENT } from './_lib.js';
 
 const TIMEOUT_MS = 8000;
@@ -45,7 +46,29 @@ const money = (s) => { const n = Number(String(s).replace(/[^0-9.]/g, '')); retu
 
 // A store that answers 429 ("slow down") is asked once more after the wait it names (at most 3 seconds).
 export const BUSY_WAIT_MS = { max: 3000, default: 1500 };
+
+// Paced mode (the Deals page's singles, which check 100 cards in a row): one request at a time per store site, at
+// least PACE.gapMs after the last one finished. The Cards page (one card, a few requests per store) isn't paced.
+export const PACE = { gapMs: 250 };
+export const paced = new AsyncLocalStorage();
+const lanes = new Map(); // host -> promise of the last request's turn
+function turn(host) {
+  const prev = lanes.get(host) || Promise.resolve();
+  let release;
+  const mine = new Promise(r => { release = r; });
+  lanes.set(host, prev.then(() => mine));
+  return prev.then(() => ({ done: () => setTimeout(release, PACE.gapMs) }));
+}
+
+// Each request a store reader makes; a lost one (error, timeout, still busy) is counted in `lost` for the caller.
 async function get(url, accept, retried = false) {
+  if (paced.getStore() && !retried) {
+    const t = await turn(new URL(url).hostname);
+    try { return await getNow(url, accept); } finally { t.done(); }
+  }
+  return getNow(url, accept, retried);
+}
+async function getNow(url, accept, retried = false) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   let wait = 0;
@@ -60,7 +83,7 @@ async function get(url, accept, retried = false) {
     }
   } finally { clearTimeout(t); }
   await new Promise(res => setTimeout(res, wait));
-  return get(url, accept, true);
+  return getNow(url, accept, true);
 }
 
 // ---------- 1st Pick (Shopify) ----------
@@ -92,11 +115,12 @@ const shopify = (base) => async (cardName) => {
   const json = await get(`${base}/search/suggest.json?q=${q}&resources%5Btype%5D=product&resources%5Blimit%5D=10`, 'application/json');
   const hits = parseShopifySuggest(json, cardName).slice(0, 6);
   const listings = [];
+  let lost = 0; // product pages that didn't answer: the card wasn't fully checked at this store
   for (const h of hits) {
     try { listings.push(...parseShopifyProduct(await get(`${base}/products/${h.handle}.js`, 'application/json'), base, h.title)); }
-    catch { listings.push({ name: h.title, set: '', finish: '', price: null, qty: null, inStock: h.available, url: base + h.url }); }
+    catch { lost++; listings.push({ name: h.title, set: '', finish: '', price: null, qty: null, inStock: h.available, url: base + h.url }); }
   }
-  return { listings, searchUrl: `${base}/search?q=${q}` };
+  return { listings, lost, searchUrl: `${base}/search?q=${q}` };
 };
 
 // ---------- Yannick The Gathering (server-rendered search page) ----------
@@ -287,9 +311,10 @@ const shopifyAu = (base) => async (cardName, { sets = true } = {}) => {
   ]);
   if (!suggest && !page) throw new Error('store did not answer');
   const listings = [];
+  let lost = suggest && page ? 0 : 1; // one of the two searches, or a product page, didn't answer
   for (const h of auSearchHandles(suggest, page, cardName).slice(0, MAX_PRODUCTS)) {
     let prod;
-    try { prod = await get(`${base}/products/${h}.js`, 'application/json'); } catch { continue; }
+    try { prod = await get(`${base}/products/${h}.js`, 'application/json'); } catch { lost++; continue; }
     if (!isMtgSingle(prod) || !titleMatches(prod.title, cardName, { numbered: true })) continue;
     const id = scryfallIdTag(prod);
     listings.push(...parseAuProduct(prod, base, cardName).map(l => (id ? { ...l, scryfallId: id, fill: !l.set } : l)));
@@ -297,7 +322,7 @@ const shopifyAu = (base) => async (cardName, { sets = true } = {}) => {
   // The Cards page names the set of id-only listings with one Scryfall lookup; the Deals page's singles match ids
   // against prints they already have, so they skip it (sets: false).
   if (sets) await fillSets(listings);
-  return { listings: listings.map(({ fill, ...l }) => l), searchUrl: `${base}/search?q=${q}` };
+  return { listings: listings.map(({ fill, ...l }) => l), lost, searchUrl: `${base}/search?q=${q}` };
 };
 
 // Some stores (Playmantis) title every printing just "Sol Ring" but tag the product with its Scryfall id.
@@ -379,7 +404,7 @@ export async function checkStore(store, cardName, opts = {}) {
     const listings = sortListings(r.listings);
     const inStock = listings.filter(l => l.inStock);
     return {
-      id: store.id, name: store.name, site: store.site, area: store.area || 'Bangkok', ok: true, searchUrl: r.searchUrl,
+      id: store.id, name: store.name, site: store.site, area: store.area || 'Bangkok', ok: true, searchUrl: r.searchUrl, lost: r.lost || 0,
       inStock: inStock.length > 0, cheapest: inStock[0]?.price ?? null,
       outOfStockCount: (r.outOfStockCount || 0) + listings.filter(l => !l.inStock).length,
       listings: opts.all ? listings : listings.slice(0, 12),

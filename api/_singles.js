@@ -4,9 +4,10 @@
 //
 // Why 100 cards (not 500): each card is up to 26 store requests in Thailand and up to 40 in Brisbane (search pages
 // plus one product page per printing). 100 cards is at most ~2,600 / ~4,000 store requests per region every 6 hours
-// and a first load of about a minute; 500 would be five times that and several minutes on a phone.
+// and a first load of a few minutes (measured 2026-12-08, see the pull request); 500 would be five times both.
+// Store requests are paced: one at a time per store site, 250 ms apart (see PACE in _stores.js).
 import { getJson, sleep } from './_lib.js';
-import { REGIONS, checkStore } from './_stores.js';
+import { REGIONS, checkStore, paced } from './_stores.js';
 import { pool, words } from './_sealed.js';
 
 export const BATCH = 5;   // cards per request
@@ -98,7 +99,7 @@ export function copyInfo(listing) {
   // "#268", "115 (Set)", "41/306 (Set)" or "(Retro Frame) 275 Uncommon ..." in an Australian set text; Sabai's card_number.
   const numbers = new Set();
   if (listing.number) numbers.add(stripZeros(listing.number));
-  for (const m of `${name} ${set}`.matchAll(/\((\d{1,4}[a-z]?)(?:\s*-\s*(?:non-?)?foil)?\)/gi)) numbers.add(stripZeros(m[1]));
+  for (const m of `${name} ${set}`.matchAll(/\((\d{1,4}[a-z]?)(?:\s+-\s+[^)]*)?\)/gi)) numbers.add(stripZeros(m[1]));
   for (const m of set.matchAll(/#(\d{1,4}[a-z]?)\b/gi)) numbers.add(stripZeros(m[1]));
   const lead = set.replace(/^(\([^)]*\)\s*)+/, '').match(/^(\d{1,4}[a-z]?)(?:\/\d+)?\s+\S/i);
   if (lead) numbers.add(stripZeros(lead[1]));
@@ -251,7 +252,7 @@ export async function singlesBatch(names, { region = 'th', fx = {}, day = today(
     const front = name.split(' // ')[0];
     const results = await Promise.all(stores.map(async (s) => {
       if (!s.linkOnly && isResting(s.id)) return { id: s.id, ok: false, resting: true, listings: [] };
-      const r = await checkStore(s, front, { all: true, sets: false });
+      const r = await paced.run(true, () => checkStore(s, front, { all: true, sets: false }));
       if (!s.linkOnly) noteResult(s.id, r.ok);
       return r;
     }));
@@ -262,6 +263,8 @@ export async function singlesBatch(names, { region = 'th', fx = {}, day = today(
       if (s.linkOnly) continue;
       t.searched++;
       if (!s.ok) { t.failed++; continue; }
+      // Some of its pages didn't answer: what it did answer is used, but the card counts as not fully checked here.
+      if (s.lost) t.failed++;
       for (const l of s.listings || []) {
         if (!l.inStock || !l.price || l.preorder) continue;
         t.copies++;
@@ -280,7 +283,7 @@ export async function singlesBatch(names, { region = 'th', fx = {}, day = today(
         });
       }
     }
-    return { name, offers, failed: results.filter(s => !s.ok).map(s => s.id) };
+    return { name, offers, failed: results.filter(s => !s.ok || s.lost).map(s => s.id) };
   });
   return { perCard, stores: [...tally.values()], printsOk };
 }

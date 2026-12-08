@@ -51,6 +51,8 @@ test('copyInfo: finish, condition, language, special foils and collector numbers
   assert.equal(copyInfo(L({ set: '7 Rare Foil Commander Collection: Black' })).special, null, '"Rare Foil" is a plain foil');
   assert.equal(copyInfo(L({ set: '888/326 (Universes Beyond: Fallout) - Borderless Surge Foil' })).special, 'surgefoil');
   assert.equal(copyInfo(L({ name: 'Sol Ring (288) (Pool Party Foil)' })).special, 'unknown');
+  assert.equal(copyInfo(L({ name: 'Cultivate (0230 - Traditional Foil)' })).special, null, 'Sabai "Traditional Foil" = a plain foil');
+  assert.deepEqual(copyInfo(L({ name: 'Cultivate (0230 - Traditional Foil)' })).numbers, ['230']);
   assert.equal(copyInfo(L({ finish: 'EX' })).played, true, 'Nox EX');
   assert.equal(copyInfo(L({ finish: 'LP' })).played, true, 'Good Games LP');
   assert.equal(copyInfo(L({ finish: '', cond: 'LP' })).played, true, 'Raptor condition from the title');
@@ -225,7 +227,7 @@ test('page: batches add up, repeats dropped, deals cut-off and status wording', 
   assert.ok(matches(o('A', 30, 7.7), 'set #1'), 'search finds the printing');
   assert.equal(singlesStatus(st, list, 'th'), 'Checking the top 100 Commander cards at 1 store… 10 of 100 cards done, 1 deal so far.');
   st.finished = true;
-  assert.equal(singlesStatus(st, list, 'th'), "1 deal among 2 near-mint English copies matched to their US printing (top 10 of 100 Commander cards, 1 store). 90 cards couldn't be checked: try again in a minute.");
+  assert.equal(singlesStatus(st, list, 'th'), "1 deal among 2 near-mint English copies matched to their US printing (top 10 of 100 Commander cards, 1 store). 90 cards couldn't be checked: try again in a minute. Not every card could be checked at Sabai Cards: see Stores checked below.");
   assert.deepEqual(singlesStoreText(st.stores.get('sabai')), { right: '7 in stock', note: "3 matched to a US printing · couldn't check 1 of 10 cards" });
   assert.equal(singlesStoreText({ linkOnly: true }).right, 'Blocks checks · tap to browse');
   assert.equal(singlesStoreText({ searched: 5, failed: 5 }).right, "Couldn't check");
@@ -254,4 +256,37 @@ test('stores: a 429 "slow down" is waited out once; a store failing 3 cards in a
   const sab = out.stores.find(s => s.id === 'sabai');
   assert.deepEqual([sab.searched, sab.failed], [5, 5]);
   assert.ok(sabaiAsks <= 4, `asked ${sabaiAsks} times`);
+});
+
+test('paced: one request at a time per store site, spaced; a lost product page makes the card "couldn\'t check" there', async () => {
+  const { PACE } = await import('../api/_stores.js');
+  const { singlesBatch } = await import('../api/_singles.js');
+  const keep = PACE.gapMs;
+  PACE.gapMs = 15;
+  const inner = globalThis.fetch;
+  const busy = new Map(); let overlap = 0; const starts = new Map();
+  globalThis.fetch = async (url, init) => {
+    const host = new URL(url).hostname;
+    if (busy.get(host)) overlap++;
+    busy.set(host, true);
+    const last = starts.get(host); starts.set(host, Date.now());
+    if (host.endsWith('onlineshop.com') && last && Date.now() - last < 12) overlap++;
+    await new Promise(r => setTimeout(r, 5));
+    try { return await inner(url, init); } finally { busy.set(host, false); }
+  };
+  try {
+    mockStores.firstpickProductDown = true;
+    const out = await singlesBatch(['Gimli of the Glittering Caves', 'Sol Ring', 'Command Tower'], { region: 'th', fx: { usdToThb: 32.5 }, day: DAY });
+    assert.equal(overlap, 0, 'no two requests to one store at once, none closer than the gap');
+    const fp = out.stores.find(s => s.id === 'firstpick');
+    assert.equal(fp.failed, 1, 'only Gimli has a 1st Pick product page, and it did not answer');
+    const gimli = out.perCard.find(c => c.name === 'Gimli of the Glittering Caves');
+    assert.ok(gimli.failed.includes('firstpick'), 'Gimli counts as not checked at 1st Pick');
+    assert.ok(out.perCard.filter(c => c !== gimli).every(c => !c.failed.includes('firstpick')), 'cards with no 1st Pick listing were checked fine');
+    assert.ok(!out.perCard.flatMap(c => c.offers).some(o => o.storeId === 'firstpick'), 'nothing priced from a page that did not answer');
+  } finally {
+    globalThis.fetch = inner;
+    mockStores.firstpickProductDown = false;
+    PACE.gapMs = keep;
+  }
 });

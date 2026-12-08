@@ -119,7 +119,9 @@ export function singlesStatus(st, list, cur) {
   if (!st.finished) return `Checking the top ${total} Commander cards at ${storesText}… ${Math.min(st.cardsChecked, total)} of ${total} cards done, ${n(list.length, 'deal', 'deals')} so far.`;
   const matched = [...st.offers.values()].length;
   const missed = total - st.cardsChecked;
-  return `${n(list.length, 'deal', 'deals')} among ${n(matched, 'near-mint English copy', 'near-mint English copies')} matched to their US printing (top ${st.cardsChecked === total ? total : `${st.cardsChecked} of ${total}`} Commander cards, ${storesText}).${missed > 0 ? ` ${n(missed, 'card', 'cards')} couldn't be checked: try again in a minute.` : ''}`;
+  const short = checking.filter(s => s.failed > 0).map(s => s.name);
+  const storeNote = short.length ? ` Not every card could be checked at ${short.join(', ')}: see Stores checked below.` : '';
+  return `${n(list.length, 'deal', 'deals')} among ${n(matched, 'near-mint English copy', 'near-mint English copies')} matched to their US printing (top ${st.cardsChecked === total ? total : `${st.cardsChecked} of ${total}`} Commander cards, ${storesText}).${missed > 0 ? ` ${n(missed, 'card', 'cards')} couldn't be checked: try again in a minute.` : ''}${storeNote}`;
 }
 
 function start() {
