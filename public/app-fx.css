@@ -1,0 +1,348 @@
+/* App-only 3D extras (loaded by theme.js only when <html> has class "in-app"). Every rule is scoped to html.afx,
+   which app-fx.js sets on the deckbuilder page only. Colours come from the site's own variables. */
+
+/* ---------- 1. card tunnel: replaces the still fanned hand once its first cards have loaded ---------- */
+html.afx .hero .hand { height: 420px; align-items: stretch; justify-items: stretch; }
+html.afx .hand .fan { transition: opacity .6s ease, visibility 0s linear .6s; justify-self: center; align-self: end; }
+html.afx .hand.afx-on .fan { opacity: 0; visibility: hidden; }
+html.afx .hand.afx-on > .credit { display: none; }
+
+.afx-tunnel { position: absolute; inset: 0 calc(50% - 50vw); opacity: 0; transition: opacity .9s ease; outline: none;
+  touch-action: pan-y; cursor: grab; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 2.5%, #000 97.5%, transparent 100%);
+          mask-image: linear-gradient(90deg, transparent 0, #000 2.5%, #000 97.5%, transparent 100%); }
+.afx-tunnel[data-dragging] { cursor: grabbing; }
+.hand.afx-on .afx-tunnel { opacity: 1; }
+.afx-tunnel-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.afx-tunnel:focus-visible { -webkit-mask-image: none; mask-image: none; box-shadow: inset 0 0 0 3px var(--brand, #795d1b); border-radius: 18px; }
+
+.afx-credit { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: 8px; margin: 0; max-width: calc(100% - 96px);
+  display: flex; flex-direction: column; gap: 1px; padding: .32rem .7rem .36rem; border-radius: 12px; width: max-content;
+  background: color-mix(in srgb, #fff 72%, transparent); border: 1px solid rgb(255 255 255 / .7);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 6px 18px -10px rgb(20 23 27 / .35); color: var(--ink, #16191d); pointer-events: none; }
+.afx-credit:has(.afx-credit-name:empty) { display: none; }
+.afx-credit, .afx-pause { transition: opacity .25s ease, visibility 0s linear 0s; }
+.afx-credit.afx-under-head, .afx-pause.afx-under-head { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .25s ease, visibility 0s linear .25s; }
+.afx-credit-name { font: 700 .74rem/1.2 var(--f-body, system-ui, sans-serif); overflow-wrap: anywhere; }
+.afx-credit-art { font: 500 .62rem/1.25 var(--f-body, system-ui, sans-serif); color: var(--muted, #4d535a); overflow-wrap: anywhere; }
+
+.afx-pause { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 6px; width: 44px; height: 44px; padding: 0; border: 0;
+  display: grid; place-items: center; background: none; cursor: pointer; color: var(--ink, #16191d); }
+.afx-pause::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: color-mix(in srgb, #fff 72%, transparent);
+  border: 1px solid rgb(255 255 255 / .7); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 6px 18px -10px rgb(20 23 27 / .35); }
+.afx-pause svg { position: relative; width: 14px; height: 14px; fill: currentColor; }
+.afx-pause .afx-i-play { display: none; }
+.afx-pause[aria-pressed="true"] .afx-i-play { display: inline; }
+.afx-pause[aria-pressed="true"] .afx-i-pause { display: none; }
+.afx-pause:focus-visible::before { box-shadow: 0 0 0 3px var(--brand, #795d1b); }
+
+/* a tapped commander lands in the search box with a short glow */
+html.afx form.quick label.afx-picked, html.afx-finder form.quick label.afx-picked { animation: afx-picked 1.4s ease-out; }
+@keyframes afx-picked { 0% { box-shadow: inset 0 0 0 2px var(--brand, #795d1b), 0 0 0 6px color-mix(in srgb, var(--brand, #795d1b) 35%, transparent); } 100% { box-shadow: inset 0 0 0 2px transparent, 0 0 0 14px transparent; } }
+
+@media (min-width: 700px) and (max-width: 1099px) {
+  html.afx .hero .hand { height: 430px; }
+}
+@media (min-width: 1100px) {
+  html.afx .hero .hand { height: 36rem; }
+  /* starts just right of the glass panel and clips cleanly there (no half-faded card beside the panel) */
+  .afx-tunnel { inset: -2.5rem -2rem -2.5rem .5rem; border-radius: 22px;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 1.5%, #000 98%, transparent 100%);
+            mask-image: linear-gradient(90deg, transparent 0, #000 1.5%, #000 98%, transparent 100%); }
+  .afx-credit { left: 1.5rem; bottom: 16px; }
+  .afx-pause { right: 1.5rem; bottom: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .afx-tunnel, html.afx .hand .fan { transition: none; }
+  html.afx form.quick label.afx-picked { animation: none; }
+}
+
+/* ---------- 2. scroll deck: commander + deck cards fan out, flip and float as the page scrolls ---------- */
+.afx-deck { order: 3; position: relative; padding: 1.4rem 0 .6rem; overflow: clip; }
+.afx-deck[hidden] { display: none; }
+.afx-dk-head { width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; text-align: center; padding: .55rem 1rem .6rem; border-radius: 16px;
+  background: color-mix(in srgb, #fff 74%, transparent); border: 1px solid rgb(255 255 255 / .75); box-shadow: 0 10px 26px -16px rgb(10 12 16 / .45);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); }
+.afx-dk-head .eyebrow { margin: 0 0 .25rem; }
+.afx-dk-sub { margin: 0; font: 600 1.02rem/1.35 var(--f-body, system-ui, sans-serif); color: var(--ink, #16191d); }
+.afx-dk-stage { --afx-tilt: 20deg; position: relative; height: 330px; perspective: 1100px; perspective-origin: 50% 30%; }
+/* no shared 3D scene (as in the kit): each card turns in its own view and paints in z-index order, so a turning card never cuts through its neighbour */
+.afx-dk-table { position: absolute; inset: 0; }
+.afx-dk-card { position: absolute; left: 50%; top: 50%; width: 124px; aspect-ratio: 488 / 680; margin: -86px 0 0 -62px; transform-style: preserve-3d; will-change: transform; }
+.afx-dk-card.is-cmdr { width: 146px; margin: -102px 0 0 -73px; }
+.afx-dk-float { width: 100%; height: 100%; transform-style: preserve-3d; animation: afx-float 5.4s ease-in-out infinite; }
+.afx-dk-flip { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+.afx-dk-front { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 4.8% / 3.4%; -webkit-backface-visibility: hidden; backface-visibility: hidden;
+  box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 22px 34px -16px rgb(20 23 27 / .55), 0 2px 6px rgb(20 23 27 / .18); }
+.afx-dk-front { outline: 1px solid transparent; object-fit: cover; background: color-mix(in oklab, var(--t1, #f4ebd7) 70%, #fff); }
+.afx-dk-credit { width: fit-content; margin: .2rem auto 0; padding: .25rem .65rem; border-radius: 10px; background: color-mix(in srgb, #fff 74%, transparent); text-align: center; font: 500 .62rem/1.3 var(--f-body, system-ui, sans-serif); color: var(--muted, #4d535a); }
+@keyframes afx-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+.afx-dk-still .afx-dk-float { animation: none; }
+@media (min-width: 700px) {
+  .afx-dk-stage { height: 400px; }
+  .afx-dk-card { width: 150px; margin: -104px 0 0 -75px; }
+  .afx-dk-card.is-cmdr { width: 176px; margin: -123px 0 0 -88px; }
+}
+@media (min-width: 960px) {
+  /* the wide results grid: the deck gets its own full-width row under the commander and the facts */
+  html.afx #results:has(#facts):has(#afxDeck:not([hidden])) {
+    grid-template-areas: "open open" "cmdr facts" "afxdeck afxdeck" "dir aside" "brk brk" "across across" "yours yours" "swaps swaps"; }
+  .afx-deck { grid-area: afxdeck; }
+  .afx-dk-stage { height: 440px; }
+  .afx-dk-card { width: 170px; margin: -118px 0 0 -85px; }
+  .afx-dk-card.is-cmdr { width: 200px; margin: -139px 0 0 -100px; }
+}
+
+/* ---------- 3. "Building your deck": a frosted panel that follows the real search ---------- */
+.afx-load { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px;
+  background: color-mix(in srgb, var(--bg, #f6f3ec) 46%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  opacity: 0; transition: opacity .26s ease; }
+.afx-load[hidden] { display: none; }
+.afx-load.is-open { opacity: 1; }
+.afx-load-card { width: min(100%, 380px); padding: 1.6rem 1.4rem 1.1rem; border-radius: 24px; color: var(--ink, #16191d);
+  background: color-mix(in srgb, #fff 78%, transparent); border: 1px solid rgb(255 255 255 / .8);
+  box-shadow: 0 1px 0 #fff inset, 0 30px 60px -28px color-mix(in srgb, var(--brand, #795d1b) 60%, transparent), 0 10px 24px -14px rgb(20 23 27 / .3);
+  transform: translateY(10px) scale(.985); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.afx-load.is-open .afx-load-card { transform: none; }
+.afx-load-for { margin: 0 0 .2rem; text-align: center; font: 700 .7rem/1.2 var(--f-label, var(--f-body, system-ui)); letter-spacing: .1em; text-transform: uppercase; color: var(--brand, #795d1b); min-height: 1em; }
+.afx-load h2 { margin: 0; text-align: center; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.02em; }
+.afx-load-sub { margin: .3rem 0 0; text-align: center; font-size: .9rem; color: var(--muted, #4d535a); }
+.afx-load-pct { margin: 1.1rem 0 0; text-align: center; font: 700 3.4rem/1 var(--f-head, var(--f-body, system-ui)); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.afx-load-bar { margin-top: .9rem; height: 8px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--ink, #16191d) 10%, transparent); }
+.afx-load-bar i { display: block; height: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--brand, #795d1b), var(--brand-2, #8a6a1f)); }
+.afx-load-list { list-style: none; margin: 1.2rem 0 0; padding: 0; display: grid; gap: .7rem; }
+.afx-load-list li { display: flex; align-items: center; gap: .7rem; font-size: .95rem; line-height: 1.3; transition: color .2s; }
+.afx-load-list li[data-state="waiting"] { color: color-mix(in srgb, var(--ink, #16191d) 45%, transparent); }
+.afx-load-list li[data-state="active"] { font-weight: 650; }
+.afx-load-ic { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; border: 2px solid color-mix(in srgb, var(--ink, #16191d) 18%, transparent); }
+.afx-load-list li[data-state="active"] .afx-load-ic { border-color: color-mix(in srgb, var(--brand, #795d1b) 22%, transparent); border-top-color: var(--brand, #795d1b); animation: afx-spin .8s linear infinite; }
+.afx-load-list li[data-state="done"] .afx-load-ic { border: 0; background: var(--brand, #795d1b); animation: afx-pop .25s ease-out; }
+.afx-load-list li[data-state="done"] .afx-load-ic::after { content: ""; width: 9px; height: 5px; margin-top: -2px; border: solid var(--on-brand, #fff); border-width: 0 0 2px 2px; rotate: -45deg; }
+.afx-load-skip { display: block; margin: 1.1rem auto 0; min-height: 44px; padding: 0 1.4rem; border: 0; border-radius: 12px; background: none; color: var(--muted, #4d535a);
+  font: 600 .92rem/1 var(--f-body, system-ui, sans-serif); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.afx-load-skip:focus-visible { outline: 3px solid var(--brand, #795d1b); outline-offset: 2px; }
+.afx-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@keyframes afx-spin { to { rotate: 360deg; } }
+@keyframes afx-pop { from { scale: .4; opacity: 0; } to { scale: 1; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .afx-dk-float, .afx-load-list li[data-state="active"] .afx-load-ic, .afx-load-list li[data-state="done"] .afx-load-ic { animation: none; }
+  .afx-load, .afx-load-card { transition: none; }
+}
+
+/* ---------- the app's first screen: the cards are the hero, the words are small, white and light (no big white box) ---------- */
+html.afx .hero .wrap::before { display: none; }
+html.afx .hero .wrap { gap: .5rem; padding-bottom: 1rem; }
+html.afx .hero-copy { padding: 0 .25rem; color: #fff; }
+html.afx .hero .eyebrow { color: rgb(255 255 255 / .9); font-size: .64rem; margin-bottom: .4rem; text-shadow: 0 1px 6px rgb(0 0 0 / .35); }
+html.afx .hero h1 { font-size: clamp(1.12rem, 5vw, 1.75rem); font-weight: 400; font-variation-settings: normal; letter-spacing: -.01em; line-height: 1.2;
+  max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; text-shadow: 0 1px 14px rgb(0 0 0 / .4); }
+html.afx .hero h1 .hl { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--accent, #e2b44c); }
+html.afx .hero-copy { position: relative; }
+html.afx .hero .lede { margin-top: .3rem; padding-right: 3.4rem; font-size: .84rem; line-height: 1.45; color: rgb(255 255 255 / .9); max-width: 60ch; text-shadow: 0 1px 8px rgb(0 0 0 / .4);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+html.afx .hero .lede.afx-open { display: block; }
+html.afx .hero .lede a { color: #fff; }
+.afx-more { position: absolute; right: 0; bottom: -.45rem; margin: 0; padding: .35rem .25rem; min-height: 32px; border: 0; background: none; color: #fff; cursor: pointer;
+  font: 600 .78rem/1 var(--f-body, system-ui, sans-serif); text-decoration: underline; text-underline-offset: 3px; text-shadow: 0 1px 6px rgb(0 0 0 / .4); }
+html:not(.afx):not(.afx-finder) .afx-more { display: none; }
+.afx-more:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
+html.afx .hero .status { color: #fff; text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
+html.afx .hero .status.error { color: #fff; background: color-mix(in srgb, var(--bad, #b3261e) 85%, transparent); padding: .4rem .7rem; border-radius: 10px; text-shadow: none; }
+/* the search: a compact frosted card */
+html.afx form.quick { padding: .32rem; gap: .3rem; background: color-mix(in srgb, #fff 82%, transparent); border-color: rgb(255 255 255 / .75);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 14px 34px -18px rgb(10 12 16 / .55); }
+html.afx form.quick label { padding: .36rem .75rem; font-size: .62rem; }
+html.afx form.quick input, html.afx form.quick select { font-size: .95rem; padding: .05rem 0; }
+html.afx form.quick .btn { min-height: 46px; font-size: 1rem; }
+/* the background and the hero land photo belong to the page styles (style.css) in both modes: nothing here touches .hero-land */
+@media (min-width: 1100px) {
+  html.afx .hero { min-height: min(44rem, calc(100svh - 3.6rem)); }
+  html.afx .hero h1 { font-size: clamp(1.6rem, 2.4vw, 2.3rem); white-space: normal; }
+  html.afx .hero .lede { font-size: .95rem; }
+  html.afx .hero-copy { padding-top: 0; }
+}
+
+html.afx .hero .dk-quick, html.afx .hero .dk-quick p, html.afx .hero .dk-quick span { color: rgb(255 255 255 / .92); text-shadow: 0 1px 8px rgb(0 0 0 / .45); }
+
+/* white words straight on the photo with a soft, even shade behind them (Ryan's 5 Dec pick): wide and heavily
+   feathered, so it reads as shade, never as a chip, a box or a dark blob */
+html.afx .hero-copy { isolation: isolate; }
+html.afx .hero-copy::before { content: ""; position: absolute; inset: -3rem -3.5rem -2.4rem; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(10 12 16 / .5) 0%, rgb(10 12 16 / .46) 45%, rgb(10 12 16 / .3) 70%, rgb(10 12 16 / .1) 88%, rgb(10 12 16 / 0) 100%);
+  filter: blur(18px); }
+html.afx .hero h1, html.afx .hero .lede, html.afx .hero .eyebrow, html.afx .afx-more { text-shadow: 0 1px 2px rgb(0 0 0 / .45), 0 0 16px rgb(0 0 0 / .4); }
+html.afx .hero h1 .hl { color: color-mix(in srgb, var(--accent, #e2b44c) 62%, #fff); }
+/* wide screens: an even band of shade from the left edge across the words (no blob shape), feathered top and bottom */
+@media (min-width: 1100px) {
+  html.afx .hero-copy::before { inset: -5rem -9rem -3.5rem -50vw; filter: none;
+    background: linear-gradient(90deg, rgb(10 12 16 / .44) 0%, rgb(10 12 16 / .42) 62%, rgb(10 12 16 / .2) 82%, rgb(10 12 16 / 0) 100%);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 30%, #000 72%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 30%, #000 72%, transparent 100%); }
+}
+/* phone: clear space between the card tunnel and the words under it */
+@media (max-width: 699px) { html.afx .hero .hand { margin-bottom: 14px; } }
+
+/* scrolled: a soft frosted band behind the floating header, so nothing (a button edge, a card) peeks out around it */
+.afx-topband { position: fixed; inset: 0 0 auto 0; height: calc(env(safe-area-inset-top, 0px) + 104px); z-index: 19; pointer-events: none; opacity: 0; transition: opacity .2s ease;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg, #f6f3ec) 94%, transparent) 0%, color-mix(in srgb, var(--bg, #f6f3ec) 88%, transparent) 78%, color-mix(in srgb, var(--bg, #f6f3ec) 0%, transparent) 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-mask-image: linear-gradient(180deg, #000 80%, transparent 100%); mask-image: linear-gradient(180deg, #000 80%, transparent 100%); }
+html.afx-scrolled .afx-topband { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .afx-topband, .afx-credit, .afx-pause { transition: none; } }
+
+/* ---------- Mythic backgrounds (html[data-dark], set by theme.js): every app-fx surface turns to dark smoky glass with light words ---------- */
+html[data-dark] .afx-credit, html[data-dark] .afx-pause::before, html[data-dark] .afx-dk-head, html[data-dark] .afx-dk-credit {
+  background: rgb(17 21 28 / .78); border-color: rgb(255 255 255 / .12); box-shadow: 0 0 0 1px rgb(255 255 255 / .04) inset, 0 12px 30px -16px rgb(0 0 0 / .8); }
+html[data-dark] .afx-credit, html[data-dark] .afx-pause, html[data-dark] .afx-dk-sub { color: var(--ink, #eef2f5); }
+html[data-dark] .afx-credit-art, html[data-dark] .afx-dk-credit { color: var(--muted, #cfd7de); }
+html.afx[data-dark] form.quick { background: rgb(17 21 28 / .86); border-color: rgb(255 255 255 / .12); box-shadow: 0 0 0 1px rgb(255 255 255 / .08) inset, 0 18px 40px -20px rgb(0 0 0 / .8); }
+html[data-dark] .afx-load { background: rgb(10 13 18 / .55); }
+html[data-dark] .afx-load-card { background: rgb(17 21 28 / .9); border-color: rgb(255 255 255 / .12); color: var(--ink, #eef2f5);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .05) inset, 0 30px 60px -26px rgb(0 0 0 / .85); }
+html[data-dark] .afx-load-sub, html[data-dark] .afx-load-skip { color: var(--muted, #cfd7de); }
+html[data-dark] .afx-load-bar { background: rgb(255 255 255 / .12); }
+html[data-dark] .afx-load-list li[data-state="waiting"] { color: rgb(238 242 245 / .55); }
+html[data-dark] .afx-load-ic { border-color: rgb(255 255 255 / .22); }
+html[data-dark] .afx-topband { background: linear-gradient(180deg, rgb(13 17 23 / .9) 0%, rgb(13 17 23 / .8) 78%, rgb(13 17 23 / 0) 100%); }
+html[data-dark] .afx-load-for { color: var(--muted, #cfd7de); }
+html[data-dark] .afx-load-bar i { background: linear-gradient(90deg, rgb(238 242 245 / .7), var(--ink, #eef2f5)); }
+html[data-dark] .afx-load-list li[data-state="active"] .afx-load-ic { border-color: rgb(255 255 255 / .2); border-top-color: var(--ink, #eef2f5); }
+html[data-dark] .afx-load-list li[data-state="done"] .afx-load-ic { background: var(--ink, #eef2f5); }
+html[data-dark] .afx-load-list li[data-state="done"] .afx-load-ic::after { border-color: #11151a; }
+
+/* ---------- 4. living background: a fixed WebGL layer over the page's still background (html::before), under everything else ---------- */
+.afx-living { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .6s ease;
+  filter: var(--photo-filter, none); }
+@media (prefers-reduced-motion: reduce) { .afx-living { display: none; } }
+html[data-motion="calm"] .afx-living { display: none; }
+
+/* ---------- round 5: the ring is there from the first frame (a local still picture until the live ring draws) ---------- */
+.afx-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; transition: opacity .6s ease; }
+.afx-tunnel[data-ready] .afx-poster { opacity: 0; }
+.afx-tunnel-gl { opacity: 0; transition: opacity .6s ease; }
+.afx-tunnel[data-ready] .afx-tunnel-gl { opacity: 1; }
+/* phone keyboard open: the ring steps down to a slim strip so the search stays in view, and never disappears */
+@media (max-width: 699px) {
+  html.afx .hero .hand { transition: height .28s ease; }
+  html.afx .hero:has(#commander:focus) .hand { height: 150px; }
+}
+
+/* ---------- Card Finder (app): a ring of real cards above the search, and the found card floating with foil ---------- */
+.afx-fring { position: relative; height: clamp(150px, 22vh, 190px); margin: 0 0 .6rem; transition: height .28s ease; }
+.afx-fring .afx-tunnel { inset: 0 calc(50% - 50vw); }
+.afx-fring.afx-on .afx-tunnel { opacity: 1; }
+.afx-fring .afx-credit { bottom: 4px; }
+
+@media (min-width: 700px) { .afx-fring { height: 230px; } }
+@media (min-width: 1100px) { .afx-fring { height: 220px; } .afx-fring .afx-tunnel { inset: 0 -1rem; } }
+.afx-foil { position: relative; display: inline-block; flex: none; line-height: 0; border-radius: 4.8% / 3.4%; transform-style: preserve-3d;
+  animation: afx-cardfloat 6.5s ease-in-out infinite; filter: drop-shadow(0 18px 18px rgb(10 12 16 / .38)); }
+.afx-foil img { display: block; border-radius: inherit; }
+.afx-foil::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; mix-blend-mode: overlay; opacity: .55;
+  background: linear-gradient(115deg, transparent 20%, rgb(255 236 180 / .7) 38%, rgb(170 225 255 / .65) 48%, rgb(255 190 230 / 0) 60%, transparent 75%) 0 0 / 260% 100%;
+  animation: afx-foilsweep 4.8s ease-in-out infinite; }
+@keyframes afx-cardfloat { 0%, 100% { transform: perspective(700px) rotateY(-7deg) rotateX(3deg) translateY(0); } 50% { transform: perspective(700px) rotateY(7deg) rotateX(-2deg) translateY(-7px); } }
+@keyframes afx-foilsweep { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
+
+/* ---------- Tracker setup (app): each player's commander card floats above their seat ---------- */
+html.afx-tracker .seat { position: relative; }
+.afx-seatcards { position: absolute; right: -6px; top: -22px; width: 52px; aspect-ratio: 488 / 680; pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity .4s ease, transform .4s ease; }
+.afx-seatcards.is-in { opacity: 1; transform: none; }
+.afx-seatcard { position: absolute; inset: 0; transform: translateX(calc(var(--i) * -22px)) rotate(calc(7deg - var(--i) * 12deg)); }
+.afx-seatcard img { display: block; width: 100%; height: auto; border-radius: 4.8% / 3.4%; animation: afx-seatbob 5.2s ease-in-out infinite; animation-delay: calc(var(--i) * -1.3s);
+  box-shadow: 0 1px 0 rgb(255 255 255 / .4) inset, 0 14px 20px -10px rgb(10 12 16 / .6); }
+@keyframes afx-seatbob { 0%, 100% { transform: perspective(500px) rotateY(-8deg) translateY(0); } 50% { transform: perspective(500px) rotateY(6deg) translateY(-5px); } }
+html.afx-tracker .seat.afx-has-cards .seat-fields { padding-right: 38px; }
+html.afx-tracker .seat.afx-has-cards:has(.afx-seatcard + .afx-seatcard) .seat-fields { padding-right: 60px; }
+@media (prefers-reduced-motion: reduce) { .afx-foil, .afx-foil::after, .afx-seatcard img { animation: none; } .afx-fring, html.afx .hero .hand { transition: none; } }
+html[data-motion="calm"] .afx-foil, html[data-motion="calm"] .afx-foil::after, html[data-motion="calm"] .afx-seatcard img { animation: none; }
+
+/* short phone screens (under ~700 px tall): the ring shrinks to about a quarter of the screen so the whole search,
+   "Find directions" included, stays in the first screen (320x568, 360x640) */
+@media (max-width: 699px) and (max-height: 700px) {
+  html.in-app.afx .hero .hand { height: clamp(120px, 24vh, 340px); }
+  html.in-app.afx .hero:has(#commander:focus) .hand { height: clamp(110px, 20vh, 150px); }
+  .afx-poster { object-position: 50% 55%; }
+  /* the artist pill drops to one small line so it covers less of the cards */
+  .afx-tunnel .afx-credit { padding: .2rem .55rem; bottom: 4px; }
+  .afx-tunnel .afx-credit-name { display: none; }
+}
+
+/* ---------- round 6 ---------- */
+/* home on phones: no blank white cards before the ring's still picture arrives (the hand shows only if WebGL is missing) */
+@media (max-width: 699px) {
+  html.in-app .hero .hand .hc { background: transparent; box-shadow: none; }
+  html.in-app .hero .hand:not(.afx-nogl) .fan { visibility: hidden; }
+}
+/* Card Finder in the app: short, light words (the intro folds behind More) so the card field and "Find it" sit in the
+   first screen at 360x740 and 411x774 */
+html.afx-finder .hero-finder .hero-copy { position: relative; }
+html.afx-finder .hero-finder h1 { font-size: clamp(1.3rem, 5.6vw, 1.7rem); line-height: 1.15; max-width: none; }
+html.afx-finder .hero-finder .eyebrow { margin-bottom: .35rem; }
+html.afx-finder .hero-finder .rswitch { margin-bottom: .5rem; }
+html.afx-finder .hero-finder .lede { margin-top: .3rem; padding-right: 3.4rem; font-size: .88rem; line-height: 1.45;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+html.afx-finder .hero-finder .lede.afx-open { display: block; }
+html.afx-finder .afx-more { text-shadow: none; color: var(--ink, #eef2f5); }
+@media (min-width: 1100px) { html.afx-finder .hero-finder h1 { font-size: clamp(1.8rem, 2.6vw, 2.4rem); } }
+/* the found card: only our floating foil card (the page's own foil box and shadow for the deck card do not fit here) */
+html.afx-finder #cardHead.cmdr::before, html.afx-finder #cardHead.cmdr::after { display: none !important; }
+
+/* ---------- Tracker game (app): the commander's art behind the life total, darkened by an overlay on top (never blurred
+   or recoloured), with the artist credit on the panel ---------- */
+.afx-panelart { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: center 30% / cover no-repeat; }
+.afx-panelart::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgb(8 10 14 / .62) 0%, rgb(8 10 14 / .58) 45%, rgb(8 10 14 / .66) 100%); }
+.afx-panelart-credit { position: absolute; z-index: 1; right: 8px; bottom: 5px; max-width: 70%; font: 600 9px/1.2 var(--f-body, system-ui, sans-serif);
+  color: rgb(255 255 255 / .86); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.afx-tracker .panel.afx-has-art .inner { isolation: isolate; }
+html.afx-tracker .panel.afx-has-art { box-shadow: inset 0 0 0 3px var(--pc), 0 10px 26px -14px rgb(0 0 0 / .6); }
+html.afx-tracker .panel.afx-has-art.active { box-shadow: inset 0 0 0 5px #fff; }
+
+/* ---------- round 7 ---------- */
+/* the still-to-live ring swap is quick, so there is no ghost of two rings */
+.afx-poster, .afx-tunnel-gl { transition-duration: .15s; }
+/* Card Finder on phones: the ring floats big in the open sky above the panel (it no longer takes room inside it),
+   so the card field and "Find it" stay in the first screen at 360x640, 360x740 and 411x774 */
+@media (max-width: 699px) {
+  html.afx-finder { --afx-fring-h: clamp(160px, 30vh, 240px); }
+  html.afx-finder .hero-finder .wrap { padding-top: calc(var(--afx-fring-h) - 23px); }
+  html.afx-finder .afx-fring { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); height: var(--afx-fring-h); margin: 0; z-index: 1; }
+}
+/* tracker art credit: whole, on its own line just above the "Cmdr damage" row (its height is set by app-fx.js) */
+.afx-panelart-credit { left: 10px; right: 10px; max-width: none; text-align: right; white-space: normal; overflow: visible; text-overflow: clip;
+  font: 600 10px/1.25 var(--f-body, system-ui, sans-serif); color: rgb(255 255 255 / .9); text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
+.afx-panelart-credit.afx-credit-top { left: 50%; right: 10px; }
+body.in-game .afx-topband { display: none; }   /* the game board is never covered */
+
+/* living card characters (js/afx-characters.js): they live BEHIND the glass panels (canvas between the living
+   background and the page), so they never cover words; the app opens a stage between sections for them to stand in */
+.afx-chars { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; }
+.afx-chars[hidden] { display: none; }
+html.afx-chars-on main { position: relative; z-index: 1; }
+html.afx-chars-on footer { position: relative; z-index: 1; }
+html.afx-chars-on #results > section + section, html.afx-chars-on main > #saved { margin-top: 128px; }
+
+/* 8 Dec 2026: a tap on "Find directions" was lost on phones. Tapping it takes focus off the name field, the card ring
+   grew back at once and pushed the button ~190 px down before the tap landed. The ring now stays slim while focus is
+   anywhere in the search form, and grows back only after a short wait (also with reduced motion, as one late step). */
+@media (max-width: 699px) {
+  html.afx .hero .hand { transition: height .28s ease .45s; }
+  html.afx .hero:has(form.quick:focus-within) .hand, html.in-app.afx .hero:has(form.quick:focus-within) .hand { height: 150px; transition-delay: 0s; }
+}
+@media (max-width: 699px) and (max-height: 700px) {
+  html.in-app.afx .hero:has(form.quick:focus-within) .hand { height: clamp(110px, 20vh, 150px); }
+}
+@media (max-width: 699px) and (prefers-reduced-motion: reduce) {
+  html.afx .hero .hand { transition: height 0s linear .45s; }
+  html.afx .hero:has(form.quick:focus-within) .hand { transition-delay: 0s; }
+}
+
+/* 8 Dec 2026: laptop screens 700-1099 px wide and under 900 px tall keep "Find directions" in the first screen */
+@media (min-width: 700px) and (max-width: 1099px) and (max-height: 900px) { html.afx .hero .hand { height: clamp(260px, 40vh, 430px); } }
+/* the wide results grid with the scroll deck, including the sections main added later (cards you love, hidden gems, the core) */
+@media (min-width: 960px) {
+  html.afx #results:has(#facts):has(#afxDeck:not([hidden])) {
+    grid-template-areas: "open open" "cmdr facts" "afxdeck afxdeck" "dir aside" "love love" "gems gems" "core core" "brk brk" "across across" "yours yours" "swaps swaps"; }
+}

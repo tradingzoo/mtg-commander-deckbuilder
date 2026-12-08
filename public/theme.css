@@ -1,0 +1,284 @@
+/* Theme panel (public/js/theme.js) and the three layouts (Cards / Grid / List). NEW file, 5 Dec 2026: needs adding to SHELL
+   in sw.js by the code side. If it fails to load, the page keeps the default look from style.css. */
+
+/* ---------- the Theme button in each header ---------- */
+.look-btn { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; min-width: 44px; padding: 0 .8rem 0 .55rem; border-radius: 999px; flex: none;
+  border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); background: var(--glass-strong, #fff); color: var(--ink); font: 700 .88rem/1 var(--f-body); cursor: pointer;
+  box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--brand) 60%, transparent); transition: box-shadow .2s, border-color .2s; }
+.look-btn:hover { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent), 0 8px 20px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+.look-dot { width: 24px; height: 24px; border-radius: 50%; flex: none; background: conic-gradient(from 200deg, var(--c1), var(--c2), var(--brand), var(--c1));
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent); }
+nav.links + .look-btn, nav.links[hidden] + .look-btn { margin-left: auto; }
+header.top .brand + .look-btn { margin-left: auto; }
+@media (max-width: 560px) { .look-btn { padding: 0; justify-content: center; width: 44px; } .look-word { display: none; } }
+
+/* ---------- the panel: a glass sheet on the right (laptop), from the bottom (phone) ---------- */
+.lk-panel { margin: 0; inset: auto 0 0 0; width: 100%; max-width: 100%; max-height: 88svh; padding: 0; border: 0; border-radius: 24px 24px 0 0; color: var(--ink);
+  background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6);
+  box-shadow: 0 -20px 60px -20px rgb(20 23 27 / .35), 0 0 0 1px rgb(255 255 255 / .8) inset; display: none; flex-direction: column; overflow: hidden; font-family: var(--f-body); }
+.lk-panel:popover-open { display: flex; }
+/* Older WebViews (Android System WebView before 114) have no popover: theme.js toggles .lk-open instead.
+   Kept as its own rule, because an unknown :popover-open would make a shared selector list invalid. */
+.lk-panel.lk-open { display: flex; position: fixed; z-index: 2147483000; }
+.lk-panel::backdrop { background: rgb(20 23 27 / .22); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+@media (min-width: 760px) {
+  .lk-panel { inset: 0 0 0 auto; width: 26rem; max-height: none; height: 100dvh; border-radius: 24px 0 0 24px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lk-panel { transition: transform .3s cubic-bezier(.2, .8, .2, 1), opacity .3s, display .3s allow-discrete, overlay .3s allow-discrete; }
+  @starting-style { .lk-panel:popover-open { transform: translateY(24px); opacity: 0; } }
+  @media (min-width: 760px) { @starting-style { .lk-panel:popover-open { transform: translateX(28px); opacity: 0; } } }
+}
+.lk-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.1rem .7rem; border-bottom: 1px solid color-mix(in srgb, var(--brand) 12%, transparent); }
+.lk-head .eyebrow { margin: 0 0 .3rem; }
+.lk-head h2 { font-size: 1.9rem; }
+.lk-close { width: 44px; height: 44px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); background: #fff; color: var(--ink); font-size: 1rem; cursor: pointer; flex: none; }
+.lk-close:hover { box-shadow: var(--glow); }
+.lk-body { overflow-y: auto; overscroll-behavior: contain; padding: .2rem 1.1rem 1rem; display: grid; gap: .3rem; }
+.lk-group { padding: .9rem 0 .6rem; border-bottom: 1px solid color-mix(in srgb, var(--brand) 10%, transparent); }
+.lk-group:last-child { border-bottom: 0; }
+.lk-group h3 { font: 700 1.02rem/1.2 var(--f-display); margin: 0 0 .2rem; letter-spacing: -0.01em; }
+.lk-hint { font-size: .8rem; color: var(--muted); margin: 0 0 .6rem; }
+.lk-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 1.1rem calc(.7rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid color-mix(in srgb, var(--brand) 12%, transparent); background: rgb(255 255 255 / .55); }
+.lk-foot .lk-hint { margin: 0; }
+.lk-foot .btn { min-height: 44px; padding: .7rem 1.1rem; font-size: .92rem; }
+
+/* option buttons */
+.lk-seg { display: grid; gap: .4rem; grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr)); }
+.lk-opt, .lk-blend { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-height: 44px; padding: .55rem .7rem; text-align: left; cursor: pointer;
+  border-radius: 12px; border: 1px solid color-mix(in srgb, var(--brand) 16%, transparent); background: rgb(255 255 255 / .78); color: var(--ink); font: inherit; transition: box-shadow .2s, border-color .2s; }
+.lk-opt:hover, .lk-blend:hover { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.lk-opt[aria-pressed="true"], .lk-blend[aria-pressed="true"] { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand), 0 8px 20px -10px color-mix(in srgb, var(--brand) 70%, transparent); background: #fff; }
+.lk-name { font-weight: 700; font-size: .9rem; line-height: 1.2; }
+.lk-opt small, .lk-blend small { font-size: .74rem; color: var(--muted); line-height: 1.25; }
+.lk-blends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.lk-blend { position: relative; padding: 0 0 .55rem; overflow: hidden; }
+.lk-blend .lk-name, .lk-blend small { padding-inline: .65rem; }
+.lk-sw { display: block; width: 100%; height: 44px; margin-bottom: .45rem; position: relative; }
+.lk-sw::after { content: ""; position: absolute; inset: auto 0 0 0; height: 8px; background: var(--lk-tone); }
+.lk-blend[aria-pressed="true"] .lk-sw::before { content: "\2713"; position: absolute; top: 6px; right: 8px; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #14171b; font: 800 .8rem/22px var(--f-body); text-align: center; z-index: 1; }
+.lk-blend:first-child { grid-column: 1 / -1; }
+.lk-own { display: grid; gap: .6rem; }
+.lk-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+.lk-pick { display: grid; gap: .3rem; font-size: .78rem; font-weight: 600; color: var(--muted); }
+.lk-pick input { width: 100%; height: 48px; font-size: 16px; padding: 2px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--brand) 20%, transparent); background: #fff; cursor: pointer; }
+.lk-ownprev { display: flex; align-items: center; gap: .5rem; height: 54px; padding: 0 .8rem; border-radius: 12px; border: 1px solid rgb(255 255 255 / .9); }
+.lk-ownprev b { font: 800 1.5rem/1 var(--f-display); margin-right: auto; }
+.lk-ownprev i { width: 54px; height: 26px; border-radius: 8px; }
+.lk-use { justify-self: start; min-height: 44px; padding: .7rem 1.1rem; font-size: .92rem; }
+
+/* ---------- layouts: Cards (default) / Grid / List, on the card lists, rows, combos, saved decks and finder results ---------- */
+tr.cards ul { columns: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .35rem .6rem; padding: 0; list-style: none; }
+tr.cards li { padding: .45rem .6rem; border-radius: 10px; background: rgb(255 255 255 / .75); border: 1px solid rgb(255 255 255 / .9); box-shadow: 0 4px 12px -8px rgb(20 23 27 / .35); font-weight: 600; }
+html[data-layout="grid"] tr.cards ul { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .25rem; }
+html[data-layout="grid"] tr.cards li { padding: .3rem .45rem; font-size: .8rem; box-shadow: none; }
+html[data-layout="list"] tr.cards ul { display: block; }
+html[data-layout="list"] tr.cards li { background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--brand) 10%, transparent); border-radius: 0; box-shadow: none; padding: .35rem .2rem; font-weight: 500; }
+html[data-layout="grid"] .defining, html[data-layout="grid"] .shiftlist { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); column-gap: 1rem; }
+html[data-layout="list"] .dirinfo .defining, html[data-layout="list"] .dirinfo .shiftlist { grid-template-columns: 1fr; }
+@media (min-width: 700px) {
+  html[data-layout="grid"] #combos { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
+  html[data-layout="grid"] .dk-groups, html[data-layout="grid"] #stores, html[data-layout="grid"] #offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1rem; }
+}
+html[data-layout="list"] .combo .pics { display: none; }
+html[data-layout="list"] .strip figure, html[data-layout="list"] .strip img, html[data-layout="list"] .strip .noimg { width: 64px; }
+html[data-layout="list"] .dk-art { width: 64px; }
+html[data-layout="list"] .card, html[data-layout="list"] .store { padding: .8rem 1rem; }
+html[data-layout="grid"] .strip figure, html[data-layout="grid"] .strip img, html[data-layout="grid"] .strip .noimg { width: 70px; }
+
+/* Backgrounds group: landscape thumbnails */
+.lk-bgs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.lk-bg { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; padding: 0 0 .55rem; overflow: hidden; min-height: 44px; text-align: left; cursor: pointer;
+  border-radius: 12px; border: 1px solid color-mix(in srgb, var(--brand) 16%, transparent); background: rgb(255 255 255 / .78); color: var(--ink); font: inherit; }
+.lk-bg .lk-name, .lk-bg small { padding-inline: .65rem; }
+.lk-bg small { font-size: .74rem; color: var(--muted); line-height: 1.25; }
+.lk-bg:hover { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.lk-bg[aria-pressed="true"] { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand), 0 8px 20px -10px color-mix(in srgb, var(--brand) 70%, transparent); background: #fff; }
+.lk-thumb { display: block; width: 100%; aspect-ratio: 16 / 7; margin-bottom: .45rem; background: center / cover no-repeat color-mix(in oklab, var(--t1) 60%, var(--t2)); }
+
+/* fix round 2: every background thumbnail, fonts, corners, spacing, headline size */
+.lk-thumb[data-thumb="lake"] { background-image: url(/img/land/lake-960.webp); }
+.lk-thumb[data-thumb="reflection"] { background-image: url(/img/land/reflection-960.webp); }
+.lk-thumb[data-thumb="mountain"] { background-image: url(/img/land/mountain-960.webp); }
+.lk-thumb[data-thumb="island"] { background-image: url(/img/land/island-960.webp); }
+.lk-thumb[data-thumb="forest"] { background-image: url(/img/land/forest-960.webp); }
+.lk-thumb[data-thumb="waterfall"] { background-image: url(/img/land/waterfall-960.webp); }
+.lk-thumb[data-thumb="fjord-green"] { background-image: url(/img/land/fjord-green-960.webp); }
+.lk-thumb[data-thumb="fjord"] { background-image: url(/img/land/fjord-960.webp); }
+.lk-thumb[data-thumb="fjord-high"] { background-image: url(/img/land/fjord-high-960.webp); }
+.lk-thumb[data-thumb="braies-dawn"] { background-image: url(/img/land/braies-dawn-960.webp); }
+.lk-thumb[data-thumb="dolomites"] { background-image: url(/img/land/dolomites-960.webp); }
+.lk-thumb[data-thumb="braies-boat"] { background-image: url(/img/land/braies-boat-960.webp); }
+.lk-thumb[data-thumb="cradle-lake"] { background-image: url(/img/land/cradle-lake-960.webp); }
+.lk-thumb[data-thumb="cradle-shed"] { background-image: url(/img/land/cradle-shed-960.webp); }
+.lk-thumb[data-thumb="cradle-peaks"] { background-image: url(/img/land/cradle-peaks-960.webp); }
+.lk-thumb[data-thumb="wash"] { background-image: radial-gradient(circle at 20% 20%, var(--t1), transparent 60%), radial-gradient(circle at 80% 70%, var(--t2), transparent 60%); }
+.lk-thumb[data-thumb="sweep"] { background-image: linear-gradient(125deg, var(--t1), var(--t2)); }
+.lk-thumb[data-thumb="glow"] { background-image: radial-gradient(circle at 100% 0%, var(--t2), #fff 70%); }
+.lk-thumb[data-thumb="aurora"] { background-image: radial-gradient(circle at 25% 30%, var(--t1), transparent 60%), radial-gradient(circle at 75% 70%, var(--t2), transparent 60%), linear-gradient(var(--t1), var(--t2)); }
+.lk-thumb[data-thumb="grid"] { background-image: linear-gradient(rgb(0 0 0 / .08) 1px, transparent 1px), linear-gradient(90deg, rgb(0 0 0 / .08) 1px, transparent 1px), linear-gradient(var(--t1), var(--t2)); background-size: 10px 10px, 10px 10px, auto; }
+.lk-thumb[data-thumb="linen"] { background-image: repeating-linear-gradient(0deg, rgb(120 100 70 / .06) 0 1px, transparent 1px 3px), linear-gradient(#f7f2e8, #efe7d6); }
+.lk-thumb[data-thumb="plain"] { background-image: linear-gradient(var(--t1), var(--t2)); }
+.lk-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lk-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lk-fonts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lk-fonts .lk-opt .lk-name { font-family: var(--lkf, inherit); font-size: 1rem; }
+@media (max-width: 380px) { .lk-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@font-face { font-family: "Fraunces"; src: url(/fonts/fraunces-latin-variable-wght.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Manrope"; src: url(/fonts/manrope-latin-variable-wght.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Outfit"; src: url(/fonts/outfit-latin-variable-wght.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Inter"; src: url(/fonts/inter-latin-variable-wght.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url(/fonts/dm-sans-latin-variable-wght.woff2) format("woff2"); font-weight: 100 1000; font-display: swap; }
+@font-face { font-family: "Playfair Display"; src: url(/fonts/playfair-display-latin-variable-wght.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Cormorant Garamond"; src: url(/fonts/cormorant-garamond-latin-variable-wght.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "DM Serif Display"; src: url(/fonts/dm-serif-display-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url(/fonts/instrument-serif-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+html[data-font="fraunces"] { --f-display: "Fraunces", Georgia, serif; --f-body: "Manrope", "Segoe UI", sans-serif; }
+html[data-font="outfit"] { --f-display: "Outfit", "Segoe UI", sans-serif; --f-body: "Inter", "Segoe UI", sans-serif; }
+html[data-font="editorial"] { --f-display: "Playfair Display", Georgia, serif; --f-body: "DM Sans", "Segoe UI", sans-serif; }
+html[data-font="gallery"] { --f-display: "Instrument Serif", Georgia, serif; --f-body: "Inter", "Segoe UI", sans-serif; }
+html[data-font="classic"] { --f-display: "Cormorant Garamond", Georgia, serif; --f-body: "Manrope", "Segoe UI", sans-serif; }
+html[data-font="poster"] { --f-display: "DM Serif Display", Georgia, serif; --f-body: "Plus Jakarta Sans", "Segoe UI", sans-serif; }
+html[data-font="clean"] { --f-display: "Inter", "Segoe UI", sans-serif; --f-body: "Inter", "Segoe UI", sans-serif; }
+html[data-font="friendly"] { --f-display: "Plus Jakarta Sans", "Segoe UI", sans-serif; --f-body: "Plus Jakarta Sans", "Segoe UI", sans-serif; }
+html[data-font="rounded"] { --f-display: "Outfit", "Segoe UI", sans-serif; --f-body: "DM Sans", "Segoe UI", sans-serif; }
+html[data-font="bookish"] { --f-display: "Fraunces", Georgia, serif; --f-body: "Inter", "Segoe UI", sans-serif; }
+html[data-font="grotesk"] { --f-display: "Bricolage Grotesque", "Segoe UI", sans-serif; --f-body: "Inter", "Segoe UI", sans-serif; }
+html[data-font="gallery"] h1, html[data-font="gallery"] h2, html[data-font="poster"] h1, html[data-font="poster"] h2, html[data-font="classic"] h1, html[data-font="classic"] h2 { font-weight: 400; letter-spacing: -0.01em; }
+html[data-corners="sharp"] { --r: 4px; --r-sm: 3px; } html[data-corners="soft"] { --r: 12px; --r-sm: 8px; } html[data-corners="pill"] { --r: 30px; --r-sm: 20px; }
+html[data-corners="sharp"] .btn, html[data-corners="sharp"] .chip, html[data-corners="sharp"] form.quick, html[data-corners="sharp"] form.quick label { border-radius: 4px; }
+html[data-corners="pill"] .btn, html[data-corners="pill"] form.quick label { border-radius: 999px; }
+html[data-space="compact"] { --sp: .72; } html[data-space="cosy"] { --sp: .86; } html[data-space="roomy"] { --sp: 1.25; }
+html[data-head="small"] { --hs: .84; } html[data-head="big"] { --hs: 1.12; } html[data-head="huge"] { --hs: 1.25; }
+
+/* fix round 3: the "Match the photo" colour card (3 named swatches with hex codes, Ryan's reel), daylight wash thumbnails */
+.lk-photo { grid-column: 1 / -1; padding: 0 0 .6rem; }
+.lk-trio { display: grid; grid-template-columns: 1.4fr 1fr .8fr; width: 100%; margin-bottom: .5rem; }
+.lk-chip { display: flex; flex-direction: column; gap: .1rem; padding: 0 .55rem .45rem 0; min-width: 0; }
+.lk-chip i { display: block; height: 46px; margin-bottom: .35rem; }
+.lk-chip:first-child i { border-radius: 12px 0 0 0; } .lk-chip:last-child i { border-radius: 0 12px 0 0; }
+.lk-chip:first-child { padding-left: .65rem; } .lk-chip:first-child i { margin-left: -.65rem; }
+.lk-chip:last-child { padding-right: .65rem; } .lk-chip:last-child i { margin-right: -.65rem; }
+.lk-chip b { font-size: .74rem; line-height: 1.2; overflow-wrap: anywhere; }
+.lk-chip code { font: 600 .7rem/1.2 var(--f-body); color: var(--muted); letter-spacing: .04em; }
+.lk-photo .lk-name, .lk-photo small { padding-inline: .65rem; }
+.lk-thumb[data-thumb="sky"] { background-image: linear-gradient(180deg, #d9ecfb, #f5f9fc); }
+.lk-thumb[data-thumb="sage"] { background-image: linear-gradient(180deg, #dde9dc, #f6f8f3); }
+.lk-thumb[data-thumb="sand"] { background-image: linear-gradient(180deg, #f1e6d0, #faf7f0); }
+.lk-thumb[data-thumb="island"] { background-image: url(/img/land/island-960.webp); }
+
+.lk-thumb[data-thumb="m-twilight"] { background-image: url(/img/land/m-twilight-960.webp); }
+.lk-thumb[data-thumb="m-storm"] { background-image: url(/img/land/m-storm-960.webp); }
+.lk-thumb[data-thumb="m-moonlit"] { background-image: url(/img/land/m-moonlit-960.webp); }
+.lk-thumb[data-thumb="m-ember"] { background-image: url(/img/land/m-ember-960.webp); }
+.lk-thumb[data-thumb="m-mist"] { background-image: url(/img/land/m-mist-960.webp); }
+
+/* round 5: the Theme panel's dark look lives here, so it reads on every page (deckbuilder, card finder, tracker) */
+html[data-dark] .lk-panel { background: rgb(14 18 24 / .92); color: #eef2f5; }
+html[data-dark] .lk-panel .lk-hint, html[data-dark] .lk-opt small, html[data-dark] .lk-blend small, html[data-dark] .lk-bg small, html[data-dark] .lk-chip code, html[data-dark] .lk-foot .lk-hint { color: #cfd7de; }
+html[data-dark] .lk-opt, html[data-dark] .lk-blend, html[data-dark] .lk-bg { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .12); color: #eef2f5; }
+html[data-dark] .lk-opt[aria-pressed="true"], html[data-dark] .lk-blend[aria-pressed="true"], html[data-dark] .lk-bg[aria-pressed="true"] { background: rgb(255 255 255 / .12); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+html[data-dark] .lk-close { background: rgb(255 255 255 / .1); color: #eef2f5; border-color: rgb(255 255 255 / .16); }
+html[data-dark] .lk-head, html[data-dark] .lk-group, html[data-dark] .lk-foot { border-color: rgb(255 255 255 / .1); }
+html[data-dark] .lk-foot { background: rgb(255 255 255 / .04); }
+html[data-dark] .lk-panel .eyebrow, html[data-dark] .lk-group h3, html[data-dark] .lk-panel h2 { color: #eef2f5; }
+html[data-dark] .lk-pick { color: #cfd7de; }
+html[data-dark] .lk-pick input { background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .16); }
+html[data-dark] .lk-ownprev { border-color: rgb(255 255 255 / .16); }
+.lk-sub { grid-column: 1 / -1; margin: .4rem 0 0; font: 700 .72rem/1 var(--f-label); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); }
+html[data-dark] .lk-sub { color: #e9eef2; }
+html[data-dark] .look-btn { background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .14); color: #eef2f5; }
+.lk-thumb[data-thumb="mtg-commander"] { background-image: linear-gradient(90deg, transparent 49.5%, rgb(0 0 0 / .4) 49.5% 50.5%, transparent 50.5%), url(/img/mtg/mountain-forge-960.webp), url(/img/mtg/plains-sunvale-960.webp); background-size: 100% 100%, 50% 100%, 50% 100%; background-position: center, left center, right center; background-repeat: no-repeat; }
+/* the panel's own labels look the same on every page (the tracker has its own h3 and no eyebrow style) */
+.lk-panel .eyebrow { font: 700 .72rem/1.3 var(--f-label); letter-spacing: .16em; text-transform: uppercase; color: var(--accent-text); margin: 0 0 .3rem; }
+html[data-dark] .lk-panel .eyebrow { color: #e9eef2; }
+.lk-panel .lk-group h3 { font: 700 1.02rem/1.2 var(--f-display); text-transform: none; letter-spacing: -0.01em; color: inherit; margin: 0 0 .2rem; }
+
+/* =====================================================================================================================
+   Round 7: the app's FIRST SCREEN before app-fx.css arrives (it is added by script, so it lands after the first paint).
+   These copy its first-screen rules onto html.in-app (set in the <head> by theme.js), so the first painted frame already
+   has the app look: no blank fanned cards, no big text panel, the card area at its final height (no jump, no animation).
+   ===================================================================================================================== */
+html.in-app .hero .hand .hc { background: transparent; box-shadow: none; }
+html.in-app .hero .hand:not(.afx-nogl) .fan { visibility: hidden; }
+html.in-app .hero .hand > .credit { display: none; }
+html.in-app .hero .hand { height: 420px; align-items: stretch; justify-items: stretch; transition: none; }
+@media (max-width: 699px) { html.in-app .hero .hand { height: 340px; } }
+@media (max-width: 699px) and (max-height: 700px) { html.in-app .hero .hand { height: clamp(120px, 24vh, 340px); } }
+@media (min-width: 700px) and (max-width: 1099px) { html.in-app .hero .hand { height: 430px; } }
+@media (min-width: 1100px) { html.in-app .hero .hand { height: 36rem; } }
+/* ---------- the app's first screen: the cards are the hero, the words are small, white and light (no big white box) ---------- */
+html.in-app .hero .wrap::before { display: none; }
+html.in-app .hero .wrap { gap: .5rem; padding-bottom: 1rem; }
+html.in-app .hero-copy { padding: 0 .25rem; color: #fff; }
+html.in-app .hero .eyebrow { color: rgb(255 255 255 / .9); font-size: .64rem; margin-bottom: .4rem; text-shadow: 0 1px 6px rgb(0 0 0 / .35); }
+html.in-app .hero h1 { font-size: clamp(1.12rem, 5vw, 1.75rem); font-weight: 400; font-variation-settings: normal; letter-spacing: -.01em; line-height: 1.2;
+  max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; text-shadow: 0 1px 14px rgb(0 0 0 / .4); }
+html.in-app .hero h1 .hl { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--accent, #e2b44c); }
+html.in-app .hero-copy { position: relative; }
+html.in-app .hero .lede { margin-top: .3rem; padding-right: 3.4rem; font-size: .84rem; line-height: 1.45; color: rgb(255 255 255 / .9); max-width: 60ch; text-shadow: 0 1px 8px rgb(0 0 0 / .4);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+html.in-app .hero .lede a { color: #fff; }
+html.in-app .hero .status { color: #fff; text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
+html.in-app .hero .status.error { color: #fff; background: color-mix(in srgb, var(--bad, #b3261e) 85%, transparent); padding: .4rem .7rem; border-radius: 10px; text-shadow: none; }
+/* the search: a compact frosted card */
+html.in-app form.quick { padding: .32rem; gap: .3rem; background: color-mix(in srgb, #fff 82%, transparent); border-color: rgb(255 255 255 / .75);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 14px 34px -18px rgb(10 12 16 / .55); }
+html.in-app form.quick label { padding: .36rem .75rem; font-size: .62rem; }
+html.in-app form.quick input, html.in-app form.quick select { font-size: .95rem; padding: .05rem 0; }
+html.in-app form.quick .btn { min-height: 46px; font-size: 1rem; }
+/* the background and the hero land photo belong to the page styles (style.css) in both modes: nothing here touches .hero-land */
+@media (min-width: 1100px) {
+  html.in-app .hero { min-height: min(44rem, calc(100svh - 3.6rem)); }
+  html.in-app .hero h1 { font-size: clamp(1.6rem, 2.4vw, 2.3rem); white-space: normal; }
+  html.in-app .hero .lede { font-size: .95rem; }
+  html.in-app .hero-copy { padding-top: 0; }
+}
+
+html.in-app .hero .dk-quick, html.in-app .hero .dk-quick p, html.in-app .hero .dk-quick span { color: rgb(255 255 255 / .92); text-shadow: 0 1px 8px rgb(0 0 0 / .45); }
+
+/* white words straight on the photo with a soft, even shade behind them (Ryan's 5 Dec pick): wide and heavily
+   feathered, so it reads as shade, never as a chip, a box or a dark blob */
+html.in-app .hero-copy { isolation: isolate; }
+html.in-app .hero-copy::before { content: ""; position: absolute; inset: -3rem -3.5rem -2.4rem; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(10 12 16 / .5) 0%, rgb(10 12 16 / .46) 45%, rgb(10 12 16 / .3) 70%, rgb(10 12 16 / .1) 88%, rgb(10 12 16 / 0) 100%);
+  filter: blur(18px); }
+html.in-app .hero h1 .hl { color: color-mix(in srgb, var(--accent, #e2b44c) 62%, #fff); }
+/* wide screens: an even band of shade from the left edge across the words (no blob shape), feathered top and bottom */
+@media (min-width: 1100px) {
+  html.in-app .hero-copy::before { inset: -5rem -9rem -3.5rem -50vw; filter: none;
+    background: linear-gradient(90deg, rgb(10 12 16 / .44) 0%, rgb(10 12 16 / .42) 62%, rgb(10 12 16 / .2) 82%, rgb(10 12 16 / 0) 100%);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 30%, #000 72%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 30%, #000 72%, transparent 100%); }
+}
+/* phone: clear space between the card tunnel and the words under it */
+@media (max-width: 699px) { html.in-app .hero .hand { margin-bottom: 14px; } }
+
+/* round 7 polish */
+/* "Twilight Copper": the hex codes line up under names that wrap */
+.lk-chip b { min-height: 2.4em; }
+/* the deck link placeholder fits on phones (typed words stay 16 px) */
+@media (max-width: 420px) { .linkrow input::placeholder { font-size: .84rem; } }
+/* 320: names break between words, never mid-word ("Skullcl/amp") */
+html .cmdr h2, html #cardHead h2 { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+@media (max-width: 360px) { #cardHead h2 { font-size: 1.35rem; } .cmdr h2 { font-size: 1.4rem; } .cmdr { gap: .75rem; } }
+@media (max-width: 380px) { header.top .brand { margin-right: .4rem; } header.top .wrap { gap: .5rem; } }
+/* a frosted band at the very top in the app, so half-cut words never show above the floating header (Sealed, Deals, all pages) */
+html.in-app body:not(.in-game)::before { content: ""; position: fixed; inset: 0 0 auto 0; z-index: 19; pointer-events: none;
+  height: calc(env(safe-area-inset-top, 0px) + 4.4rem);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 78%, transparent) 0%, color-mix(in srgb, var(--bg) 55%, transparent) 70%, transparent 100%);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%); }
+html.in-app[data-dark] body:not(.in-game)::before { background: linear-gradient(180deg, rgb(10 14 20 / .82) 0%, rgb(10 14 20 / .6) 70%, transparent 100%); }
+/* the top band covers down past the floating header's bottom edge (taller where the Card Finder header has two rows) */
+html.in-app body:not(.in-game)::before { height: calc(env(safe-area-inset-top, 0px) + 6.4rem); -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 80%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 80%, transparent 100%); }
+@media (max-width: 400px) { html.in-app:has(header.top .ftabs) body:not(.in-game)::before { height: calc(env(safe-area-inset-top, 0px) + 8.6rem); } }
+/* phones: the deck link box takes the full row and Import sits under it, so the whole hint shows */
+@media (max-width: 420px) { form.linkrow #deckLink { flex: 1 1 100%; } form.linkrow #deckLinkGo { flex: 1 1 100%; } }
+html.in-app body.in-game::before { display: none; } /* the game board stays fully clear */
+/* the band ends at the header's bottom edge (measured by theme.js), with only a short soft edge */
+html.in-app body:not(.in-game)::before, html.in-app:has(header.top .ftabs) body:not(.in-game)::before { height: var(--band-h, 6.4rem);
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 24px), transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 24px), transparent 100%); }
+/* the top band always sits BEHIND the floating headers (plain z-index, no newer CSS needed): header.top is 20, the tracker bars are raised to 21 */
+html.in-app body:not(.in-game)::before { z-index: 15; }
+html.in-app main .bar { position: sticky; z-index: 21; }
+html.in-app header.top { z-index: 20; }

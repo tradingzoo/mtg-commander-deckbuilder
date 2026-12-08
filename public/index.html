@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Commander Deckbuilder</title>
   <meta name="description" content="Pick a build direction for any Commander deck, such as equipment, tokens or Dwarves, and see its numbers and the cards that define it, from EDHREC and Scryfall.">
-  <meta name="theme-color" content="#fbfaf7">
+  <meta name="theme-color" content="#f6f3ec">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Figtree:wght@400;500;600;700&display=swap">
+  <link rel="preload" href="/fonts/bricolage-grotesque-latin-variable-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-variable-wght.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
+  <script src="/js/theme.js"></script><!-- new: puts the saved look on the page before it paints -->
   <link rel="stylesheet" href="/deck-tools.css"><!-- saved decks and deck price -->
 </head>
 <body>
   <header class="top">
     <div class="wrap">
       <a class="brand" href="/">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="17" height="24" rx="3" fill="#c08a2a"/><rect x="10" y="6" width="17" height="24" rx="3" fill="#f2f1ec" stroke="#0f1a16" stroke-width="1.5"/></svg>
+        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--brand)"/></linearGradient><linearGradient id="lgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--brand)"/><stop offset=".55" style="stop-color:var(--c2)"/><stop offset="1" style="stop-color:var(--c1)"/></linearGradient></defs><rect x="5.5" y="8" width="17" height="24" rx="3" transform="rotate(-14 14 20)" fill="url(#lgA)"/><rect x="6.8" y="9.6" width="14.4" height="20.8" rx="2" transform="rotate(-14 14 20)" fill="none" stroke="#fff" stroke-opacity=".45"/><rect x="15.5" y="6.5" width="18" height="25" rx="3" transform="rotate(9 24.5 19)" fill="#fff" stroke="url(#lgB)" stroke-width="2.2"/><g transform="rotate(9 24.5 19)"><path d="M24.6 13.2l1.1 2.6 2.7.3-2 1.9.5 2.7-2.3-1.4-2.4 1.3.6-2.7-2-1.8 2.7-.4z" fill="url(#lgB)"/><rect x="19" y="26" width="11" height="1.6" rx=".8" fill="url(#lgA)" opacity=".55"/></g></svg>
         Commander Deckbuilder
       </a>
       <nav class="links" id="sectionLinks" aria-label="Sections" hidden>
@@ -33,11 +33,13 @@
     </div>
   </header>
 
+  <main id="main">
   <section class="hero">
+    <div class="hero-land" aria-hidden="true"><i class="land land-a"></i><i class="land land-b"></i></div>
     <div class="wrap">
-      <div>
+      <div class="hero-copy">
         <p class="eyebrow">Commander · EDH</p>
-        <h1>Pick a direction for your commander</h1>
+        <h1>Pick a <em class="hl">direction</em> for your commander</h1>
         <p class="lede">See the ways people build any commander, like equipment, tokens or Dwarves. Pick one to see its numbers and the cards that define it. Paste your list or a Moxfield or Archidekt link to see how yours compares.</p>
       </div>
       <form id="search" class="quick" autocomplete="off">
@@ -74,6 +76,16 @@
         <span class="cap">Try an example: <b>Dáin of the Ancient Halls</b> built around Equipment</span>
       </button>
       <div id="deckQuick" class="dk-quick" hidden></div>
+      <figure class="hand" aria-label="A Dáin of the Ancient Halls equipment hand">
+        <div class="fan">
+          <img class="hc hc1" src="https://cards.scryfall.io/normal/front/2/6/2626d4c9-fcef-4057-a154-7d987a4a4b84.jpg?1783930092" alt="Sword of Fire and Ice" width="488" height="680" loading="lazy" decoding="async">
+          <img class="hc hc2" src="https://cards.scryfall.io/normal/front/e/1/e1da8b79-249b-439a-a0ad-c8784bd716df.jpg?1793021175" alt="Skullclamp" width="488" height="680" loading="lazy" decoding="async">
+          <img class="hc hc3" src="https://cards.scryfall.io/normal/front/f/0/f0c5ea58-c6b0-4cf0-bc5e-45c9aa780b91.jpg?1785323593" alt="Dáin of the Ancient Halls" width="488" height="680" loading="lazy" decoding="async">
+          <img class="hc hc4" src="https://cards.scryfall.io/normal/front/d/8/d8f8a324-006d-4cb8-9816-620a603b4229.jpg?1783915714" alt="Puresteel Paladin" width="488" height="680" loading="lazy" decoding="async">
+          <img class="hc hc5" src="https://cards.scryfall.io/normal/front/6/5/659ef698-96ea-4fa9-b63c-0da93a2d1e78.jpg?1793197566" alt="Lightning Greaves" width="488" height="680" loading="lazy" decoding="async">
+        </div>
+        <figcaption class="credit"><details><summary aria-label="Card artists and credits">i</summary><p>Cards: Sword of Fire and Ice by Chris Rahn, Skullclamp by Anna Pavleeva, Dáin of the Ancient Halls by Manuel Castañón, Puresteel Paladin by Jason Chan, Lightning Greaves by Borja Pindado. Card art © Wizards of the Coast, via Scryfall.</p></details></figcaption>
+      </figure>
     </div>
   </section>
 
@@ -114,15 +126,17 @@
 
     <div id="facts" class="facts"></div>
 
-    <section class="tight">
+    <section class="tight rx-top">
       <div class="wrap stack">
         <div id="deckOpen" class="dk-open" hidden></div><!-- deck tools: names the saved deck that is open -->
         <div id="cmdr" class="card cmdr"></div>
-        <div class="card">
-          <p class="eyebrow">Bracket check</p>
-          <div id="bracketNote"></div>
+        <div class="rx-aside">
+          <div class="card">
+            <p class="eyebrow">Bracket check</p>
+            <div id="bracketNote"></div>
+          </div>
+          <div id="deckPrice" class="card dk-price" hidden></div><!-- deck tools: deck price -->
         </div>
-        <div id="deckPrice" class="card dk-price" hidden></div><!-- deck tools: deck price -->
       </div>
     </section>
 
@@ -246,11 +260,14 @@
     </div>
   </section>
 
+  </main>
+
   <footer>
     <div class="wrap">
       <p>Average decks from <a href="https://edhrec.com">EDHREC</a>. Card data from <a href="https://scryfall.com">Scryfall</a>. Combos from <a href="https://commanderspellbook.com">Commander Spellbook</a>.
       Ramp, draw, removal, wipes, counterspells and tutors are worked out from rules text, so a few cards land in the wrong bucket. Tap a row to check.
       Not affiliated with Wizards of the Coast.</p>
+      <details class="credits"><summary>Credits</summary><p>Card pictures from <a href="https://scryfall.com">Scryfall</a> (art © Wizards of the Coast; artists under the "i" by the hand cards). Landscape photos (Unsplash, free licence): Intricate Explorer, Stefano Casarini, Luca Bravo, Richard Lin, Donovan Simpkin, Christian Bass, Sebastien Goldberg, Sandro Scalco, Sylvain Cleymans, Jesse De Backer, James Rathmell, Krisjanis Mezulis, Rafael Peier, John Lee, Jacky Huang. Mana symbols via Scryfall.</p></details>
     </div>
   </footer>
 
