@@ -285,11 +285,13 @@ try {
       if (w >= 800 && !(await p.locator('nav.links').isVisible())) fails.push(`${tag} header section links missing after a search`);
       const overlap = await p.evaluate(() => { const b = document.querySelector('header.top .brand').getBoundingClientRect(); const n = document.querySelector('nav.links'); if (!n.offsetParent) return 0; const r = n.getBoundingClientRect(); const pill = document.querySelector('.hdr-pill').getBoundingClientRect(); return Math.max(b.right - r.left, r.right - pill.left, 0); });
       if (overlap > 0) fails.push(`${tag} header words overlap by ${Math.round(overlap)} px`);
-      // In the app look the phone bar steps aside while the search form is on screen; check it where it shows, down in the results.
+      const navTaps = await smallTaps(p, 'header.top a');
+      // In the app look the phone bar steps aside while the search form is on screen; check it where it shows, down in the
+      // results (checking the header can scroll back up to it on short screens).
       await p.evaluate(() => { document.querySelector('#breakdown')?.scrollIntoView({ block: 'start', behavior: 'instant' }); });
       await p.waitForFunction(() => !document.documentElement.classList.contains('search-in-view'), null, { timeout: 2000 }).catch(() => {});
-      await p.waitForTimeout(50);
-      const navTaps = await smallTaps(p, 'header.top a, .mbar a');   // the phone bar's "Brackets" button too
+      await p.waitForFunction(() => { const b = document.querySelector('.mbar'); return !b || !b.offsetParent || getComputedStyle(b).opacity === '1'; }, null, { timeout: 2000 }).catch(() => {});
+      navTaps.push(...await taps(p, '.mbar a'));   // the phone bar's "Brackets" button   // the phone bar's "Brackets" button too
       if (navTaps.length) fails.push(`${tag} header or phone bar small tap areas after a search: ${navTaps.join(', ')}`);
       await p.fill('#mydeck', 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Rhystic Study\n1 Sol Ring\n35 Mountain\n\nSideboard\n1 Lightning Bolt\n1 Chaos Warp');
       await p.click('#compare');

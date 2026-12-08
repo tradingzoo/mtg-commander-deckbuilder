@@ -1328,4 +1328,5 @@ html[data-dark] { --hero-tint: rgb(255 255 255 / .1); }
 @media (prefers-reduced-motion: reduce) {
   .btn:hover, .btn:active, .chip:hover, .strip figure:hover img, .combo figure:hover img { transform: none; }
   html.in-app .store:active, html.in-app #offers > *:active { translate: none; }
+  .mbar { transition: none; }
 }
