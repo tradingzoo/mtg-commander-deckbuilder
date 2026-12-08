@@ -8,6 +8,8 @@ import { topCards, singlesBatch, BATCH } from './_singles.js';
 import { fxRates, regionOf } from './find.js';
 
 const CACHE_SECONDS = 60 * 60 * 6;
+// A batch where some store couldn't check some card is kept only 30 minutes, so the gap is retried soon.
+const GAP_CACHE_SECONDS = 60 * 30;
 
 export default async function handler(req, res) {
   const q = query(req);
@@ -29,5 +31,5 @@ export default async function handler(req, res) {
     fx: { usdToLocal: region === 'au' ? fx.usdToAud : fx.usdToThb, source: 'open.er-api.com (ExchangeRate-API, daily)' },
     reference: 'TCGplayer market price of the same printing and finish, from Scryfall (daily)',
     checked: new Date().toISOString(),
-  }, printsOk ? CACHE_SECONDS : 0);
+  }, !printsOk ? 0 : perCard.some(r => r.failed.length) ? GAP_CACHE_SECONDS : CACHE_SECONDS);
 }

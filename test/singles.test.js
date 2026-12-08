@@ -195,6 +195,10 @@ test('top cards: Scryfall\'s EDHREC order, EDHREC\'s own list if Scryfall is dow
   assert.equal(a.names.length, 100);
   assert.equal(a.names[1], 'Sol Ring');
   clearSinglesMemo();
+  mockSingles.topBusyOnce = 1;
+  const busy = await topCards();
+  assert.deepEqual([busy.names[1], mockSingles.topBusyOnce], ['Sol Ring', 0], 'Scryfall said "slow down" once: asked again, its list used');
+  clearSinglesMemo();
   mockSingles.topDown = true;
   const b = await topCards();
   assert.deepEqual(b.names, a.names, 'EDHREC fallback');
@@ -358,6 +362,20 @@ test('paced: a shop that says "slow down" twice gets one more, longer wait befor
   } finally {
     mockStores.busyOnce = 0;
     Object.assign(PACE, keep); Object.assign(BUSY_WAIT_MS, keepBusy);
+    clearSinglesMemo();
+  }
+});
+
+test('GET /api/singles: a batch with a store that couldn\'t check a card is cached 30 minutes, not 6 hours', async () => {
+  const { clearSinglesMemo } = await import('../api/_singles.js');
+  clearSinglesMemo();
+  mockStores.firstpickProductDown = true;
+  try {
+    const r = await call(singles, '/api/singles?batch=0');
+    assert.ok(r.body.failed.length, 'some card not checked at 1st Pick');
+    assert.match(r.headers['cache-control'], /s-maxage=1800\b/);
+  } finally {
+    mockStores.firstpickProductDown = false;
     clearSinglesMemo();
   }
 });

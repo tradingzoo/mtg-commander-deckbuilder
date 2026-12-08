@@ -50,8 +50,9 @@ export const BUSY_WAIT_MS = { max: 5000, default: 3000, again: 10000 };
 
 // Paced mode (the Deals page's singles, which check 100 cards in a row): one request at a time per store site, at
 // least PACE.gapMs after the last one finished. A site that answers 429 gets PACE.slowGapMs between requests for the
-// next PACE.slowForMs. The Cards page (one card, a few requests per store) isn't paced.
-export const PACE = { gapMs: 300, slowGapMs: 1000, slowForMs: 30000 };
+// next PACE.slowForMs, and a slow site gets PACE.timeoutMs to answer (not 8 s), since a batch has 300 s.
+// The Cards page (one card, a few requests per store) isn't paced.
+export const PACE = { gapMs: 300, slowGapMs: 1000, slowForMs: 30000, timeoutMs: 15000 };
 const slowUntil = new Map(); // host -> time until which that site is asked slowly
 export const clearPace = () => slowUntil.clear();
 export const paced = new AsyncLocalStorage();
@@ -68,13 +69,13 @@ function turn(host) {
 async function get(url, accept) {
   if (paced.getStore()) {
     const t = await turn(new URL(url).hostname);
-    try { return await getNow(url, accept, 2); } finally { t.done(); }
+    try { return await getNow(url, accept, 2, PACE.timeoutMs); } finally { t.done(); }
   }
-  return getNow(url, accept, 1);
+  return getNow(url, accept, 1, TIMEOUT_MS);
 }
-async function getNow(url, accept, triesLeft, tried = 0) {
+async function getNow(url, accept, triesLeft, timeoutMs, tried = 0) {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
   let wait = 0;
   try {
     const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': USER_AGENT, Accept: accept } });
@@ -88,7 +89,7 @@ async function getNow(url, accept, triesLeft, tried = 0) {
     }
   } finally { clearTimeout(t); }
   await new Promise(res => setTimeout(res, wait));
-  return getNow(url, accept, triesLeft, tried + 1);
+  return getNow(url, accept, triesLeft, timeoutMs, tried + 1);
 }
 
 // ---------- 1st Pick (Shopify) ----------

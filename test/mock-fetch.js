@@ -24,7 +24,7 @@ function findCard(name) {
 export const calls = [];
 // Flip these in tests to see how the card finder copes with a store that is down or sold out.
 // Singles deals: Scryfall's top-card list or its printings search down.
-export const mockSingles = { topDown: false, printsDown: false };
+export const mockSingles = { topDown: false, printsDown: false, topBusyOnce: 0 };
 export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false, busyOnce: 0, busyAlways: false };
 const html = (body) => new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
 // Flip these in tests to see how the price route copes with Scryfall down, busy or answering in pages,
@@ -163,6 +163,7 @@ export function installMockFetch() {
       const q = u.searchParams.get('q') || '';
       // Singles deals: the top-card list, and every printing of a batch of cards in one search.
       if (u.pathname === '/cards/search' && q === 'f:commander game:paper -t:basic') {
+        if (mockSingles.topBusyOnce > 0) { mockSingles.topBusyOnce--; return json(429, { object: 'error', code: 'rate_limited' }); }
         return mockSingles.topDown ? json(500, { object: 'error' }) : json(200, { object: 'list', has_more: false, data: TOP_NAMES.map(name => ({ object: 'card', name })) });
       }
       if (u.pathname === '/cards/search' && /^\(!".*\) game:paper$/.test(q)) {

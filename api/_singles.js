@@ -29,8 +29,8 @@ export const clearSinglesMemo = () => { memo.clear(); resting.clear(); clearPace
 export const today = () => new Date().toISOString().slice(0, 10);
 
 // ---------- Which cards ----------
-// The most-played Commander cards: Scryfall's search sorted by EDHREC rank (basics left out). If Scryfall is down,
-// EDHREC's own top-100 list.
+// The most-played Commander cards: Scryfall's search sorted by EDHREC rank (basics left out). If Scryfall is down
+// (or still busy after one wait), EDHREC's own top-100 list.
 export function namesFromPages(pages, n = TOP_N) {
   return [...new Set(pages.flatMap(p => (p?.data || []).map(c => c.name)))].slice(0, n);
 }
@@ -40,7 +40,8 @@ async function fetchTop() {
   let url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent('f:commander game:paper -t:basic')}&order=edhrec`;
   for (let i = 0; url && i < Math.ceil(TOP_N / 175); i++) {
     if (i) await sleep(100);
-    const r = await getJson(url).catch(() => null);
+    let r = await getJson(url).catch(() => null);
+    if (r?.status === 429) { await sleep(1500); r = await getJson(url).catch(() => null); } // Scryfall: "slow down", once
     if (!r?.ok) break;
     pages.push(r.body);
     url = r.body?.has_more ? r.body.next_page : null;
