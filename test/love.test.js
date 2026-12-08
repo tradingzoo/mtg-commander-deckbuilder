@@ -6,7 +6,7 @@ import {
   playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -375,4 +375,28 @@ test('love: a commander that exiles only itself (any face name, or its first nam
   }
   // The false line the strict check saw live: Jill + Mulldrifter.
   assert.doesNotMatch(reasonLine(W.Mulldrifter, SELF_EXILE_CARDS["Jill, Shiva's Dominant // Shiva, Warden of Ice"]), /blinking/);
+});
+
+test('love: a card naming itself with "\'s" or a two-letter name is about itself, not its own type', () => {
+  const O = OWN_NAME_CARDS;
+  const expect = {
+    'Moon Girl and Devil Dinosaur': ['artifact', 'draw'],
+    'Apocalypse Demon': ['graveyard', 'death'],
+    'Ulvenwald Hydra': [],
+    'Dragon Man, Reformed Robot': ['graveyard'],
+  };
+  for (const [n, cares] of Object.entries(expect)) assert.deepEqual(caresAbout(O[n]), cares, `${n} cares about`);
+  // "When Ao dies": Ao has its own death effect.
+  assert.equal(isWords(O['Ao, the Dawn Sky']).includes('death'), true);
+  // The false line round 3 saw live: Ghalta is a Dinosaur, so Moon Girl "cares about Dinosaurs".
+  const ghalta = { name: 'Ghalta, Primal Hunger', type_line: 'Legendary Creature — Dinosaur', oracle_text: 'This spell costs {X} less to cast, where X is the total power of creatures you control.\nTrample' };
+  assert.doesNotMatch(reasonLine(ghalta, O['Moon Girl and Devil Dinosaur']) || '', /cares about Dinosaurs/);
+});
+
+test('love: "non-Aura" is not caring about Auras', () => {
+  const A = NON_TYPE_CARDS["Abuelo's Awakening"];
+  assert.equal(caresAbout(A).includes('aura'), false);
+  assert.equal(caresAbout(A).includes('artifact'), true, 'it does return an artifact');
+  assert.equal(tieLabel(A, ['aura', 'enchantment']), '');
+  assert.deepEqual(caresAbout(NON_TYPE_CARDS['Sterling Grove']), ['enchantment']);
 });

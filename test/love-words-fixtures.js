@@ -428,3 +428,85 @@ export const SELF_EXILE_CARDS = {
   ]
  }
 };
+
+// Real Scryfall rules text (fetched 8 Dec 2026): cards that name themselves with "'s" ("Ulvenwald Hydra's power")
+// or by a two-letter first name ("When Ao dies"). That is the card itself, not caring about its own type.
+export const OWN_NAME_CARDS = {
+ "Moon Girl and Devil Dinosaur": {
+  "name": "Moon Girl and Devil Dinosaur",
+  "type_line": "Legendary Creature — Human Dinosaur Hero",
+  "oracle_text": "Whenever you draw your second card each turn, until end of turn, Moon Girl and Devil Dinosaur's base power and toughness become 6/6 and they gain trample.\nWhenever an artifact you control enters, draw a card. This ability triggers only once each turn.",
+  "mana_cost": "{1}{G}{U}",
+  "cmc": 3,
+  "color_identity": [
+   "G",
+   "U"
+  ]
+ },
+ "Apocalypse Demon": {
+  "name": "Apocalypse Demon",
+  "type_line": "Creature — Demon",
+  "oracle_text": "Flying\nApocalypse Demon's power and toughness are each equal to the number of cards in your graveyard.\nAt the beginning of your upkeep, tap this creature unless you sacrifice another creature.",
+  "mana_cost": "{4}{B}{B}",
+  "cmc": 6,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Ulvenwald Hydra": {
+  "name": "Ulvenwald Hydra",
+  "type_line": "Creature — Hydra",
+  "oracle_text": "Reach\nUlvenwald Hydra's power and toughness are each equal to the number of lands you control.\nWhen this creature enters, you may search your library for a land card, put it onto the battlefield tapped, then shuffle.",
+  "mana_cost": "{4}{G}{G}",
+  "cmc": 6,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Dragon Man, Reformed Robot": {
+  "name": "Dragon Man, Reformed Robot",
+  "type_line": "Legendary Artifact Creature — Dragon Robot",
+  "oracle_text": "Flying\nDragon Man's power is equal to the greatest mana value among noncreature permanents you control and noncreature cards in your graveyard.\nYou may cast this card from your graveyard by discarding a card in addition to paying its other costs.",
+  "mana_cost": "{2}{W}{U}",
+  "cmc": 4,
+  "color_identity": [
+   "U",
+   "W"
+  ]
+ },
+ "Ao, the Dawn Sky": {
+  "name": "Ao, the Dawn Sky",
+  "type_line": "Legendary Creature — Dragon Spirit",
+  "oracle_text": "Flying, vigilance\nWhen Ao dies, choose one —\n• Look at the top seven cards of your library. Put any number of nonland permanent cards with total mana value 4 or less from among them onto the battlefield. Put the rest on the bottom of your library in a random order.\n• Put two +1/+1 counters on each permanent you control that's a creature or Vehicle.",
+  "mana_cost": "{3}{W}{W}",
+  "cmc": 5,
+  "color_identity": [
+   "W"
+  ]
+ }
+};
+
+// Real Scryfall rules text (fetched 8 Dec 2026): "non-Aura" leaves Auras out, so it is not caring about them.
+export const NON_TYPE_CARDS = {
+ "Abuelo's Awakening": {
+  "name": "Abuelo's Awakening",
+  "type_line": "Sorcery",
+  "oracle_text": "Return target artifact or non-Aura enchantment card from your graveyard to the battlefield with X additional +1/+1 counters on it. It's a 1/1 Spirit creature with flying in addition to its other types.",
+  "mana_cost": "{X}{3}{W}",
+  "cmc": 4,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Sterling Grove": {
+  "name": "Sterling Grove",
+  "type_line": "Enchantment",
+  "oracle_text": "Other enchantments you control have shroud. (They can't be the targets of spells or abilities.)\n{1}, Sacrifice this enchantment: Search your library for an enchantment card, reveal it, then shuffle and put that card on top.",
+  "mana_cost": "{G}{W}",
+  "cmc": 2,
+  "color_identity": [
+   "G",
+   "W"
+  ]
+ }
+};

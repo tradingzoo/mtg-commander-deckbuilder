@@ -29,7 +29,7 @@ export function aWord(w) {
 const typeIn = (t) => new RegExp(`—[^/]*\\b${t}\\b`, 'i');
 const TYPE_A = (t) => `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t[0].toUpperCase()}${t.slice(1)}`;
 
-// The fixed word list. care: rules text that cares about the thing. is: the card itself is one.
+// The fixed word list ("non-Aura" is not about Auras). care: rules text that cares about the thing. is: the card itself is one.
 // has: a card in a deck that this word would count (for "the average deck has N ...").
 // clause: the Scryfall search for cards about it. Nothing outside this list ever reaches Scryfall.
 // A card that exiles only itself and comes back (a Saga, Conqueror's Galleon) does not blink your other permanents.
@@ -55,23 +55,23 @@ export const TIE_WORDS = {
   },
   equipment: {
     label: 'Equipment', noun: 'Equipment',
-    care: /\bequipment\b|\bequipped\b/i, is: /\bEquipment\b/, has: (c) => /\bEquipment\b/.test(c.type_line || ''),
+    care: /(?<!non-)\bequipment\b|\bequipped\b/i, is: /\bEquipment\b/, has: (c) => /\bEquipment\b/.test(c.type_line || ''),
     clause: '(t:equipment or o:equipment or o:equipped)',
   },
   vehicle: {
     label: 'Vehicles', noun: 'Vehicles', a: 'a Vehicle',
-    care: /\bvehicles?\b|\bcrew\b/i, is: /\bVehicle\b/, has: (c) => /\bVehicle\b/.test(c.type_line || ''),
+    care: /(?<!non-)\bvehicles?\b|\bcrew\b/i, is: /\bVehicle\b/, has: (c) => /\bVehicle\b/.test(c.type_line || ''),
     clause: '(t:vehicle or o:vehicle)',
   },
   aura: {
     label: 'Auras', noun: 'Auras', a: 'an Aura',
     // An Aura's own "this Aura" reads as the card itself (see text()), so only other Auras count.
-    care: /\bauras?\b/i, is: /\bAura\b/, has: (c) => /\bAura\b/.test(c.type_line || ''),
+    care: /(?<!non-)\bauras?\b/i, is: /\bAura\b/, has: (c) => /\bAura\b/.test(c.type_line || ''),
     clause: '(t:aura or o:aura)',
   },
   artifact: {
     label: 'artifacts', noun: 'artifacts', a: 'an artifact',
-    care: /\bartifacts?\b/i, is: /\bArtifact\b/, has: (c) => /\bArtifact\b/.test(c.type_line || ''),
+    care: /(?<!non-)\bartifacts?\b/i, is: /\bArtifact\b/, has: (c) => /\bArtifact\b/.test(c.type_line || ''),
     clause: 'o:artifact', isClause: 't:artifact',
   },
   spells: {
@@ -83,7 +83,7 @@ export const TIE_WORDS = {
   },
   enchantment: {
     label: 'enchantments', noun: 'enchantments', a: 'an enchantment',
-    care: /\benchantments?\b/i, is: /\bEnchantment\b/, has: (c) => /\bEnchantment\b/.test(c.type_line || ''),
+    care: /(?<!non-)\benchantments?\b/i, is: /\bEnchantment\b/, has: (c) => /\bEnchantment\b/.test(c.type_line || ''),
     clause: '(o:"enchantment spell" or o:"enchantments you control" or o:"enchantment card")', isClause: 't:enchantment',
   },
   land: {
@@ -178,8 +178,9 @@ function text(card) {
     if (/\bLegendary\b/.test(card?.type_line || '')) names.add(comma.split(/ (?:of|the) /)[0].trim());
   }
   const esc = (n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  for (const n of [...names].filter(n => n.length >= 3).sort((a, b) => b.length - a.length)) {
-    t = t.replace(new RegExp(`(?<![\\w'])${esc(n)}(?![\\w'])`, 'gi'), 'CARDNAME');
+  // Two letters is enough (Ao); "'s" after the name is still the card itself ("Moon Girl and Devil Dinosaur's power").
+  for (const n of [...names].filter(n => n.length >= 2).sort((a, b) => b.length - a.length)) {
+    t = t.replace(new RegExp(`(?<![\\w'])${esc(n)}(?!\\w|'(?!s\\b))`, 'gi'), 'CARDNAME');
   }
   // Current rules text says "this Equipment" / "this artifact" for the card itself: that is about itself too.
   t = t.replace(/\bthis (?:equipment|artifact|creature|enchantment|aura|vehicle|land|permanent|token|spell|card)\b/gi, 'CARDNAME');
