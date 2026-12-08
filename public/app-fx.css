@@ -147,7 +147,9 @@ html.afx .hero .lede.afx-open { display: block; }
 html.afx .hero .lede a { color: #fff; }
 .afx-more { position: absolute; right: 0; bottom: -.45rem; margin: 0; padding: .35rem .25rem; min-height: 32px; border: 0; background: none; color: #fff; cursor: pointer;
   font: 600 .78rem/1 var(--f-body, system-ui, sans-serif); text-decoration: underline; text-underline-offset: 3px; text-shadow: 0 1px 6px rgb(0 0 0 / .4); }
-html:not(.afx):not(.afx-finder) .afx-more { display: none; }
+html:not(.afx):not(.afx-finder):not(.afx-finder-page) .afx-more { display: none; }
+html.afx-finder-page .hero-finder .lede.afx-open { display: block; }
+html.afx-finder-page .afx-more { text-shadow: none; color: var(--ink, #eef2f5); }
 .afx-more:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
 html.afx .hero .status { color: #fff; text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
 html.afx .hero .status.error { color: #fff; background: color-mix(in srgb, var(--bad, #b3261e) 85%, transparent); padding: .4rem .7rem; border-radius: 10px; text-shadow: none; }

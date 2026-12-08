@@ -428,6 +428,12 @@ try {
       await p.waitForSelector('#results:not([hidden]) .store', { timeout: 5000 });
       const fsp = await spill(p, w);
       if (fsp.length) fails.push(`${tag} finder results spill: ${fsp.join(', ')}`);
+      // Copies matched to a US printing carry a "% under/over US" tag that fits inside its store row (8 Dec 2026).
+      const vs = await p.$$eval('.store .tag.vs', ts => ts.map(t => { const r = t.getBoundingClientRect(), b = t.closest('.store').getBoundingClientRect(); return { txt: t.textContent, out: r.right > b.right + 1 || r.left < b.left - 1 }; }));
+      if (!vs.length || !vs.every(v => /^(\d+% (under|over) US|At US price)$/.test(v.txt))) fails.push(`${tag} finder "% vs US" tags: ${JSON.stringify(vs.slice(0, 3))}`);
+      if (vs.some(v => v.out)) fails.push(`${tag} finder "% vs US" tag runs out of its store row`);
+      // A copy priced far from its matched printing names that printing and compares nothing.
+      if (!(await p.$$eval('.store small.us', ss => ss.some(x => /^Not compared\. Closest US printing: .+, US \$\d/.test(x.textContent))))) fails.push(`${tag} finder: a far-priced copy is not marked "Not compared"`);
       // "Prices to compare" is one card: its store list and note are not boxed again inside it (8 Dec 2026), and no
       // words touch the card's sides.
       const boxed = await p.$$eval('#onlineList > *', els => els.filter(e => parseFloat(getComputedStyle(e).borderTopWidth) > 0).map(e => e.tagName + '.' + e.className));
@@ -447,6 +453,25 @@ try {
         // Every price fits its own box and its row (long prices once ran out of a squeezed box on phones).
         const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li .price')].filter(b => { const a = b.closest('li').getBoundingClientRect(), r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.right > a.right + 1 || r.left < a.left - 1; }).length);
         if (outside) fails.push(`${tag} ${name}: ${outside} prices do not fit their row`);
+        // The intro is cut to one line in the app look: a More button must show the whole of it (8 Dec 2026).
+        const ledeCut = await p.$eval('.hero-finder .lede', e => e.scrollHeight > e.clientHeight + 2);
+        if (ledeCut) {
+          const more = p.locator('.hero-finder .afx-more');
+          if (!(await more.count()) || !(await more.isVisible())) fails.push(`${tag} ${name}: the intro is cut off with no More button`);
+          else {
+            await more.click();
+            if (await p.$eval('.hero-finder .lede', e => e.scrollHeight > e.clientHeight + 2)) fails.push(`${tag} ${name}: More did not show the whole intro`);
+            if (await wide(p, w)) fails.push(`${tag} ${name} scrolls sideways with the intro open`);
+            await more.click();
+          }
+        }
+        // Each switch on Deals says what it switches, so the two do not look alike.
+        if (pg.startsWith('find-deals')) {
+          const labels = await p.$$eval('.rswitch .rlabel', ls => ls.filter(l => l.getBoundingClientRect().width > 0).map(l => l.textContent.trim()));
+          if (labels.join('|') !== 'Stores|Deals on') fails.push(`${tag} ${name}: switch labels read "${labels.join('|')}"`);
+          const sw = await p.$$eval('.rswitch', rs => rs.filter(r => r.scrollWidth > r.clientWidth + 1).length);
+          if (sw) fails.push(`${tag} ${name}: ${sw} switch(es) wider than their box`);
+        }
         // A doubtful US product priced far from the store's is named, not compared, and is never a deal.
         if (pg.includes('region=au')) {
           const farRows = await p.$$eval('#offers li', ls => ls.map(l => l.innerText.replace(/\s+/g, ' ')).filter(t => /FINAL FANTASY Gift Bundle Carton/.test(t)));
@@ -455,6 +480,45 @@ try {
         }
         if (w === 390 || w === 800) await p.screenshot({ path: `${out}${name}-${tag}.png`, fullPage: true });
       }
+      // Deals page, Singles view, for Thailand and Brisbane: the switch, every price in its row, store list, nothing sideways.
+      for (const rq of ['', '&region=au']) {
+        const name = `find-singles${rq ? '-au' : ''}`;
+        await p.goto(`http://localhost:${PORT}/find-deals.html?what=singles${rq}`);
+        await p.waitForFunction(() => /deals? among/.test(document.querySelector('#status').textContent), null, { timeout: 20000 });
+        const st = await p.textContent('#status');
+        if (!/among \d+ near-mint English cop/.test(st) || !/top 100 Commander cards/.test(st)) fails.push(`${tag} ${name}: status reads "${st}"`);
+        if (await p.$eval('#kindBox', e => !e.hidden)) fails.push(`${tag} ${name}: the sealed Type filter shows on Singles`);
+        if (await p.$eval('[data-w="singles"]', e => e.hidden)) fails.push(`${tag} ${name}: the Singles intro is hidden`);
+        const rows = await p.$$eval('#offers li', ls => ls.map(l => l.innerText.replace(/\s+/g, ' ')));
+        if (!rows.length || !rows.every(r => /US price: TCGplayer market US\$\d/.test(r) && /#\w+/.test(r))) fails.push(`${tag} ${name}: rows missing the US printing: ${rows.slice(0, 2).join(' | ')}`);
+        if (rq && !rows.every(r => /A\$/.test(r))) fails.push(`${tag} ${name}: Brisbane rows not in Australian dollars`);
+        const ssp = await spill(p, w);
+        if (ssp.length) fails.push(`${tag} ${name} spills: ${ssp.join(', ')}`);
+        if (await wide(p, w)) fails.push(`${tag} ${name} scrolls sideways`);
+        const outside = await p.evaluate(() => [...document.querySelectorAll('#offers li .price')].filter(b => { const a = b.closest('li').getBoundingClientRect(), r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.right > a.right + 1 || r.left < a.left - 1; }).length);
+        if (outside) fails.push(`${tag} ${name}: ${outside} prices do not fit their row`);
+        const taps = await smallTaps(p, '#what button, .rswitch button');
+        if (taps.length) fails.push(`${tag} ${name} small tap areas: ${taps.join(', ')}`);
+        await p.click('#storeInfo summary');
+        if (await wide(p, w)) fails.push(`${tag} ${name} scrolls sideways with Stores checked open`);
+        const stores = await p.$eval('#storeList', e => e.innerText.replace(/\s+/g, ' '));
+        if (!/matched to a US printing/.test(stores) || (rq && !/MTG Mate.*Blocks checks/.test(stores))) fails.push(`${tag} ${name}: store list reads "${stores.slice(0, 160)}"`);
+        if (w === 390 || w === 800) await p.screenshot({ path: `${out}${name}-${tag}.png`, fullPage: true });
+      }
+      // Switching: Singles -> Sealed -> region -> Singles keeps the right view, region and address.
+      await p.goto(`http://localhost:${PORT}/find-deals.html`);
+      await p.waitForSelector('#offers .card', { timeout: 8000 });
+      await p.click('#what button[value="singles"]');
+      await p.waitForFunction(() => /deals? among/.test(document.querySelector('#status').textContent), null, { timeout: 20000 });
+      if (!/[?&]what=singles/.test(p.url())) fails.push(`${tag} singles switch did not keep ?what=singles in the address`);
+      await p.click('.rswitch button[value="au"]');
+      await p.waitForFunction(() => /deals? among/.test(document.querySelector('#status').textContent) && /A\$/.test(document.querySelector('#offers').innerText), null, { timeout: 20000 })
+        .catch(() => fails.push(`${tag} singles did not reload in Australian dollars after the region switch`));
+      if (!/region=au/.test(p.url()) || !/what=singles/.test(p.url())) fails.push(`${tag} address after region switch: ${p.url()}`);
+      await p.click('#what button[value="sealed"]');
+      await p.waitForFunction(() => /sealed products? in stock|deals? out of/.test(document.querySelector('#status').textContent), null, { timeout: 8000 })
+        .catch(() => fails.push(`${tag} switching back to Sealed did not show sealed deals`));
+      if (await p.$eval('#kindBox', e => e.hidden)) fails.push(`${tag} the Type filter stayed hidden on Sealed`);
       await p.evaluate(() => localStorage.removeItem('finderRegion'));
       // Game tracker: setup, the table (no scrolling allowed), a player's sheet and the game log.
       await p.goto(`http://localhost:${PORT}/tracker.html`);

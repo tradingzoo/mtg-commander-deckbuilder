@@ -27,6 +27,21 @@ $('#card').addEventListener('input', (e) => {
   }, 250);
 });
 
+// "12% under US" / "8% over US": this copy against the TCGplayer price of the same printing and finish.
+function usTag(l, cur) {
+  if (!l.us) return '';
+  const us = `US $${l.us.usd.toFixed(2)}${l.us.local != null ? ` ≈ ${money(l.us.local, cur)}` : ''}`;
+  const a = (txt) => `<a href="${esc(safeUrl(l.us.url))}" target="_blank" rel="noopener" title="${esc(l.us.name)}">${esc(txt)}</a>`;
+  // So far from this price that it may be another version: the printing is named, nothing is compared.
+  if (l.us.far) return `<small class="us">Not compared. Closest US printing: ${a(l.us.name)}, ${esc(us)}, far from this price.</small>`;
+  const link = `<small class="us">${a(us)}</small>`;
+  if (l.vsUsPct == null) return link;
+  const pct = Math.round(Math.abs(l.vsUsPct));
+  const tag = !pct ? '<span class="tag in vs">At US price</span>'
+    : l.vsUsPct > 0 ? `<span class="tag in vs">${pct}% under US</span>` : `<span class="tag out vs">${pct}% over US</span>`;
+  return link + tag;
+}
+
 function storeHtml(s, cur) {
   const price = (n) => money(n, cur);
   if (s.linkOnly) {
@@ -42,7 +57,7 @@ function storeHtml(s, cur) {
   const rows = s.listings.slice(0, 8).map(l => `
     <li class="${l.inStock ? '' : 'sold'}">
       <div><a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.name)}</a>
-        <small>${esc([l.set, l.finish].filter(Boolean).join(' · '))}</small></div>
+        <small>${esc([l.set, l.finish].filter(Boolean).join(' · '))}</small>${usTag(l, cur)}</div>
       <div class="price">${l.price != null ? esc(price(l.price)) : '–'}
         <small>${l.inStock ? (l.qty ? `${esc(l.qty)} left` : 'in stock') : 'sold out'}</small></div>
     </li>`).join('');
