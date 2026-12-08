@@ -32,6 +32,11 @@ const TYPE_A = (t) => `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t[0].toUpperCase()}$
 // The fixed word list. care: rules text that cares about the thing. is: the card itself is one.
 // has: a card in a deck that this word would count (for "the average deck has N ...").
 // clause: the Scryfall search for cards about it. Nothing outside this list ever reaches Scryfall.
+// A card that exiles only itself and comes back (a Saga, Conqueror's Galleon) does not blink your other permanents.
+const BLINK = /(?<!into )\bexile\b(?!\s+(?:CARDNAME|this \w+|it)\b)[^.]*(?:\.\s*[^.]*)?\breturn (?:it|that card|those cards|them) to the battlefield\b(?![^.]*\btransformed\b)/i;
+// A card that makes creature tokens says "create ... creature token(s)"; one that only boosts them does not.
+const MAKES_TOKENS = /\bcreate\b[^.]*\bcreature tokens?\b/i;
+
 export const TIE_WORDS = {
   ...Object.fromEntries(Object.keys(TYPES).map(t => [t, {
     label: TYPES[t], noun: TYPES[t],
@@ -108,10 +113,13 @@ export const TIE_WORDS = {
   blink: {
     label: 'blinking (exile, then return)', noun: 'cards that blink or have "enters" effects', a: 'a card with an "enters" effect',
     // Exile a permanent and return it: the payoff is every "when ... enters" effect.
-    care: /\breturn (?:it|that card|those cards|them|the exiled cards?) to the battlefield\b/i,
+    // Only a real blink: the card exiles it, then returns it (same sentence or the next one). A creature that dies
+    // and comes back (Meren, Kaya's Ghostform, Journey to Eternity) or "return the exiled card" when an O-Ring
+    // leaves is not a blink, and neither is a Saga or Galleon that exiles itself to "return it ... transformed".
+    care: BLINK,
     isCard: (t) => /\bWhen CARDNAME enters\b/.test(t),
-    has: (c) => /\breturn (?:it|that card|those cards|them) to the battlefield\b/i.test(c.oracle_text || '') || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
-    clause: '(o:"return it to the battlefield" or o:"return that card to the battlefield" or o:"return those cards to the battlefield" or o:"return them to the battlefield")',
+    has: (c) => BLINK.test(text(c)) || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
+    clause: '(o:"return it to the battlefield" or o:"return that card to the battlefield" or o:"return those cards to the battlefield" or o:"return them to the battlefield") -o:transformed',
   },
   draw: {
     label: 'drawing cards', noun: 'cards that draw', a: 'a card that draws cards',
@@ -136,7 +144,7 @@ export const TIE_WORDS = {
   },
   token: {
     label: 'creature tokens', noun: 'cards that make creature tokens',
-    care: /creature tokens?/i, has: (c) => /creature tokens?/i.test(c.oracle_text || ''),
+    care: /creature tokens?/i, has: (c) => MAKES_TOKENS.test(c.oracle_text || ''),
     clause: 'o:"creature token"',
   },
   counters: {
@@ -169,8 +177,7 @@ function text(card) {
 }
 
 // Destroying or exiling "target artifact or enchantment" is removal, not caring about artifacts.
-// Exiling your own thing and returning it to the battlefield is a blink, not removal, so that sentence stays.
-const careText = (t) => t.replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, (m) => (/\breturn\b[^.]*\bto the battlefield\b/i.test(m) ? m : ' '));
+const careText = (t) => t.replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, ' ');
 
 // What a card's rules text cares about, most specific first (at most 3).
 // An Equipment's own "equipped creature" and "Equip {2}" lines are about itself, so they don't count.
@@ -181,7 +188,9 @@ export function caresAbout(card) {
   const ownEquipment = /\bEquipment\b/.test(card.type_line || '');
   if (ownEquipment) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
   if (/\bVehicle\b/.test(card.type_line || '')) t = t.replace(/^crew\b.*$/gim, ' ');
-  return ORDER.filter(w => TIE_WORDS[w].care.test(t)).slice(0, 3);
+  // A blink's own "Exile target creature you control" reads like removal, so blink is read on the whole text.
+  const whole = text(card);
+  return ORDER.filter(w => TIE_WORDS[w].care.test(w === 'blink' ? whole : t)).slice(0, 3);
 }
 
 // True when the card's own rules text cares about the word (no limit of three, unlike caresAbout).
@@ -190,7 +199,8 @@ export function caresWord(card, w) {
   // "Creatures can't attack you unless ..." (Ghostly Prison) keeps attackers away; it is not about attacking.
   let t = careText(text(card)).replace(/[^.\n]*\bcan't attack\b[^.\n]*[.\n]?/gi, ' ');
   if (/\bEquipment\b/.test(card.type_line || '')) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
-  return TIE_WORDS[w].care.test(t);
+  // Same as caresAbout: a blink's "Exile target creature you control" is read on the whole text.
+  return TIE_WORDS[w].care.test(w === 'blink' ? text(card) : t);
 }
 const isWord = (card, w) => Boolean(card && TIE_WORDS[w] && ((TIE_WORDS[w].is && TIE_WORDS[w].is.test(card.type_line || '')) || (TIE_WORDS[w].isCard && TIE_WORDS[w].isCard(ownText(card), card))));
 // The card's own abilities: an ability it gives other things in quotes (Goldspan's Treasures) is not what it is.
@@ -269,13 +279,13 @@ const DOES = [
   [/whenever (?:CARDNAME|this creature|a creature you control|another creature you control) attacks/i, () => ['attack'], () => 'triggers when it attacks'],
   [/phases? out|(?:gains?|have) (?:hexproof|indestructible|protection)/i, () => [], () => 'protects your creatures'],
   [/can't attack you\b[^.]*\bunless\b/i, () => [], () => 'makes attacking you cost mana'],
-  [/\breturn (?:it|that card|those cards|them) to the battlefield\b/i, () => ['blink'], () => 'exiles and returns permanents (blink)'],
+  [BLINK, () => ['blink'], () => 'exiles and returns permanents (blink)'],
   // Playing lands from the graveyard (Crucible of Worlds) is about lands: the land word says it better.
   [/\bcast\b[^.]*\bfrom your graveyard\b|\bplay (?!lands?\b)[^.]*\bfrom your graveyard\b|\breturn\b[^.]*\bfrom your graveyard to\b/i, () => ['graveyard'], () => 'brings cards back from your graveyard'],
   [/\bmills?\b/i, () => ['graveyard'], () => 'mills cards'],
   [/if you would create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes extra Treasure'],
   [/create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes Treasure'],
-  [/creature tokens?/i, () => ['token'], () => 'makes creature tokens'],
+  [MAKES_TOKENS, () => ['token'], () => 'makes creature tokens'],
 ];
 
 export function doesWhat(card) {

@@ -176,3 +176,149 @@ export const NEW_WORD_CARDS = {
   ]
  }
 };
+
+// Real Scryfall rules text (fetched 8 Dec 2026) for cards that must NOT read as blink or as making tokens:
+// they return from the graveyard, return transformed, or only boost tokens.
+export const NOT_BLINK_CARDS = {
+ "Meren of Clan Nel Toth": {
+  "name": "Meren of Clan Nel Toth",
+  "type_line": "Legendary Creature — Human Shaman",
+  "oracle_text": "Whenever another creature you control dies, you get an experience counter.\nAt the beginning of your end step, choose target creature card in your graveyard. If that card's mana value is less than or equal to the number of experience counters you have, return it to the battlefield. Otherwise, put it into your hand.",
+  "mana_cost": "{2}{B}{G}",
+  "cmc": 4,
+  "color_identity": [
+   "B",
+   "G"
+  ]
+ },
+ "Kaya's Ghostform": {
+  "name": "Kaya's Ghostform",
+  "type_line": "Enchantment — Aura",
+  "oracle_text": "Enchant creature or planeswalker you control\nWhen enchanted permanent dies or is put into exile, return that card to the battlefield under your control.",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Gift of Immortality": {
+  "name": "Gift of Immortality",
+  "type_line": "Enchantment — Aura",
+  "oracle_text": "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under its owner's control. Return this card to the battlefield attached to that creature at the beginning of the next end step.",
+  "mana_cost": "{2}{W}",
+  "cmc": 3,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Enduring Innocence": {
+  "name": "Enduring Innocence",
+  "type_line": "Enchantment Creature — Sheep Glimmer",
+  "oracle_text": "Lifelink\nWhenever one or more other creatures you control with power 2 or less enter, draw a card. This ability triggers only once each turn.\nWhen Enduring Innocence dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)",
+  "mana_cost": "{1}{W}{W}",
+  "cmc": 3,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Journey to Eternity // Atzal, Cave of Eternity": {
+  "name": "Journey to Eternity // Atzal, Cave of Eternity",
+  "type_line": "Legendary Enchantment — Aura // Legendary Land",
+  "oracle_text": "Enchant creature you control\nWhen enchanted creature dies, return it to the battlefield under your control, then return this card to the battlefield transformed under your control.\n(Transforms from Journey to Eternity.)\n{T}: Add one mana of any color.\n{3}{B}{G}, {T}: Return target creature card from your graveyard to the battlefield.",
+  "mana_cost": "{1}{B}{G}",
+  "cmc": 3,
+  "color_identity": [
+   "B",
+   "G"
+  ]
+ },
+ "Feign Death": {
+  "name": "Feign Death",
+  "type_line": "Instant",
+  "oracle_text": "Until end of turn, target creature gains \"When this creature dies, return it to the battlefield tapped under its owner's control with a +1/+1 counter on it.\"",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Supernatural Stamina": {
+  "name": "Supernatural Stamina",
+  "type_line": "Instant",
+  "oracle_text": "Until end of turn, target creature gets +2/+0 and gains \"When this creature dies, return it to the battlefield tapped under its owner's control.\"",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Fiend Hunter": {
+  "name": "Fiend Hunter",
+  "type_line": "Creature — Human Cleric",
+  "oracle_text": "When this creature enters, you may exile another target creature.\nWhen this creature leaves the battlefield, return the exiled card to the battlefield under its owner's control.",
+  "mana_cost": "{1}{W}{W}",
+  "cmc": 3,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Oblivion Ring": {
+  "name": "Oblivion Ring",
+  "type_line": "Enchantment",
+  "oracle_text": "When this enchantment enters, exile another target nonland permanent.\nWhen this enchantment leaves the battlefield, return the exiled card to the battlefield under its owner's control.",
+  "mana_cost": "{2}{W}",
+  "cmc": 3,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Intangible Virtue": {
+  "name": "Intangible Virtue",
+  "type_line": "Enchantment",
+  "oracle_text": "Creature tokens you control get +1/+1 and have vigilance.",
+  "mana_cost": "{1}{W}",
+  "cmc": 2,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Emmara Tandris": {
+  "name": "Emmara Tandris",
+  "type_line": "Legendary Creature — Elf Shaman",
+  "oracle_text": "Prevent all damage that would be dealt to creature tokens you control.",
+  "mana_cost": "{5}{G}{W}",
+  "cmc": 7,
+  "color_identity": [
+   "G",
+   "W"
+  ]
+ },
+ "Sheoldred // The True Scriptures": {
+  "name": "Sheoldred // The True Scriptures",
+  "type_line": "Legendary Creature — Phyrexian Praetor // Enchantment — Saga",
+  "oracle_text": "Menace\nWhen Sheoldred enters, each opponent sacrifices a nontoken creature or planeswalker of their choice.\n{4}{B}: Exile Sheoldred, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery and only if an opponent has eight or more cards in their graveyard.\n(As this Saga enters and after your draw step, add a lore counter.)\nI — For each opponent, destroy up to one target creature or planeswalker that player controls.\nII — Each opponent discards three cards, then mills three cards.\nIII — Put all creature cards from all graveyards onto the battlefield under your control. Exile this Saga, then return it to the battlefield (front face up).",
+  "mana_cost": "{3}{B}{B}",
+  "cmc": 5,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Conqueror's Galleon // Conqueror's Foothold": {
+  "name": "Conqueror's Galleon // Conqueror's Foothold",
+  "type_line": "Artifact — Vehicle // Land",
+  "oracle_text": "When this Vehicle attacks, exile it at end of combat, then return it to the battlefield transformed under your control.\nCrew 4 (Tap any number of creatures you control with total power 4 or more: This Vehicle becomes an artifact creature until end of turn.)\n(Transforms from Conqueror's Galleon.)\n{T}: Add {C}.\n{2}, {T}: Draw a card, then discard a card.\n{4}, {T}: Draw a card.\n{6}, {T}: Return target card from your graveyard to your hand.",
+  "mana_cost": "{4}",
+  "cmc": 4,
+  "color_identity": []
+ },
+ "Boseiju Reaches Skyward // Branch of Boseiju": {
+  "name": "Boseiju Reaches Skyward // Branch of Boseiju",
+  "type_line": "Enchantment — Saga // Enchantment Creature — Plant",
+  "oracle_text": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Search your library for up to two basic Forest cards, reveal them, put them into your hand, then shuffle.\nII — Put up to one target land card from your graveyard on top of your library.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.\nReach\nThis creature gets +1/+1 for each land you control.",
+  "mana_cost": "{3}{G}",
+  "cmc": 4,
+  "color_identity": [
+   "G"
+  ]
+ }
+};

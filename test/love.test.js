@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import {
   caresAbout, isWords, tieWords, tieQuery, offColour, colourWords, shortName, whyLine, reasonLine, doesWhat,
-  playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS,
+  playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -333,4 +333,25 @@ test('love: Aura, graveyard and blink words read real rules text', () => {
   assert.equal(pickReason(W.Ephemerate, W.Mulldrifter, W['Brago, King Eternal']), 'Blinks Mulldrifter to use its "enters" effect again');
   assert.equal(pickReason(W['Muldrotha, the Gravetide'], W['Eternal Witness'], W['Karador, Ghost Chieftain']), 'A card that fills or uses your graveyard for Eternal Witness');
   assert.equal(pickReason(W['Animate Dead'], W['Eternal Witness'], W['Karador, Ghost Chieftain']), 'Uses your graveyard, like Eternal Witness');
+});
+
+test('love: dying and coming back, returning transformed or boosting tokens is not blink or token-making', () => {
+  const N = NOT_BLINK_CARDS;
+  for (const c of Object.values(N)) {
+    assert.equal(caresAbout(c).includes('blink'), false, `${c.name} does not care about blinking`);
+    assert.equal(caresWord(c, 'blink'), false, `${c.name} does not care about blinking (caresWord)`);
+    assert.equal(TIE_WORDS.blink.care.test(c.oracle_text), false, `${c.name} is not a blink card`);
+    const said = doesWhat(c).map(d => d.phrase);
+    assert.equal(said.includes('exiles and returns permanents (blink)'), false, `${c.name}: no blink line`);
+    assert.equal(said.includes('makes creature tokens'), false, `${c.name}: no token line`);
+  }
+  // Exile-until-it-leaves removal is not a blink either.
+  assert.equal(TIE_WORDS.token.has(N['Intangible Virtue']), false);
+  assert.equal(TIE_WORDS.token.has(N['Emmara Tandris']), false);
+  // Real blink cards still read as blink.
+  const W = NEW_WORD_CARDS;
+  for (const n of ['Roon of the Hidden Realm', 'Ephemerate', 'Brago, King Eternal', "Conjurer's Closet"]) {
+    assert.equal(caresAbout(W[n]).includes('blink'), true, `${n} blinks`);
+    assert.equal(caresWord(W[n], 'blink'), true, `${n} blinks (caresWord)`);
+  }
 });
