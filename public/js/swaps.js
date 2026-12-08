@@ -79,8 +79,21 @@ const textOf = (c) => c.card?.oracle_text || (c.card?.card_faces || []).map(f =>
 // A wipe that touches creatures (Kindred Judgment), not only artifacts and enchantments (Ori, Plate Stacker).
 // The card's first ability in its own words: reminder text, bare keyword lines and Equip costs left out.
 // Keyword lines ("Flying, haste", "Gift a Treasure") and "This enchantment enters with …" say little on their own.
-const firstAbility = (c) => textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim())
-  .find(l => l && /[.:]/.test(l) && !/^Equip(?: \{|—)/.test(l) && !/^(?:This \w+|[^.]{0,40}) enters with\b/.test(l)) || '';
+const DRAWBACK = /\bdoesn't untap\b|\bcan't block\b|\bcan't attack\b|\bsacrifice it\b|\bat the beginning of your upkeep, sacrifice\b/i;
+const firstAbility = (c) => {
+  const ls = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim())
+    .filter(l => l && /[.:]/.test(l) && !/^Equip(?: \{|—)/.test(l) && !/^(?:This \w+|[^.]{0,40}) enters with\b/.test(l));
+  // A drawback ("doesn't untap", Bombur) is not what the card is for: the next line is quoted when there is one.
+  // The line that makes it worth having (a trigger, a keyword it grants) before a bare stat or "attach it" line.
+  const ok = ls.filter(l => !DRAWBACK.test(l));
+  const pick = ok.find(l => BIG.test(l) && !BARE.test(l)) || ok.find(l => !BARE.test(l)) || ok[0];
+  if (pick) return pick;
+  // Only a drawback: the keyword line that switches it off comes with it, reminder and all (Bombur's Storied).
+  const raw = textOf(c).split('\n').map(l => l.trim()).filter(Boolean);
+  const at = raw.findIndex(l => DRAWBACK.test(l));
+  if (at > 0 && /\(/.test(raw[at - 1])) return `${raw[at - 1]} ${raw[at]}`;
+  return ls[0] || '';
+};
 const hitsCreatures = (c) => /\bcreatures?\b/i.test(textOf(c));
 
 // ---------- the deck's plan (a direction) ----------
@@ -114,6 +127,8 @@ export function usesPlan(card, slug) {
 }
 // The first ability of a card's rules text (reminder text left out) with a sentence that uses the plan's subject
 // without destroying or exiling it, or ''.
+const BIG = /\bWhenever\b|\bsearch your library\b|\bdouble strike\b|\bfirst strike\b|\bflying\b|\bmenace\b|\btrample\b|\bhexproof\b|\bindestructible\b|\blifelink\b|\bhaste\b|\bprotection from\b|\bcreate\b|\bdraw\b/i;
+const BARE = /^(?:Equipped creature gets [+-]\d+\/[+-]\d+\.|This spell costs \{\d+\} less to cast\b.*|When [^,]+ enters, attach it to [^.]+\.|Equip(?: \{| —|—).*)$/i;
 export function planSentence(card, slug) {
   const rx = PLAN_WORDS[slug];
   if (!rx || !card) return '';
@@ -121,8 +136,12 @@ export function planSentence(card, slug) {
   // "This artifact enters with …" is the card talking about itself, not using the plan.
   const uses = (ability) => ability.split(/(?<=[.:])\s+/).some(line => { const l = line.replace(/\bthis (?:artifact|creature|token|permanent)\b/gi, ''); return rx.test(l) && !FIGHTS.test(l); });
   const lines = text.split('\n');
-  const i = lines.findIndex(uses);
-  if (i < 0) return '';
+  // The line that makes the card worth having (Gimli's Axe: menace, Embercleave: double strike, Conjurer's Mantle:
+  // the Dwarf it finds) before a bare stat line, a cost line or "attach it", among the lines that use the plan.
+  const worth = (l) => (BIG.test(l) ? 2 : 0) - (BARE.test(l.trim()) ? 2 : 0);
+  const using = lines.map((l, k) => [l, k]).filter(([l]) => uses(l));
+  if (!using.length) return '';
+  const i = using.reduce((best, cur) => (worth(cur[0]) > worth(best[0]) ? cur : best))[1];
   // A modal line ("When … , choose one —") carries its modes with it, so a quote never stops at the dash.
   let line = lines[i].trim();
   for (let j = i + 1; /—$/.test(lines[i].trim()) && j < lines.length && /^•/.test(lines[j].trim()); j++) line += ' ' + lines[j].trim();
@@ -228,6 +247,7 @@ const wipeVerb = (role, said) => {
   if (role !== 'Board wipes') return ROLE_VERB[role];
   const dmg = /\bdeals? (\d+) damage to each creature\b/i.exec(said);
   const theirs = /\beach creature (?:your opponents control|you don't control)\b|\bcreatures? your opponents control\b/i.test(said);
+  if (/\battacking creatures target player controls\b/i.test(said)) return "It exiles one player's attackers";
   if (dmg && Number(dmg[1]) <= 3) return theirs ? "It sweeps your opponents' small creatures" : 'It sweeps small creatures';
   if (theirs) return "It clears your opponents' side of the board";
   return ROLE_VERB[role];
@@ -566,7 +586,7 @@ function suggestOnce(input) {
       if ((c.synergy || 0) < 0 && !c.side && !c.basic) continue;
       const fills = rowsFor(c).filter(k => short(k) > 0);
       if (!fills.length) continue;
-      out.push({ c, fills, rank: [-partWipe(c, fills), -ownWipe(c, fills), fills.length, -late(c, fills), -strain(c), !c.basic && lessPlayed(c) ? 1 : 0, band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
+      out.push({ c, fills, rank: [-partWipe(c, fills), -ownWipe(c, fills), fills.length, Math.max(...fills.map(k => short(k))), -late(c, fills), -strain(c), !c.basic && lessPlayed(c) ? 1 : 0, band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };

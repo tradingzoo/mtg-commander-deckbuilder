@@ -1058,7 +1058,7 @@ test('every add and option leads with its own reason, fitted to the row it is li
       const first = s.why[0];
       assert.ok(!COUNT.test(first), `${s.name}: ${first}`);
       // A card whose own text says what it does for the row quotes it rather than a stock line.
-      if (VERB[row] && !/^Name /.test(first)) { assert.ok(first.startsWith(`${VERB[row]}: "`) || STOCK.test(first), `${s.name} (${row}): ${first}`); if (!STOCK.test(first)) seen++; }
+      if (VERB[row] && !/^Name /.test(first)) { assert.ok(first.startsWith(`${VERB[row]}: "`) || (row === 'Board wipes' && /^It (?:sweeps|exiles|clears your opponents)[^:]*: "/.test(first)) || STOCK.test(first), `${s.name} (${row}): ${first}`); if (!STOCK.test(first)) seen++; }
       // A card type row names the type, or the card's plan, tribe or own line.
       if (ONE[row]) assert.ok(first.startsWith(ONE[row]) || /^It fits your|^Name |^A [A-Z]|^It makes/.test(first), `${s.name} (${row}): ${first}`);
     }
@@ -1257,4 +1257,13 @@ test('first lines: a keyword-only creature is quoted, and two cards with the sam
     const sky = all.find(x => x.name === 'Sky Dwarf');
     if (sky) assert.match(sky.why[0], /"Flying, vigilance, lifelink"\./);
   } finally { for (const n of ['sky dwarf', 'pick one', 'pick two']) CARD_MAP.delete(n); }
+});
+
+test('plan quote: the line that makes a card worth having, not its bare stat line; a drawback is not what a card is for', () => {
+  const axe = { name: "Gimli's Axe", type_line: 'Legendary Artifact — Equipment', mana_cost: '{1}{R}', cmc: 2,
+    oracle_text: 'Equipped creature gets +3/+0.\nAs long as equipped creature is legendary, it has menace.\nEquip {3}' };
+  assert.match(planSentence(axe, 'equipment'), /menace/);
+  const cleave = { name: 'Embercleave', type_line: 'Legendary Artifact — Equipment', mana_cost: '{4}{R}{R}', cmc: 6,
+    oracle_text: 'Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}' };
+  assert.match(planSentence(cleave, 'equipment'), /double strike/);
 });
