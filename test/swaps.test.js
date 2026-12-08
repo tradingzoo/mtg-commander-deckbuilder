@@ -226,7 +226,8 @@ const W3 = {
   main: ['5 Mountain', '1 Krenko, Mob Boss', '1 Sol Ring', '1 Gamble', '1 Loxodon Warhammer', '1 Bonesplitter', '1 Mystery Card',
     '1 Goblin Warchief', '1 Goblin Chieftain', '1 Impact Tremors', '1 Shared Animosity', '1 Lightning Bolt'],
   // Loxodon Warhammer: 80% of these decks, 70% of all red decks: a staple, never offered as a cut.
-  pool: [played('Loxodon Warhammer', 0.8, 0.1), played('Impact Tremors', 0.5, 0.4), played('Shared Animosity', 0.4, 0.3)],
+  // Sol Ring: 90% of these decks, 85% of all decks: a staple (EDHREC's numbers make it one, as on the live page).
+  pool: [played('Loxodon Warhammer', 0.8, 0.1), played('Impact Tremors', 0.5, 0.4), played('Shared Animosity', 0.4, 0.3), played('Sol Ring', 0.9, 0.05)],
   keep: ['Goblin Warchief'],
   commander: 'Krenko, Mob Boss',
 };
@@ -808,7 +809,7 @@ test('over size with nothing that can go: the line says so, and never blames the
   assert.equal(r.stop, 'size');
   assert.deepEqual(leftoverLines(r), [
     'Still short: Ramp (2 more). Your list is over 10, so nothing comes in until a card goes. Cards that would fill it are below: you pick what goes.',
-    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself.',
+    'Your list is still 1 over 10. Nothing can go: every card left is held by a role you need, your lands or keepers (protection, Game Changers, staples, Keep). Pick that one yourself. Or remove a Keep and the app cuts again.',
   ]);
   assert.ok(!leftoverLines(r).some(l => /hold no card/.test(l)));
   // Every card has a reason to stay: Lightning Bolt is the only answer (the answers rule holds it), Sol Ring the only
@@ -1217,4 +1218,24 @@ test('a small one-sided wipe is said as what it does, not "clears the board" (Ea
     const b = all.find(x => x.name === 'Blasphemous Act');
     if (b) assert.match(b.why[0], /^It clears the board: "/);
   } finally { CARD_MAP.delete('easy sweep'); }
+});
+
+test('after Keep on an automatic cut, the app cuts the next card, and the Cut header no longer says plan cards stay', () => {
+  // 12 for 11, Equipment picked. Esper Sentinel goes first; keep it and Sigarda's Aid-like plan card goes next.
+  const base = { commander: 'Dáin of the Ancient Halls', identity: ['R', 'W'], target: 11, theme: { slug: 'equipment', value: 'Equipment' },
+    avg: ['6 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Lightning Greaves', '1 Skullclamp'],
+    main: ['6 Plains', '1 Sol Ring', '1 Mind Stone', '1 Thought Vessel', '1 Lightning Greaves', '1 Esper Sentinel', '1 Bonesplitter'],
+    keep: ['Sol Ring', 'Mind Stone', 'Thought Vessel', 'Lightning Greaves'] };
+  CARD_MAP.set('esper sentinel', { ...CARD_MAP.get('skullclamp'), name: 'Esper Sentinel', mana_cost: '{W}', cmc: 1, type_line: 'Artifact Creature — Human Soldier',
+    oracle_text: "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is Esper Sentinel's power.", color_identity: ['W'] });
+  try {
+    const r1 = swaps(base);
+    assert.equal(r1.after, 11, names(r1.cuts).join(', '));
+    const first = r1.cuts.find(c => c.last);
+    assert.ok(first, names(r1.cuts).join(', '));
+    const r2 = swaps({ ...base, keep: [...base.keep, first.name] });
+    assert.equal(r2.after, 11, `after Keep on ${first.name}: cuts ${names(r2.cuts).join(', ')}; ${leftoverLines(r2).join(' ')}`);
+    assert.ok(!names(r2.cuts).includes(first.name));
+    for (const c of r2.cuts) assert.match(c.why[0], /Keep brings it back\./);
+  } finally { CARD_MAP.delete('esper sentinel'); }
 });

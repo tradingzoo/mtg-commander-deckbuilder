@@ -273,7 +273,7 @@ function list(kind, items, r) {
     </div>`).join('');
   return `<section class="swap-list ${kind}" aria-labelledby="swaps-${kind}">
     <h3 id="swaps-${kind}" tabindex="-1">${kind === 'cut' ? 'Cut' : 'Add'} <span class="swap-qty">${qty}</span></h3>
-    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? `Your list is over size, so ${r.size.over === 1 ? 'one has' : 'some have'} to go.` : 'Each one makes room for an add.'} Keep takes a card off.${r.plan ? ` Cards that fit your ${esc(r.plan.value)} ${r.plan.word} stay${r.plan.mixed ? ' (the one you picked, and what your list uses most)' : r.plan.picked ? '' : ` (the direction${r.plan.plans.length > 1 ? 's' : ''} your list uses most)`}.` : ''}${r.tribe ? ` So do your ${esc(r.tribePlural)}: ${esc(r.cmdrShort || 'your commander')} counts them.` : ''}${favLine(r)}`
+    <p class="swap-lead">${kind === 'cut' ? `${r.size.over > 0 ? `Your list is over size, so ${r.size.over === 1 ? 'one has' : 'some have'} to go.` : 'Each one makes room for an add.'} Keep leaves a card in your deck.${r.plan && !r.cuts.some(c => c.last && c.held) ? ` Cards that fit your ${esc(r.plan.value)} ${r.plan.word} stay${r.plan.mixed ? ' (the one you picked, and what your list uses most)' : r.plan.picked ? '' : ` (the direction${r.plan.plans.length > 1 ? 's' : ''} your list uses most)`}.` : ''}${r.tribe ? ` So do your ${esc(r.tribePlural)}: ${esc(r.cmdrShort || 'your commander')} counts them.` : ''}${favLine(r)}`
     : `${ctx.deck.side.length ? 'Your sideboard gets no head start; a card from it says so. ' : ''}Skip brings the next card.`}</p>
     ${groups}
   </section>`;
@@ -335,7 +335,7 @@ function draw() {
     <h3 id="swaps-could-go" tabindex="-1">Could go <span class="swap-qty">${r.couldGo.length}</span></h3>
     <p class="swap-lead">${r.couldGoSoft
       ? `Your list is still over ${r.size.target}, and every card left has a reason to stay. ${r.couldGo.length === 1 ? 'This one has the weakest' : 'These have the weakest'}: each says ${r.couldGo.some(x => x.held) ? 'what keeps it' : 'what it would leave short'}. Pick one, or any card you like.`
-      : `Your list is still over ${r.size.target}, and no ${r.cuts.length ? 'other ' : ''}card stood out to go. ${r.couldGo.length === 1 ? `This one is off your plan${r.tribe ? ` and is not a ${esc(r.tribe)}` : ''}: pick it, or any card you like.` : `These are off your plan${r.tribe ? ` and are not ${esc(r.tribePlural)}` : ''}: pick one, or any card you like.`}`} Keep takes a card off.</p>
+      : `Your list is still over ${r.size.target}, and no ${r.cuts.length ? 'other ' : ''}card stood out to go. ${r.couldGo.length === 1 ? `This one is off your plan${r.tribe ? ` and is not a ${esc(r.tribe)}` : ''}: pick it, or any card you like.` : `These are off your plan${r.tribe ? ` and are not ${esc(r.tribePlural)}` : ''}: pick one, or any card you like.`}`} Keep leaves a card in your deck.</p>
     <ul class="swap-rows">${r.couldGo.map(x => row(x)).join('')}</ul>
   </section>` : '';
   const nums = barsCard(r.gaps, r.recount, r.gaps.mv);

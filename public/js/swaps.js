@@ -270,9 +270,9 @@ const byRank = (x, y) => (better(x.rank, y.rank) ? -1 : better(y.rank, x.rank) ?
 export function suggestSwaps(input) {
   let r = suggestOnce(input);
   const forced = [];
-  // Never a card of the average list itself (Sol Ring): that one the player picks.
-  for (let i = 0, top; i < 5 && r.stop === 'size' && (top = r.couldGo.find(x => !x.inAvg)); i++) {
-    forced.push({ key: top.key, why: r.couldGoSoft ? top.why[0] : null });
+  // Keep after each automatic cut brings the next one (up to 12), so the list ends at 99 whatever is kept.
+  for (let i = 0, top; i < 12 && r.stop === 'size' && (top = r.couldGo[0] || r.lastResort); i++) {
+    forced.push({ key: top.key, why: r.couldGo[0] ? (r.couldGoSoft ? top.why[0] : null) : top.why[0], kept: !r.couldGo[0] });
     r = suggestOnce({ ...input, forced });
   }
   return r;
@@ -765,7 +765,7 @@ function suggestOnce(input) {
     const own = ownWhy(c, null)[0];
     return { kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card, gap: c.type, gapText: rowLine(c.type),
       group: 'room', tier: 0, pick: true, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
-      why: [`${off}${own ? ` ${own}` : ''}`, backing(c, stats.size)].filter(Boolean) };
+      why: [`${off}${own ? ` ${own}` : ''} Keep brings it back.`, backing(c, stats.size)].filter(Boolean) };
   };
   const sparePicks = () => mainCards
     // Never a spell with a land on its back (Sundering Eruption // Volcanic Fissure): the player counts it as a land.
@@ -787,16 +787,16 @@ function suggestOnce(input) {
       group: 'room', tier: 0, pick: true, spare: true, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
       why: [`Nothing else stood out, and cutting it leaves none of its own rows under the average. ${hold}.${own ? ` ${own}` : ''} Keep brings it back.`, backing(c, stats.size)].filter(Boolean) };
   };
-  const describeLast = (c, held = null) => {
+  const describeLast = (c, held = null, kept = false) => {
     // Only the rows it leaves under the average are said: the rest stay level or above.
     const left = [...c.roles, ...(rows[c.type] ? [c.type] : [])].filter(k => rows[k] && count(k) - 1 < rows[k].avg)
       .map(k => `${LABELS[k]} ${count(k)} to ${count(k) - 1} (average ${rows[k].avg})`);
     const own = ownWhy(c, c.roles[0] || null)[0];
-    const lead = held ? `Your list is over ${target} and every card left has a reason to stay: this one has the weakest. ${held}`
+    const lead = kept ? `Your list is over ${target}. ${held}` : held ? `Your list is over ${target} and every card left has a reason to stay: this one has the weakest. ${held}`
       : `Your list is over ${target}, so this one goes: it is off your ${plan ? `${plan.value} ${plan.word}` : 'plan'} and nothing ties it to ${cmdrShort}.${own ? ` ${own}` : ''}`;
     const tail = left.length && !/without it you would run/.test(held || '') ? ` Without it: ${left.join('; ')}.` : '';
     return { kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card, gap: c.type, gapText: rowLine(c.type),
-      group: 'room', tier: 0, pick: true, last: true, basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
+      group: 'room', tier: 0, pick: true, last: true, held: kept || (!!held && /^Only your\b/.test(held)), basic: c.basic, share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null,
       why: [`${lead}${tail} Keep brings it back.`, backing(c, stats.size)].filter(Boolean) };
   };
   // A second copy of the same basic land joins its row ("2 Mountain") instead of making a new one.
@@ -847,7 +847,7 @@ function suggestOnce(input) {
           const fk = (input.forced || []).find(f => mainCards.some(m => m.key === f.key && m.cutQty < 1 && !keep.has(f.key)));
           const last = fk && !full(cuts, { key: fk.key }) ? { c: mainCards.find(m => m.key === fk.key), tier: 0, extraRole: null } : null;
           if (!last) { stop = cuts.length >= MAX_ROWS ? 'cap' : 'size'; break; }
-          const lastWords = describeLast(last.c, fk.why); applyCut(last); push(cuts, lastWords, last.c.key);
+          const lastWords = describeLast(last.c, fk.why, !!fk.kept); applyCut(last); push(cuts, lastWords, last.c.key);
           continue;
         }
         applyCut(spare); push(cuts, describeSpare(spare.c), spare.c.key);
@@ -973,7 +973,7 @@ function suggestOnce(input) {
       .map(({ c }) => ideaOf(c, 'idea'))
     : [];
   // Rows still 2 or more short when no card of the list could make room: up to 3 cards that would fill each, so
-  // the player can pick the cut themselves. Nothing is cut for them and the bars do not count them.
+  // the player can pick the cut themselves. These are options: the bars do not count them.
   const options = (stop === 'pair' || stop === 'size' || (stop === null && unmet.length && (adds.length || cuts.length)))
     ? (() => {
       const shown = new Set(adds.map(x => x.key));   // each card once, under the first row it fills
@@ -1063,11 +1063,24 @@ function suggestOnce(input) {
     for (const x of couldGo) settle(x);
   }
   for (const x of couldGo) x.inAvg = inAvg.has(x.key);
+  // Over size, nothing named, and the player kept what was: the card least tied to the commander among the rest,
+  // so the list still ends at 99 (zac, 7 Dec 2026). Never a favourite, Keep, Game Changer, staple, Dwarf (the counted
+  // type), attack engine, land, planeswalker, the commander or a card the app cannot read.
+  const lastResort = total() > target && !couldGo.length ? (mainCards
+    .filter(c => !cmdr.has(c.key) && c.cutQty < 1 && c.type !== 'Land' && c.type !== 'Other' && c.type !== 'Planeswalker'
+      && !/\/\/.*\bLand\b/.test(c.card.type_line || '') && !keep.has(c.key) && !always.has(c.key)
+      && !c.flags.gameChanger && !staple(c) && !ofTribe(c) && !isEngine(c) && !LAND_HELP.test(textOf(c))
+      // Nor a protection card, one the commander's decks lean on, an answer, or one that would leave a row 2 short.
+      && !protects(c) && !leanedOn(c) && !c.roles.some(r => INTERACT.includes(r))
+      && c.roles.every(r => now(r) - 1 > -GAP) && (!rows[c.type] || now(c.type) - 1 > -GAP))
+    .map(c => ({ c, rank: [inAvg.has(c.key) ? 0 : 1, -(c.synergy || 0), -(c.share || 0)] }))
+    .sort(byRank)
+    .map(({ c }) => ({ key: c.key, name: c.name, why: [`You kept the cards that could go, so this is the one least tied to ${cmdrShort} among the rest. ${ownWhy(c, c.roles[0] || null)[0] || ''}`.trim()] }))[0] || null) : null;
   // Rows the swaps left further under the average than the list started (a doubled card's extra copy can do it).
   const widened = ROWS.filter(k => count(k) < rows[k].mine && count(k) < rows[k].avg)
     .map(k => ({ key: k, label: LABELS[k], before: rows[k].mine, after: count(k), avg: rows[k].avg }));
   return {
-    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo, couldGoSoft, widened,
+    gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo, couldGoSoft, widened, lastResort,
     cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
     after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
     quiet, tribe, tribePlural, cmdrShort, kept: keep.size, skipped: skip.size, overLeft, blocked, unforced, plan, ideas, options,
@@ -1120,15 +1133,16 @@ export function leftoverLines(r) {
   const withCards = r.unmet.filter(u => (r.options || []).some(o => o.key === u.key || o.items.some(i => i.type === u.key || (i.roles || []).includes(u.key))));
   const bare = r.unmet.filter(u => !withCards.includes(u));
   const pick = !withCards.length ? ''
-    : (bare.length ? ` Cards that would fill ${withCards.map(u => LABELS[u.key]).join(' and ')} are below: you pick what goes. None is left for ${bare.map(u => LABELS[u.key]).join(' or ')}${r.skipped ? ' (you skipped them; bring them back below)' : ''}.`
+    : (bare.length ? ` Cards that would fill ${withCards.map(u => LABELS[u.key]).join(' and ')} are below: you pick what goes. None is left for ${bare.map(u => LABELS[u.key]).join(' or ')}${r.skipped ? ' (any you skipped come back below)' : ''}.`
       : ` Cards that would fill ${r.unmet.length === 1 ? 'it' : 'them'} are below: you pick what goes.`);
   const some = r.unmet.length === 1 ? 'it' : 'them';
   if (r.stop === 'cap') out.push('This is the first batch. Make these swaps, paste the new list and compare again for the rest.');
   else if (still && r.stop === 'pair') out.push(`Still short: ${still}. Nothing ${swapped ? 'else ' : ''}can make room: ${whyNot(r)}.${pick}`);
   else if (still && r.stop === 'size') out.push(`Still short: ${still}. Your list is over ${r.size.target}, so nothing comes in until a card goes.${pick}`);
   else if (still && pick) out.push(`Still short: ${still}.${pick}`);
+  else if (still && r.skipped) out.push(`Still short: ${still}. The cards that would fill ${some} are skipped: bring them back below.`);
   else if (still) out.push(`Still short: ${still}. Your sideboard and EDHREC's page hold no card for ${some} that fits your colours and bracket.`);
-  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing ${r.cuts.length ? 'else ' : ''}can go: ${whyNot(r)}. Pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself${!r.couldGo?.length ? '' : r.couldGoSoft ? `: ${r.couldGo.length === 1 ? 'the card' : 'the cards'} with the weakest reason to stay ${r.couldGo.length === 1 ? 'is' : 'are'} below` : `: ${r.couldGo.length === 1 ? 'one that could go is' : `${r.couldGo.length} that could go are`} below`}.`);
+  if (r.cutsShort > 0 && r.stop !== 'cap') out.push(`Your list is still ${r.cutsShort} over ${r.size.target}. Nothing ${r.cuts.length ? 'else ' : ''}can go: ${whyNot(r)}. Pick ${r.cutsShort === 1 ? 'that one' : `those ${r.cutsShort}`} yourself${!r.couldGo?.length ? '' : r.couldGoSoft ? `: ${r.couldGo.length === 1 ? 'the card' : 'the cards'} with the weakest reason to stay ${r.couldGo.length === 1 ? 'is' : 'are'} below` : `: ${r.couldGo.length === 1 ? 'one that could go is' : `${r.couldGo.length} that could go are`} below`}.${r.kept && !r.couldGo?.length ? ' Or remove a Keep and the app cuts again.' : ''}`);
   const over = (r.overLeft || []).map(o => `${o.label} (${o.count}, average ${o.avg})`).join(', ');
   if (over && r.stop !== 'cap' && (r.adds.length || r.cuts.length)) out.push(`Still over: ${over}. That alone is no reason to cut.`);
   if (r.slotsLeft > 0 && r.stop !== 'cap') out.push(`${plural(r.slotsLeft, 'slot')} still open: no card in your sideboard or on EDHREC's page fills a row you are under on.`);
