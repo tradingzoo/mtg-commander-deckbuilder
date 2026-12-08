@@ -116,7 +116,7 @@ export function singlesStatus(st, list, cur) {
   const checking = [...st.stores.values()].filter(s => !s.linkOnly);
   const storesText = `${n(checking.length || (cur === 'au' ? 4 : 7), 'store', 'stores')}`;
   const total = st.total || 100;
-  if (!st.finished) return `Checking the top ${total} Commander cards at ${storesText}… ${Math.min(st.cardsChecked, total)} of ${total} cards done, ${n(list.length, 'deal', 'deals')} so far. A fresh check can take up to 10 minutes; deals show as they are found.`;
+  if (!st.finished) return `Checking the top ${total} Commander cards at ${storesText}… ${Math.min(st.cardsChecked, total)} of ${total} cards done, ${n(list.length, 'deal', 'deals')} so far. A fresh check takes about 8 minutes in Thailand and 13 in Brisbane; deals show as they are found.`;
   const matched = [...st.offers.values()].length;
   const missed = total - st.cardsChecked;
   const short = checking.filter(s => s.failed > 0).map(s => s.name);

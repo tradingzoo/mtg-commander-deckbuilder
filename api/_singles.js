@@ -4,9 +4,9 @@
 //
 // Why 100 cards (not 500): each card is up to 26 store requests in Thailand and up to 40 in Brisbane (search pages
 // plus one product page per printing). 100 cards is at most ~2,600 / ~4,000 store requests per region every 6 hours
-// and a first load of about 6 minutes in Thailand and 10 in Brisbane (measured 2026-12-08, see the pull request);
-// 500 would be five times both. Store requests are paced: one at a time per store site, 300 ms apart, 1 s apart for
-// 30 s after a 429 (see PACE in _stores.js); the shops' own 429s show they allow about 2 requests a second.
+// and a first load of about 8 minutes in Thailand and 13 in Brisbane (measured 2026-12-08, see the pull request);
+// 500 would be five times both. Store requests are paced: one at a time per store site, 300 ms apart, and a shop
+// that answers 429 gets a per-minute budget under that rate for the rest of the run (see PACE in _stores.js).
 // Products a Shopify quick search says are sold out aren't opened. A batch can take over a minute while another
 // runs beside it, so api/singles.js may run up to 300 s (vercel.json).
 import { getJson, sleep } from './_lib.js';
