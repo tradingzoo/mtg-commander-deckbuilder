@@ -6,7 +6,7 @@ import {
   playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -399,4 +399,30 @@ test('love: "non-Aura" is not caring about Auras', () => {
   assert.equal(caresAbout(A).includes('artifact'), true, 'it does return an artifact');
   assert.equal(tieLabel(A, ['aura', 'enchantment']), '');
   assert.deepEqual(caresAbout(NON_TYPE_CARDS['Sterling Grove']), ['enchantment']);
+});
+
+test('love: turning itself into a type ("becomes a Dinosaur", "It\'s an Aura") is not caring about that type', () => {
+  const S = SELF_TYPE_CARDS;
+  const expect = {
+    'Reptil, Dinomorpher': [],
+    "Frodo, Sauron's Bane": [],
+    'Nog, Ambitious Cadet': ['land', 'graveyard'],
+    'Kellan, Planar Trailblazer': [],
+    'The Irencrag': [],
+    'Necromancy': ['graveyard'],
+    'Harold and Bob, First Numens': ['death'],
+    'Weatherlight Compleated': ['death'],
+    'Kytheon, Hero of Akros // Gideon, Battle-Forged': ['attack'],
+    'Drana, the Last Bloodchief': ['graveyard', 'counters', 'attack'],
+    // Still caring: Emmara makes Soldier tokens, Hidetsugu casts an instant or sorcery, Lazav copies a graveyard card.
+    'Emmara, Soul of the Accord': ['soldier', 'token'],
+    'Hidetsugu and Kairi': ['spells', 'death'],
+  };
+  for (const [n, cares] of Object.entries(expect)) assert.deepEqual(caresAbout(S[n]), cares, `${n} cares about`);
+  assert.equal(caresWord(S['Lazav, the Multifarious'], 'graveyard'), true);
+  // The false lines the strict check saw live.
+  const ghalta = { name: 'Ghalta, Primal Hunger', type_line: 'Legendary Creature — Dinosaur', oracle_text: 'This spell costs {X} less to cast, where X is the total power of creatures you control.\nTrample' };
+  assert.doesNotMatch(reasonLine(ghalta, S['Reptil, Dinomorpher']) || '', /cares about Dinosaurs/);
+  assert.equal(tieLabel(S['The Irencrag'], ['equipment', 'artifact']), '');
+  assert.equal(tieLabel(S.Necromancy, ['aura', 'enchantment']), '');
 });

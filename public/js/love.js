@@ -190,7 +190,22 @@ function text(card) {
 }
 
 // Destroying or exiling "target artifact or enchantment" is removal, not caring about artifacts.
-const careText = (t) => t.replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, ' ');
+// A card that turns itself (or a card it returns) into a type does not care about that type: Reptil "becomes a
+// Dinosaur", Kellan "If Kellan is a Scout, it becomes a ... Faerie Detective", Harold and Bob "It's an Aura",
+// Drana "The creature is a Vampire in addition to its other types". "If it's an instant or sorcery card" still counts.
+const END = String.raw`(?=\bwith\b|\band (?:gains|loses)\b|\bthat's\b|\bin addition\b|[.,"\n]|$)`;
+const SELF_TYPE = [
+  /\bif (?:CARDNAME|it|he|she) is an? [^,.\n]*,/gi,
+  // "becomes a copy of target creature card in your graveyard" (Lazav) does care about what it copies.
+  new RegExp(String.raw`\b(?:CARDNAME|it|he|she) becomes? (?!a copy\b)(?:an? |the (?!target\b)|\d)[^.,"\n]*?` + END, 'gi'),
+  new RegExp(String.raw`(?<!\bif )\bit's an? [^.,"\n]*?` + END, 'gi'),
+  new RegExp(String.raw`\bCARDNAME is an? [^.,"\n]*?` + END, 'gi'),
+  /\bis an? [^.\n]*\bin addition to its other types\b/gi,
+  // The Irencrag: "If you do, it gains equip {3} and "Equipped creature gets +3/+3"" is about itself.
+  /\bit gains equip\b[^."\n]*(?:"[^"]*")?/gi,
+];
+const selfTypes = (t) => SELF_TYPE.reduce((x, re) => x.replace(re, ' '), t);
+const careText = (t) => selfTypes(t).replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, ' ');
 
 // What a card's rules text cares about, most specific first (at most 3).
 // An Equipment's own "equipped creature" and "Equip {2}" lines are about itself, so they don't count.

@@ -510,3 +510,139 @@ export const NON_TYPE_CARDS = {
   ]
  }
 };
+
+// Real Scryfall rules text (fetched 8 Dec 2026): cards that turn themselves (or a card they return) into a type
+// do not care about that type. Emmara, Hidetsugu and Lazav still care about what their text is about.
+export const SELF_TYPE_CARDS = {
+ "Reptil, Dinomorpher": {
+  "name": "Reptil, Dinomorpher",
+  "type_line": "Legendary Creature — Human Hero",
+  "oracle_text": "Brontosaurus — {3}: Until end of turn, Reptil becomes a Dinosaur Hero with base power and toughness 3/5 and gains reach and vigilance.\nTyrannosaurus Rex — {6}: Until end of turn, Reptil becomes a Dinosaur Hero with base power and toughness 6/6 and gains trample.",
+  "mana_cost": "{G}",
+  "cmc": 1,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Frodo, Sauron's Bane": {
+  "name": "Frodo, Sauron's Bane",
+  "type_line": "Legendary Creature — Halfling Citizen",
+  "oracle_text": "{W/B}{W/B}: If Frodo is a Citizen, it becomes a Halfling Scout with base power and toughness 2/3 and lifelink.\n{B}{B}{B}: If Frodo is a Scout, it becomes a Halfling Rogue with \"Whenever this creature deals combat damage to a player, that player loses the game if the Ring has tempted you four or more times this game. Otherwise, the Ring tempts you.\"",
+  "mana_cost": "{W}",
+  "cmc": 1,
+  "color_identity": [
+   "B",
+   "W"
+  ]
+ },
+ "Nog, Ambitious Cadet": {
+  "name": "Nog, Ambitious Cadet",
+  "type_line": "Legendary Creature — Ferengi Rogue",
+  "oracle_text": "Menace\n{1}: If Nog is a Rogue, he becomes a Ferengi Scout with base power and toughness 3/4 and gains \"Whenever Nog becomes tapped, surveil 2.\"\n{3}: If Nog is a Scout, he becomes a Ferengi Officer and gains \"You may play lands from your graveyard\" and \"You may play an additional land on each of your turns.\"",
+  "mana_cost": "{B}{G}",
+  "cmc": 2,
+  "color_identity": [
+   "B",
+   "G"
+  ]
+ },
+ "The Irencrag": {
+  "name": "The Irencrag",
+  "type_line": "Legendary Artifact",
+  "oracle_text": "{T}: Add {C}.\nWhenever a legendary creature you control enters, you may have The Irencrag become a legendary Equipment artifact named Everflame, Heroes' Legacy. If you do, it gains equip {3} and \"Equipped creature gets +3/+3\" and loses all other abilities.",
+  "mana_cost": "{2}",
+  "cmc": 2,
+  "color_identity": []
+ },
+ "Necromancy": {
+  "name": "Necromancy",
+  "type_line": "Enchantment",
+  "oracle_text": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nWhen this enchantment enters, if it's on the battlefield, it becomes an Aura with \"enchant creature put onto the battlefield with Necromancy.\" Put target creature card from a graveyard onto the battlefield under your control and attach this enchantment to it. When this enchantment leaves the battlefield, that creature's controller sacrifices it.",
+  "mana_cost": "{2}{B}",
+  "cmc": 3,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Harold and Bob, First Numens": {
+  "name": "Harold and Bob, First Numens",
+  "type_line": "Legendary Creature — Treefolk Mutant",
+  "oracle_text": "Reach, vigilance\nWhen Harold and Bob dies, if it was a creature, return it to the battlefield. It's an Aura enchantment with enchant Forest you control and \"Enchanted Forest has '{T}: Add three mana of any one color. You get two rad counters.'\" Harold and Bob loses all other abilities.",
+  "mana_cost": "{2}{G}",
+  "cmc": 3,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Weatherlight Compleated": {
+  "name": "Weatherlight Compleated",
+  "type_line": "Legendary Artifact — Vehicle",
+  "oracle_text": "Flying\nAs long as Weatherlight Compleated has four or more phyresis counters on it, it's a Phyrexian creature in addition to its other types.\nWhenever a creature you control dies, put a phyresis counter on Weatherlight Compleated. Then draw a card if it has seven or more phyresis counters on it. If it doesn't, scry 1.",
+  "mana_cost": "{2}",
+  "cmc": 2,
+  "color_identity": []
+ },
+ "Kytheon, Hero of Akros // Gideon, Battle-Forged": {
+  "name": "Kytheon, Hero of Akros // Gideon, Battle-Forged",
+  "type_line": "Legendary Creature — Human Soldier // Legendary Planeswalker — Gideon",
+  "oracle_text": "At end of combat, if Kytheon and at least two other creatures attacked this combat, exile Kytheon, then return him to the battlefield transformed under his owner's control.\n{2}{W}: Kytheon gains indestructible until end of turn.\n+2: Up to one target creature an opponent controls attacks Gideon during its controller's next turn if able.\n+1: Until your next turn, target creature gains indestructible. Untap that creature.\n0: Until end of turn, Gideon becomes a 4/4 Human Soldier creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn.",
+  "mana_cost": "{W}",
+  "cmc": 1,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Kellan, Planar Trailblazer": {
+  "name": "Kellan, Planar Trailblazer",
+  "type_line": "Legendary Creature — Human Faerie Scout",
+  "oracle_text": "{1}{R}: If Kellan is a Scout, it becomes a Human Faerie Detective and gains \"Whenever Kellan deals combat damage to a player, exile the top card of your library. You may play that card this turn.\"\n{2}{R}: If Kellan is a Detective, it becomes a 3/2 Human Faerie Rogue and gains double strike.",
+  "mana_cost": "{R}",
+  "cmc": 1,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Drana, the Last Bloodchief": {
+  "name": "Drana, the Last Bloodchief",
+  "type_line": "Legendary Creature — Vampire Cleric",
+  "oracle_text": "Flying\nWhenever Drana attacks, defending player chooses a nonlegendary creature card in your graveyard. You return that card to the battlefield with an additional +1/+1 counter on it. The creature is a Vampire in addition to its other types.",
+  "mana_cost": "{3}{B}{B}",
+  "cmc": 5,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Emmara, Soul of the Accord": {
+  "name": "Emmara, Soul of the Accord",
+  "type_line": "Legendary Creature — Elf Cleric",
+  "oracle_text": "Whenever Emmara becomes tapped, create a 1/1 white Soldier creature token with lifelink.",
+  "mana_cost": "{G}{W}",
+  "cmc": 2,
+  "color_identity": [
+   "G",
+   "W"
+  ]
+ },
+ "Hidetsugu and Kairi": {
+  "name": "Hidetsugu and Kairi",
+  "type_line": "Legendary Creature — Ogre Demon Dragon",
+  "oracle_text": "Flying\nWhen Hidetsugu and Kairi enters, draw three cards, then put two cards from your hand on top of your library in any order.\nWhen Hidetsugu and Kairi dies, exile the top card of your library. Target opponent loses life equal to its mana value. If it's an instant or sorcery card, you may cast it without paying its mana cost.",
+  "mana_cost": "{2}{U}{U}{B}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "U"
+  ]
+ },
+ "Lazav, the Multifarious": {
+  "name": "Lazav, the Multifarious",
+  "type_line": "Legendary Creature — Shapeshifter",
+  "oracle_text": "When Lazav enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{X}: Lazav becomes a copy of target creature card in your graveyard with mana value X, except its name is Lazav, the Multifarious, it's legendary in addition to its other types, and it has this ability.",
+  "mana_cost": "{U}{B}",
+  "cmc": 2,
+  "color_identity": [
+   "B",
+   "U"
+  ]
+ }
+};
