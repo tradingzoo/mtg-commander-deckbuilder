@@ -29,9 +29,14 @@ export function aWord(w) {
 const typeIn = (t) => new RegExp(`—[^/]*\\b${t}\\b`, 'i');
 const TYPE_A = (t) => `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t[0].toUpperCase()}${t.slice(1)}`;
 
-// The fixed word list. care: rules text that cares about the thing. is: the card itself is one.
+// The fixed word list ("non-Aura" is not about Auras). care: rules text that cares about the thing. is: the card itself is one.
 // has: a card in a deck that this word would count (for "the average deck has N ...").
 // clause: the Scryfall search for cards about it. Nothing outside this list ever reaches Scryfall.
+// A card that exiles only itself and comes back (a Saga, Conqueror's Galleon) does not blink your other permanents.
+const BLINK = /(?<!into )\bexile\b(?!\s+(?:CARDNAME|this \w+|it)\b)[^.]*(?:\.\s*[^.]*)?\breturn (?:it|that card|those cards|them) to the battlefield\b(?![^.]*\btransformed\b)/i;
+// A card that makes creature tokens says "create ... creature token(s)"; one that only boosts them does not.
+const MAKES_TOKENS = /\bcreate\b[^.]*\bcreature tokens?\b/i;
+
 export const TIE_WORDS = {
   ...Object.fromEntries(Object.keys(TYPES).map(t => [t, {
     label: TYPES[t], noun: TYPES[t],
@@ -50,18 +55,24 @@ export const TIE_WORDS = {
   },
   equipment: {
     label: 'Equipment', noun: 'Equipment',
-    care: /\bequipment\b|\bequipped\b/i, is: /\bEquipment\b/, has: (c) => /\bEquipment\b/.test(c.type_line || ''),
+    care: /(?<!non-)\bequipment\b|\bequipped\b/i, is: /\bEquipment\b/, has: (c) => /\bEquipment\b/.test(c.type_line || ''),
     clause: '(t:equipment or o:equipment or o:equipped)',
   },
   vehicle: {
     label: 'Vehicles', noun: 'Vehicles', a: 'a Vehicle',
-    care: /\bvehicles?\b|\bcrew\b/i, is: /\bVehicle\b/, has: (c) => /\bVehicle\b/.test(c.type_line || ''),
+    care: /(?<!non-)\bvehicles?\b|\bcrew\b/i, is: /\bVehicle\b/, has: (c) => /\bVehicle\b/.test(c.type_line || ''),
     clause: '(t:vehicle or o:vehicle)',
+  },
+  aura: {
+    label: 'Auras', noun: 'Auras', a: 'an Aura',
+    // An Aura's own "this Aura" reads as the card itself (see text()), so only other Auras count.
+    care: /(?<!non-)\bauras?\b/i, is: /\bAura\b/, has: (c) => /\bAura\b/.test(c.type_line || ''),
+    clause: '(t:aura or o:aura)',
   },
   artifact: {
     label: 'artifacts', noun: 'artifacts', a: 'an artifact',
-    care: /\bartifacts?\b/i, is: /\bArtifact\b/, has: (c) => /\bArtifact\b/.test(c.type_line || ''),
-    clause: 'o:artifact',
+    care: /(?<!non-)\bartifacts?\b/i, is: /\bArtifact\b/, has: (c) => /\bArtifact\b/.test(c.type_line || ''),
+    clause: 'o:artifact', isClause: 't:artifact',
   },
   spells: {
     label: 'instants and sorceries', noun: 'instants and sorceries', a: 'an instant or sorcery',
@@ -72,8 +83,8 @@ export const TIE_WORDS = {
   },
   enchantment: {
     label: 'enchantments', noun: 'enchantments', a: 'an enchantment',
-    care: /\benchantments?\b/i, is: /\bEnchantment\b/, has: (c) => /\bEnchantment\b/.test(c.type_line || ''),
-    clause: '(o:"enchantment spell" or o:"enchantments you control" or o:"enchantment card")',
+    care: /(?<!non-)\benchantments?\b/i, is: /\bEnchantment\b/, has: (c) => /\bEnchantment\b/.test(c.type_line || ''),
+    clause: '(o:"enchantment spell" or o:"enchantments you control" or o:"enchantment card")', isClause: 't:enchantment',
   },
   land: {
     label: 'lands', noun: 'lands', a: 'a land',
@@ -89,6 +100,27 @@ export const TIE_WORDS = {
     isCard: (t) => /\bsacrifice CARDNAME\b|\bwhen(?:ever)? CARDNAME dies\b/i.test(t),
     has: (c) => /\bsacrifice (?:this|another)\b|\bdies\b/i.test(c.oracle_text || ''),
     clause: '(o:dies or o:"sacrifice another" or o:"whenever you sacrifice")',
+  },
+  graveyard: {
+    label: 'your graveyard', noun: 'cards that fill or use your graveyard', a: 'a card that fills or uses your graveyard',
+    // Casting or returning cards from a graveyard, counting them, or milling to fill it.
+    care: /\bfrom (?:your|a) graveyard\b|\bcards? in (?:your|a) graveyard\b|\bmills?\b/i,
+    // Lands from the graveyard (Crucible of Worlds) are the land word's business.
+    isCard: (t) => /\b(?:cast|return)\b(?![^.]*\bland cards?\b)[^.]*\bfrom your graveyard\b|\bplay (?!lands?\b)[^.]*\bfrom your graveyard\b|\bmills?\b/i.test(t),
+    has: (c) => /\bfrom your graveyard\b|\bmills?\b|\binto your graveyard\b/i.test(c.oracle_text || ''),
+    clause: '(o:"from your graveyard" or o:mill)',
+  },
+  blink: {
+    label: 'blinking (exile, then return)', noun: 'cards that blink or have "enters" effects', a: 'a card with an "enters" effect',
+    // Exile a permanent and return it: the payoff is every "when ... enters" effect.
+    // Only a real blink: the card exiles it, then returns it (same sentence or the next one). A creature that dies
+    // and comes back (Meren, Kaya's Ghostform, Journey to Eternity) or "return the exiled card" when an O-Ring
+    // leaves is not a blink, and neither is a Saga or Galleon that exiles itself to "return it ... transformed".
+    care: BLINK,
+    isCard: (t) => /\bWhen CARDNAME enters\b/.test(t),
+    has: (c) => BLINK.test(ownText(c)) || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
+    clause: '(o:"return it to the battlefield" or o:"return that card to the battlefield" or o:"return those cards to the battlefield" or o:"return them to the battlefield") -o:transformed',
+    isClause: '(o:"when ~ enters" or o:"when this creature enters")',
   },
   draw: {
     label: 'drawing cards', noun: 'cards that draw', a: 'a card that draws cards',
@@ -113,7 +145,7 @@ export const TIE_WORDS = {
   },
   token: {
     label: 'creature tokens', noun: 'cards that make creature tokens',
-    care: /creature tokens?/i, has: (c) => /creature tokens?/i.test(c.oracle_text || ''),
+    care: /creature tokens?/i, has: (c) => MAKES_TOKENS.test(c.oracle_text || ''),
     clause: 'o:"creature token"',
   },
   counters: {
@@ -130,41 +162,74 @@ export const TIE_WORDS = {
   },
 };
 // Order = priority: the more specific a word, the more it says about a card.
-const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicle', 'artifact', 'spells', 'enchantment', 'land', 'death', 'mana', 'draw', 'life', 'token', 'counters', 'attack'];
+const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicle', 'aura', 'artifact', 'spells', 'enchantment', 'land', 'graveyard', 'blink', 'death', 'mana', 'draw', 'life', 'token', 'counters', 'attack'];
 
 // Rules text without reminder text ("(It's an artifact with ...)") and without the card's own name.
 function text(card) {
   let t = String(card?.oracle_text || '').replace(/\([^)]*\)/g, ' ');
-  const name = String(card?.name || '').split(' // ')[0];
-  const short = name.split(',')[0].trim();
-  for (const n of [name, short]) if (n) t = t.split(n).join('CARDNAME');
+  // Every face's full name, the part before a comma ("Jill"), and the name before "the"/"of" ("Norin the Wary"):
+  // rules text calls the card itself by any of them ("Exile Shiva", "exile Norin").
+  const names = new Set();
+  for (const face of String(card?.name || '').split(' // ')) {
+    const full = face.trim();
+    const comma = full.split(',')[0].trim();
+    names.add(full); names.add(comma);
+    // Only a legendary card goes by its first name; "Knight of the White Orchid" is not called "Knight".
+    if (/\bLegendary\b/.test(card?.type_line || '')) names.add(comma.split(/ (?:of|the) /)[0].trim());
+  }
+  const esc = (n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Two letters is enough (Ao); "'s" after the name is still the card itself ("Moon Girl and Devil Dinosaur's power").
+  for (const n of [...names].filter(n => n.length >= 2).sort((a, b) => b.length - a.length)) {
+    t = t.replace(new RegExp(`(?<![\\w'])${esc(n)}(?!\\w|'(?!s\\b))`, 'gi'), 'CARDNAME');
+  }
   // Current rules text says "this Equipment" / "this artifact" for the card itself: that is about itself too.
-  t = t.replace(/\bthis (?:equipment|artifact|creature|enchantment|vehicle|land|permanent|token|spell|card)\b/gi, 'CARDNAME');
+  t = t.replace(/\bthis (?:equipment|artifact|creature|enchantment|aura|vehicle|land|permanent|token|spell|card)\b/gi, 'CARDNAME');
   // "can't be blocked except by artifact creatures" is evasion, not caring about artifacts.
   t = t.replace(/can't be blocked except by[^.]*\./gi, ' ');
   return t;
 }
 
 // Destroying or exiling "target artifact or enchantment" is removal, not caring about artifacts.
-const careText = (t) => t.replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, ' ');
+// A card that turns itself (or a card it returns) into a type does not care about that type: Reptil "becomes a
+// Dinosaur", Kellan "If Kellan is a Scout, it becomes a ... Faerie Detective", Harold and Bob "It's an Aura",
+// Drana "The creature is a Vampire in addition to its other types". "If it's an instant or sorcery card" still counts.
+const END = String.raw`(?=\bwith\b|\band (?:gains|loses)\b|\bthat's\b|\bin addition\b|[.,"\n]|$)`;
+const SELF_TYPE = [
+  /\bif (?:CARDNAME|it|he|she) is an? [^,.\n]*,/gi,
+  // "becomes a copy of target creature card in your graveyard" (Lazav) does care about what it copies.
+  new RegExp(String.raw`\b(?:CARDNAME|it|he|she) becomes? (?!a copy\b)(?:an? |the (?!target\b)|\d)[^.,"\n]*?` + END, 'gi'),
+  new RegExp(String.raw`(?<!\bif )\bit's an? [^.,"\n]*?` + END, 'gi'),
+  new RegExp(String.raw`\bCARDNAME is an? [^.,"\n]*?` + END, 'gi'),
+  /\bis an? [^.\n]*\bin addition to its other types\b/gi,
+  // The Irencrag: "If you do, it gains equip {3} and "Equipped creature gets +3/+3"" is about itself.
+  /\bit gains equip\b[^."\n]*(?:"[^"]*")?/gi,
+];
+const selfTypes = (t) => SELF_TYPE.reduce((x, re) => x.replace(re, ' '), t);
+const careText = (t) => selfTypes(t).replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, ' ');
 
 // What a card's rules text cares about, most specific first (at most 3).
 // An Equipment's own "equipped creature" and "Equip {2}" lines are about itself, so they don't count.
 export function caresAbout(card) {
   if (!card) return [];
-  let t = careText(text(card));
+  // "Creatures can't attack you unless ..." (Ghostly Prison) keeps attackers away; it is not about attacking.
+  let t = careText(text(card)).replace(/[^.\n]*\bcan't attack\b[^.\n]*[.\n]?/gi, ' ');
   const ownEquipment = /\bEquipment\b/.test(card.type_line || '');
   if (ownEquipment) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
   if (/\bVehicle\b/.test(card.type_line || '')) t = t.replace(/^crew\b.*$/gim, ' ');
-  return ORDER.filter(w => TIE_WORDS[w].care.test(t)).slice(0, 3);
+  // A blink's own "Exile target creature you control" reads like removal, so blink is read on the whole text.
+  // Quoted abilities given to another card (Feign Death) are not the card's own, so they are left out.
+  const whole = ownText(card);
+  return ORDER.filter(w => TIE_WORDS[w].care.test(w === 'blink' ? whole : t)).slice(0, 3);
 }
 
 // True when the card's own rules text cares about the word (no limit of three, unlike caresAbout).
 export function caresWord(card, w) {
   if (!card || !TIE_WORDS[w]) return false;
-  let t = careText(text(card));
+  // "Creatures can't attack you unless ..." (Ghostly Prison) keeps attackers away; it is not about attacking.
+  let t = careText(text(card)).replace(/[^.\n]*\bcan't attack\b[^.\n]*[.\n]?/gi, ' ');
   if (/\bEquipment\b/.test(card.type_line || '')) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
-  return TIE_WORDS[w].care.test(t);
+  // Same as caresAbout: a blink's "Exile target creature you control" is read on the whole text.
+  return TIE_WORDS[w].care.test(w === 'blink' ? ownText(card) : t);
 }
 const isWord = (card, w) => Boolean(card && TIE_WORDS[w] && ((TIE_WORDS[w].is && TIE_WORDS[w].is.test(card.type_line || '')) || (TIE_WORDS[w].isCard && TIE_WORDS[w].isCard(ownText(card), card))));
 // The card's own abilities: an ability it gives other things in quotes (Goldspan's Treasures) is not what it is.
@@ -210,7 +275,9 @@ export function tieWords(commander, loved) {
 export function tieQuery(words, colours) {
   if (!Array.isArray(words) || !words.length || words.some(w => !Object.hasOwn(TIE_WORDS, w))) return null;
   const id = (colours || []).join('').toLowerCase().replace(/[^wubrg]/g, '') || 'c';
-  return `id<=${id} legal:commander -t:basic ${words.map(w => TIE_WORDS[w].clause).join(' ')}`;
+  // A card ties a word by caring about it (rules text) or by being one (Squirrel Nest is an enchantment).
+  const one = (w) => (TIE_WORDS[w].isClause ? `((${TIE_WORDS[w].clause}) or ${TIE_WORDS[w].isClause})` : TIE_WORDS[w].clause);
+  return `id<=${id} legal:commander -t:basic ${words.map(one).join(' ')}`;
 }
 
 // Colours the card needs that the commander doesn't have, e.g. ['U'].
@@ -236,14 +303,21 @@ const DOES = [
     (m) => [{ artifacts: 'artifact', dwarves: 'dwarf', dragons: 'dragon', treasures: 'treasure', vehicles: 'vehicle' }[(m[1] || m[2]).toLowerCase()] || (m[1] || m[2]).toLowerCase()],
     (m) => `counts your ${({ artifact: 'artifacts', dwarf: 'Dwarves', dragon: 'Dragons', treasure: 'Treasures', vehicle: 'Vehicles', equipment: 'Equipment' })[(m[2] || '').toLowerCase()] || (m[1].toLowerCase() === 'dwarves' ? 'Dwarves' : m[1].toLowerCase() === 'dragons' ? 'Dragons' : m[1].toLowerCase() === 'equipment' ? 'Equipment' : m[1].toLowerCase())}`],
   [/whenever an? (equipment|artifact|dwarf|dragon|vehicle)\b[^.]*enters/i, (m) => [m[1].toLowerCase()], (m) => `rewards each ${m[1].toLowerCase() === 'artifact' ? 'artifact' : m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()} you play`],
-  [/triggers? an additional time/i, () => [], () => 'doubles its triggers'],
+  // Cloud doubles its own and its Equipment's triggers, Bifur its Dwarves': "doubles triggers" is true of both.
+  [/triggers? an additional time/i, () => [], () => 'doubles triggers'],
   [/additional combat phase/i, () => ['combat'], () => 'gives extra combats'],
   [/whenever equipped creature attacks/i, () => ['attack'], () => 'triggers each time the equipped creature attacks'],
   [/whenever (?:CARDNAME|this creature|a creature you control|another creature you control) attacks/i, () => ['attack'], () => 'triggers when it attacks'],
-  [/phases? out|(?:gains?|have) (?:hexproof|indestructible|protection)/i, () => [], () => 'protects your creatures'],
+  // Phasing out your own things protects them; Oubliette phases out an opponent's creature, which is removal.
+  [/\byou control\b[^.]*\bphases? out\b|(?:gains?|have) (?:hexproof|indestructible|protection)/i, () => [], () => 'protects your creatures'],
+  [/can't attack you\b[^.]*\bunless\b/i, () => [], () => 'makes attacking you cost mana'],
+  [BLINK, () => ['blink'], () => 'exiles and returns permanents (blink)'],
+  // Playing lands from the graveyard (Crucible of Worlds) is about lands: the land word says it better.
+  [/\bcast\b[^.]*\bfrom your graveyard\b|\bplay (?!lands?\b)[^.]*\bfrom your graveyard\b|\breturn\b[^.]*\bfrom your graveyard to\b/i, () => ['graveyard'], () => 'brings cards back from your graveyard'],
+  [/\bmills?\b/i, () => ['graveyard'], () => 'mills cards'],
   [/if you would create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes extra Treasure'],
   [/create[^.]*\btreasure\b/i, () => ['treasure'], () => 'makes Treasure'],
-  [/creature tokens?/i, () => ['token'], () => 'makes creature tokens'],
+  [MAKES_TOKENS, () => ['token'], () => 'makes creature tokens'],
 ];
 
 export function doesWhat(card) {
@@ -289,6 +363,9 @@ export function pickReason(pick, loved, commander) {
   const w1 = lCares.find(w => pIs.includes(w));
   if (w1) return `${cap(aWord(w1))} for ${lshort}`;
   const w2 = pCares.find(w => w !== 'attack' && isWords(loved).includes(w));
+  // A blink card doesn't "reward" blinking: it does the blinking, and the loved card's "enters" effect is the prize.
+  if (w2 === 'blink') return `Blinks ${lshort} to use its "enters" effect again`;
+  if (w2 === 'graveyard') return `Uses your graveyard, like ${lshort}`;
   if (w2) return `Rewards ${TIE_WORDS[w2].label} like ${lshort}`;
   const w4 = pIs.find(w => !TYPES[w] && w !== 'artifact' && isWords(loved).includes(w));
   if (w4) return `${cap(aWord(w4))}, like ${lshort}`;

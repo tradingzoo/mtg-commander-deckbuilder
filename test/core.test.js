@@ -242,3 +242,15 @@ test('core: one point, not one points', () => {
   const core = buildCore({ ...base, pool: [{ name: 'thin 1', decks: 10, of: 200, synergy: -0.01 }, ...POOL], loved: [], gems: ['thin 1'], defining: [] });
   assert.match(core.cards.find(c => c.name === 'thin 1').reason, /, −1 point vs other R\/W decks$/);
 });
+
+test('core: a card filled in by fit says what it does when its own text is plain (real rules text)', () => {
+  put({ name: 'Ghostly Prison', type_line: 'Enchantment', oracle_text: "Creatures can't attack you unless their controller pays {2} for each creature they control that's attacking you.", color_identity: ['W'], cmc: 3 });
+  put({ name: 'Goblin Rabblemaster', type_line: 'Creature — Goblin Warrior', oracle_text: 'Other Goblin creatures you control attack each combat if able.\nAt the beginning of combat on your turn, create a 1/1 red Goblin creature token with haste.\nWhenever this creature attacks, it gets +1/+0 until end of turn for each other attacking Goblin.', color_identity: ['R'], cmc: 3 });
+  const pool = [{ name: 'Ghostly Prison', decks: 70, of: 200, synergy: 0.4 }, { name: 'Goblin Rabblemaster', decks: 70, of: 200, synergy: 0.6 }, ...POOL];
+  const core = buildCore({ ...base, pool, loved: [], gems: [], defining: [] });
+  const reason = (n) => core.cards.find(c => c.name === n)?.reason || '';
+  assert.match(reason('Ghostly Prison'), /^Fits Equipment, makes attacking you cost mana · in 35% of Equipment decks/);
+  assert.match(reason('Goblin Rabblemaster'), /^Creature, triggers when it attacks · /);
+  // A card whose text says nothing plain keeps the short reason.
+  assert.match(reason('aura 1'), /^Fits Equipment · in /);
+});

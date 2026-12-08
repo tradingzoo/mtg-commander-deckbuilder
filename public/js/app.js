@@ -918,7 +918,11 @@ function renderLove() {
         const inAvg = new Set((state.avgEntries || []).map(e => frontFace(e.name).toLowerCase()));
         const statOf = (n) => dir.find(c => c.name === n) || all.find(c => c.name === n);
         // Lesser-played only: not in the average deck, and in under 15% of the commander's decks.
-        const labelled = (d.ties || []).map(t => ({ ...t, label: tieLabel(t, d.tieWords) })).filter(t => t.label && !skip.has(t.name.toLowerCase()));
+        // Cards that care about both words first, then one that is one word and cares about the other, then
+        // cards that merely are both (every Aura is "an enchantment and an Aura"). Most played first within each.
+        const tieRank = (l) => (/^Cares about /.test(l) ? 0 : / that cares about /.test(l) ? 1 : 2);
+        const labelled = (d.ties || []).map(t => ({ ...t, label: tieLabel(t, d.tieWords) })).filter(t => t.label && !skip.has(t.name.toLowerCase()))
+          .map((t, i) => ({ t, i })).sort((a, b) => tieRank(a.t.label) - tieRank(b.t.label) || a.i - b.i).map(x => x.t);
         const fit = labelled.filter(t => !inAvg.has(frontFace(t.name).toLowerCase()) && !(statOf(t.name) && statOf(t.name).decks / statOf(t.name).of >= PICK_MAX_SHARE));
         const ties = fit.filter(t => !shownPicks.has(t.name.toLowerCase())).slice(0, MAX_PICKS);
         ties.forEach(t => shownPicks.set(t.name.toLowerCase(), lshort));
@@ -936,7 +940,8 @@ function renderLove() {
           const others = elsewhere.filter(o => o !== lshort);
           const why = fit.length ? (others.length ? `They are shown in the ${others.join(' and ')} panel${others.length > 1 ? 's' : ''}.` : 'They are shown in the row above.')
             : labelled.length ? `Every one of them is already common in ${short} decks.`
-              : `No card in ${short}'s colours does both.`;
+              // Only what the search found (one Scryfall page, most played first).
+              : `A Scryfall search found no card in ${short}'s colours that ties both.`;
           parts.push(`<h4>Cards that tie ${esc(TIE_WORDS[cw].label)} to ${esc(TIE_WORDS[lw].label)}</h4><p class="muted">${esc(why)}</p>`);
         }
       }
