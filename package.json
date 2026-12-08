@@ -12,7 +12,8 @@
     "test:swaps": "node test/layout-swaps.js",
     "test:decks": "node test/layout-decks.js",
     "test:pages": "node test/pages.cjs",
-    "walk": "node test/walk.cjs"
+    "walk": "node test/walk.cjs",
+    "test:wish": "node test/layout-wish.js"
   },
   "engines": {
     "node": ">=18"

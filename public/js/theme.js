@@ -611,7 +611,7 @@
     if (head) {                                   /* deckbuilder: before "Find a card"; card finder: after its tabs */
       btn = makeBtn('lookBtn');
       var pill = head.querySelector('.hdr-pill');
-      if (pill) head.insertBefore(btn, pill); else head.appendChild(btn);
+      if (pill) pill.parentNode.insertBefore(btn, pill); else head.appendChild(btn);   /* the pill may sit in .hdr-links */
     } else {                                      /* game tracker: in the setup bar and the log bar */
       var bars = document.querySelectorAll('main .bar');
       [].forEach.call(bars, function (bar, i) {
