@@ -1302,3 +1302,26 @@ test('plan quote: the line that makes a card worth having, not its bare stat lin
     oracle_text: 'Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}' };
   assert.match(planSentence(cleave, 'equipment'), /double strike/);
 });
+
+test('when Lands ties for the biggest gap, the add is a land (zac\'s 6 Dec list: 3 lands and 3 artifacts short)', () => {
+  // Lands 5 against 7, Artifacts 1 against 3: both 2 short. A land and a plain artifact (no role) are both in the pool.
+  const base = CARD_MAP.get('sol ring');
+  const mk = (n, t, o) => CARD_MAP.set(n.toLowerCase(), { ...(t === 'Land' ? CARD_MAP.get('command tower') : base), name: n, type_line: t, mana_cost: t === 'Land' ? '' : '{2}', cmc: t === 'Land' ? 0 : 2, oracle_text: o });
+  mk('Tie Rock', 'Artifact', 'Tie Rock has no ability that fills a role.');
+  mk('Tie Rock Two', 'Artifact', 'Tie Rock Two has no ability that fills a role.');
+  mk('Tie Land', 'Land', '{T}: Add {C}.\n{2}, {T}: Scry 1.');
+  try {
+    const r = swaps({ identity: ['R'], target: 10,
+      avg: ['6 Mountain', '1 Tie Land', '1 Sol Ring', '1 Tie Rock', '1 Tie Rock Two'],
+      main: ['5 Mountain', '1 Sol Ring', '1 Lightning Bolt', '1 Chaos Warp', '1 Blasphemous Act'],
+      pool: [played('Tie Land', 0.1, 0.05), played('Tie Rock', 0.2, 0.3), played('Tie Rock Two', 0.2, 0.3)] });
+    assert.ok(r.adds[0], JSON.stringify(r.gaps));
+    assert.equal(r.adds[0].name, 'Tie Land', r.adds.map(a => a.name).join(', '));
+  } finally { for (const n of ['tie rock', 'tie rock two', 'tie land']) CARD_MAP.delete(n); }
+});
+
+test('plan quote: a trigger line before a keyword line (a Sword\'s combat-damage line, not its protection)', () => {
+  const sword = { name: 'Sword of Feast and Famine', type_line: 'Artifact — Equipment', mana_cost: '{3}', cmc: 3,
+    oracle_text: 'Equipped creature gets +2/+2 and has protection from black and from green.\nWhenever equipped creature deals combat damage to a player, that player discards a card and you untap all lands you control.\nEquip {2}' };
+  assert.match(planSentence(sword, 'equipment'), /^Whenever equipped creature deals combat damage/);
+});

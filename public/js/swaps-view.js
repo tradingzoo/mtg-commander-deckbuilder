@@ -288,9 +288,14 @@ function favLine(r) {
   return fav.length ? ` Your favourites ${dupFav ? 'stay (only a second copy of one goes)' : 'never show here'}: ${fav.map(n => n.split(',')[0]).join(', ')}.` : '';
 }
 
+// What Keep and Skip hid, by name, on screen (not only for screen readers), and the one button that brings them back.
 function hiddenButton(r) {
   const n = r.kept + r.skipped;
-  return n ? `<button type="button" class="btn small line" id="swapsBack">Bring back ${plural(n, 'hidden card')}</button>` : '';
+  if (!n) return '';
+  const m = memory();
+  const said = [m.keep.length ? `Kept: ${m.keep.join(', ')}.` : '', m.skip.length ? `Skipped: ${m.skip.join(', ')}.` : ''].filter(Boolean).join(' ');
+  const one = m.keep.length + m.skip.length === 1 ? (m.keep[0] || m.skip[0]) : '';
+  return `${said ? `<span class="note swap-kept">${esc(said)}</span>` : ''}<button type="button" class="btn small line" id="swapsBack">Bring back ${one ? esc(one) : plural(n, 'hidden card')}</button>`;
 }
 
 const NOTE = '<p class="note swap-note">Roles come from rules text, so read a card before you swap it. EDHREC\'s numbers set the averages and the order; they are never the reason on their own.</p>';

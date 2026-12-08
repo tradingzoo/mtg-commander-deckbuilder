@@ -86,7 +86,7 @@ const firstAbility = (c) => {
   // A drawback ("doesn't untap", Bombur) is not what the card is for: the next line is quoted when there is one.
   // The line that makes it worth having (a trigger, a keyword it grants) before a bare stat or "attach it" line.
   const ok = ls.filter(l => !DRAWBACK.test(l));
-  const pick = ok.find(l => BIG.test(l) && !BARE.test(l)) || ok.find(l => !BARE.test(l)) || ok[0];
+  const pick = ok.find(l => /\bWhenever\b/.test(l) && !BARE.test(l)) || ok.find(l => BIG.test(l) && !BARE.test(l)) || ok.find(l => !BARE.test(l)) || ok[0];
   // "As this enchantment enters, choose a creature type." says little alone: the line it powers comes with it
   // (Collective Inferno doubles the chosen type's damage).
   if (pick && /\bchoose a creature type\.$/i.test(pick)) {
@@ -97,7 +97,8 @@ const firstAbility = (c) => {
   // Only a drawback: the keyword line that switches it off comes with it, reminder and all (Bombur's Storied).
   const raw = textOf(c).split('\n').map(l => l.trim()).filter(Boolean);
   const at = raw.findIndex(l => DRAWBACK.test(l));
-  if (at > 0 && /\(/.test(raw[at - 1])) return `${raw[at - 1]} ${raw[at]}`;
+  // The drawback itself is left out of the quote so it never trails off on it (Bombur).
+  if (at > 0 && /\(/.test(raw[at - 1])) return raw[at - 1];
   return ls[0] || '';
 };
 const hitsCreatures = (c) => /\bcreatures?\b/i.test(textOf(c));
@@ -144,7 +145,8 @@ export function planSentence(card, slug) {
   const lines = text.split('\n');
   // The line that makes the card worth having (Gimli's Axe: menace, Embercleave: double strike, Conjurer's Mantle:
   // the Dwarf it finds) before a bare stat line, a cost line or "attach it", among the lines that use the plan.
-  const worth = (l) => (BIG.test(l) ? 2 : 0) - (BARE.test(l.trim()) ? 2 : 0);
+  // A trigger beats a keyword line (a Sword's combat-damage line before its +2/+2 and protection).
+  const worth = (l) => (BIG.test(l) ? 2 : 0) + (/\bWhenever\b/.test(l) ? 1 : 0) - (BARE.test(l.trim()) ? 2 : 0);
   const using = lines.map((l, k) => [l, k]).filter(([l]) => uses(l));
   if (!using.length) return '';
   const i = using.reduce((best, cur) => (worth(cur[0]) > worth(best[0]) ? cur : best))[1];
@@ -244,6 +246,14 @@ const doesLine = (c, role) => {
   if (!said && role === 'Board wipes' && /^Overload\b/m.test(text)) {
     const first = text.split('\n')[0].replace(/\btarget\b/g, 'each');
     return `${wipeVerb(role, first)} when overloaded: "${quoteOf(first)}"`;
+  }
+  // A modal wipe quotes the modes that hit creatures, the ones its warning is about (Austere Command).
+  const modal = (text.split('\n').find(l => /^Choose\b.*—$/.test(l.trim())) || '').trim();
+  if (said && role === 'Board wipes' && /^Choose\b/i.test(said) && modal) {
+    const head = modal;
+    const modes = text.split('\n').map(l => l.trim()).filter(l => /^•/.test(l)).map(l => l.replace(/^•\s*/, ''));
+    const hit = modes.filter(m => /\bcreatures?\b/i.test(m));
+    if (hit.length) return `${ROLE_VERB[role]}: "${quoteOf(`${head} … • ${hit.join(' • ')}`)}"`;
   }
   return said ? `${wipeVerb(role, said)}: "${quoteRole(said, c.card, role)}"` : ROLE_DOES[role];
 };
@@ -475,7 +485,9 @@ function suggestOnce(input) {
     const cs = [...new Set((textOf(c).match(/\{[WUBRGC]\}/g) || []).map(x => COLOUR[x[1]]))];
     const colours = cs.length ? `${cs.join(' or ')} mana` : '';
     const when = textOf(c).split('\n').map(l => l.trim()).find(l => /\benters tapped unless\b/.test(l));
-    return `A land for a list that runs fewer than the average${colours ? `, making ${colours}` : ''}${when ? `: "${quoteOf(when)}"` : '.'}`;
+    // With no colour symbols and no condition (Reflecting Pool), its mana line is quoted as it reads.
+    const own = !colours && !when ? textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim()).find(Boolean) : '';
+    return `A land for a list that runs fewer than the average${colours ? `, making ${colours}` : ''}${when ? `: "${quoteOf(when)}"` : own ? `: "${quoteOf(own)}"` : '.'}`;
   };
 
 
@@ -606,7 +618,7 @@ function suggestOnce(input) {
       if ((c.synergy || 0) < 0 && !c.side && !c.basic) continue;
       const fills = rowsFor(c).filter(k => short(k) > 0);
       if (!fills.length) continue;
-      out.push({ c, fills, rank: [-partWipe(c, fills), -ownWipe(c, fills), fills.length, Math.max(...fills.map(k => short(k))), -late(c, fills), -strain(c), !c.basic && lessPlayed(c) ? 1 : 0, band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
+      out.push({ c, fills, rank: [-partWipe(c, fills), -ownWipe(c, fills), fills.length, Math.max(...fills.map(k => short(k))), fills.includes('Land') ? 1 : 0, -late(c, fills), -strain(c), !c.basic && lessPlayed(c) ? 1 : 0, band(c), onPlan(c) ? 1 : 0, interactive(c), fewer(c)] });
     }
     return out.sort(byRank);
   };

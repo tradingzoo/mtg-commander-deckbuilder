@@ -605,6 +605,7 @@ footer a { color: var(--brand-2); }
   .swap-left { color: var(--muted); font-size: .92rem; text-wrap: pretty; }
   .swap-acts { display: flex; flex-wrap: wrap; gap: .6rem; }
   .swap-acts .btn { min-height: 44px; }
+  .swap-acts .swap-kept { flex-basis: 100%; margin: 0; }
   .btn.line { background: transparent; color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand-2); }
   .swap-quiet { display: grid; gap: .8rem; }
   .swap-rough { background: #f3e6c8; color: #5c3f00; border-radius: 10px; padding: .65rem .85rem; font-size: .9rem; text-wrap: pretty; }
