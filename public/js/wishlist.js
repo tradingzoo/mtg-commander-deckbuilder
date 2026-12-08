@@ -338,9 +338,9 @@ async function pastedNames(text) {
     const d = await r.json();
     known = new Set((d.cards || []).map(c => c.name.toLowerCase()));
   } catch {
-    // Scryfall could not say: "Cloud, Midgar Mercenary" stays one card; a longer line is split at every comma,
-    // and a wrong piece shows "No card called ...".
+    // Scryfall could not say: "Cloud, Midgar Mercenary" stays one card; a longer line is not guessed at.
     if (pieces.length === 2) return namesFromText(text);
+    return null;
   }
   return namesFromText(splitCommaList(pieces, (n) => known.has(n.toLowerCase())).join('\n'));
 }
@@ -349,7 +349,9 @@ $('#wishPasteGo').addEventListener('click', async () => {
   const btn = $('#wishPasteGo');
   btn.disabled = true;
   try {
-    if (addFrom(await pastedNames($('#wishText').value), 'pasted')) $('#wishText').value = '';
+    const names = await pastedNames($('#wishText').value);
+    if (!names) setStatus('Scryfall is busy, so the names on that line could not be told apart. Try again in a minute, or put one card on each line.', true);
+    else if (addFrom(names, 'pasted')) $('#wishText').value = '';
   } finally { btn.disabled = false; }
 });
 

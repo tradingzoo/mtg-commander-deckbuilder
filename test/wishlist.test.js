@@ -436,3 +436,12 @@ test('a deck-list line for a card with a comma stays one card (Krenko, Mob Boss)
   assert.deepEqual(namesFromText('1x Krenko, Mob Boss (DDT) 52 *F*'), ['Krenko, Mob Boss']);
   assert.deepEqual(commaPieces('Sol Ring, Skullclamp, Arcane Signet'), ['Sol Ring', 'Skullclamp', 'Arcane Signet']);
 });
+
+test('one line of names with counts is a list, comma names joined back', () => {
+  assert.deepEqual(commaPieces('1 Sol Ring, 1 Arcane Signet'), ['Sol Ring', 'Arcane Signet']);
+  assert.deepEqual(commaPieces('4 Lightning Bolt, 4 Counterspell'), ['Lightning Bolt', 'Counterspell']);
+  const pieces = commaPieces('1 Krenko, Mob Boss, 1 Sol Ring');
+  assert.deepEqual(pieces, ['Krenko', 'Mob Boss', 'Sol Ring']);
+  assert.deepEqual(splitCommaList(pieces, (n) => n === 'Krenko, Mob Boss'), ['Krenko, Mob Boss', 'Sol Ring']);
+  assert.equal(commaPieces('1 Krenko, Mob Boss'), null);
+});

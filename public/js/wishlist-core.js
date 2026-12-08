@@ -73,9 +73,13 @@ export function tidyPaste(text) {
 export function commaPieces(text) {
   const lines = String(tidyPaste(text) || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (lines.length !== 1) return null;
-  // A line from a deck list ("1 Krenko, Mob Boss", "Krenko, Mob Boss (DDT) 52") is one card, comma and all.
-  if (/^\d+\s*x?\s/i.test(lines[0]) || /\([A-Za-z0-9]{2,6}\)(?:\s+[0-9a-z★-]+)?(?:\s+\*[^*]+\*)*\s*$/i.test(lines[0])) return null;
-  const parts = lines[0].split(/\s*[,;]\s*/).map(cleanName).filter(Boolean);
+  const COUNT = /^\d+\s*x?\s+/i;
+  const raw = lines[0].split(/\s*[,;]\s*/).map(cleanName).filter(Boolean);
+  // A line from a deck list ("1 Krenko, Mob Boss", "Krenko, Mob Boss (DDT) 52") is one card, comma and all,
+  // unless a later piece starts with a count too ("1 Sol Ring, 1 Arcane Signet" is a list).
+  const listWithCounts = raw.slice(1).some(x => COUNT.test(x));
+  if (!listWithCounts && (COUNT.test(lines[0]) || /\([A-Za-z0-9]{2,6}\)(?:\s+[0-9a-z★-]+)?(?:\s+\*[^*]+\*)*\s*$/i.test(lines[0]))) return null;
+  const parts = raw.map(x => x.replace(COUNT, '')).filter(Boolean);
   return parts.length >= 2 ? parts : null;
 }
 
