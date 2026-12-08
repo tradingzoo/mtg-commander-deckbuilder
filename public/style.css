@@ -1281,9 +1281,11 @@ html.in-app.apk .mbar { border-radius: 16px 16px 0 0; }
 
 /* round 6: the Theme button is icon-only under 380 px on every header (its label stays for screen readers) */
 @media (max-width: 380px) { .look-btn .look-word { display: none; } .look-btn { width: 44px; padding: 0; justify-content: center; } }
-/* 8 Dec 2026: with the Wishlist pill in the header too, phones up to 430 px show the Theme button as its icon (its label stays
+/* 8 Dec 2026: with the Wishlist pill in the header too, screens up to 700 px (phones, also turned sideways) show the Theme button as its icon (its label stays
    for screen readers), so the two-line brand never runs under it */
-@media (max-width: 430px) { header.top:has(.wish-pill) .look-btn .look-word { display: none; } header.top:has(.wish-pill) .look-btn { width: 44px; padding: 0; justify-content: center; } }
+@media (max-width: 700px) { header.top:has(.wish-pill) .look-btn .look-word { display: none; } header.top:has(.wish-pill) .look-btn { width: 44px; padding: 0; justify-content: center; }
+  header.top:has(.wish-pill) .brand { white-space: normal; } }
+@media (max-width: 340px) { header.top .brand { font-size: .86rem; } }
 footer { background: rgb(255 255 255 / .92); } footer a { color: var(--ink); text-decoration-color: var(--accent-text); } html[data-dark] footer a { color: #eef2f5; }
 
 /* credits sit behind a small "Credits" link (Ryan, 6 Dec: "why is all of this in there?") */
