@@ -1136,7 +1136,7 @@ test('a row an extra copy\'s cut leaves 2 short is offered the same fill cards a
 
 test('a card with X in its cost shows the X, not its mana value alone', async () => {
   const { costWords } = await import('../public/js/swaps.js');
-  assert.equal(costWords({ cmc: 2, card: { mana_cost: '{X}{1}{R}' } }), 'X+2');        // Spiteful Banditry
+  assert.equal(costWords({ cmc: 2, card: { mana_cost: '{X}{R}{R}' } }), 'X+2');        // Spiteful Banditry
   assert.equal(costWords({ cmc: 1, card: { mana_cost: '{X}{X}{R}' } }), '2X+1');       // Devastating Onslaught
   assert.equal(costWords({ cmc: 3, card: { mana_cost: '{1}{R}{W}' } }), '3');
   assert.equal(costWords({ cmc: 0, card: { mana_cost: '{X}' } }), 'X');
@@ -1158,7 +1158,7 @@ test('over size with nothing that stands out: the top Could go card is cut, says
   if (names(r.cuts).includes('Esper Sentinel')) {
     const c = r.cuts.find(x => x.name === 'Esper Sentinel');
     assert.equal(r.after, 10);
-    assert.match(c.why[0], /Press Keep to keep it/);
+    assert.match(c.why[0], /Keep brings it back/);
     const k = swaps({ ...base, keep: [...base.keep, 'Esper Sentinel'] });
     assert.ok(!names(k.cuts).includes('Esper Sentinel'), names(k.cuts).join(', '));
   } else {
@@ -1181,6 +1181,15 @@ test('over size when only weakest-reason cards are left: the top one is cut too,
     assert.equal(r.after, 10, `cuts ${names(r.cuts).join(', ')}; could go ${r.couldGo.map(x => x.name).join(', ')}`);
     const c = r.cuts.find(x => x.name === 'Esper Sentinel');
     assert.ok(c, names(r.cuts).join(', '));
-    assert.match(c.why[0], /Press Keep to keep it and pick another\./);
+    assert.match(c.why[0], /Keep brings it back\./);
   } finally { CARD_MAP.delete('esper sentinel'); }
+});
+
+test('after Skip empties a row, the line names the rows that still have cards and the one that has none', () => {
+  const base = { target: 8, identity: ['R', 'W'], avg: ['5 Mountain', '1 Lightning Bolt', '1 Chaos Warp', '1 Path to Exile'],
+    pool: [played('Chaos Warp', 0.5, 0.1), played('Path to Exile', 0.5, 0.1)],
+    main: ['5 Mountain', '2 Lightning Bolt', '1 Sol Ring', '1 Mind Stone'], keep: ['Sol Ring', 'Mind Stone'] };
+  const r = swaps({ ...base, skip: ['Chaos Warp', 'Path to Exile'] });
+  const line = leftoverLines(r).join(' ');
+  assert.doesNotMatch(line, /Cards that would fill (?:it|them) are below/, line);
 });
