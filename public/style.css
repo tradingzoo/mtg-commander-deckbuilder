@@ -1409,17 +1409,17 @@ html[data-dark] header.top .brand, html[data-dark] nav.links a { color: var(--in
 
 /* round 4: Magic lands (real basic land art, 1920 on every screen: enlarged card art, not true 4K); "My commander's lands" resolves to one of these */
 :root {
-  --img-mtg-plains-sunvale: image-set(url(/img/mtg/plains-sunvale-1920.avif) type("image/avif"), url(/img/mtg/plains-sunvale-1920.webp) type("image/webp"));
+  --img-mtg-plains-sunvale: image-set(url(/img/mtg/plains-sunvale-1920.avif) type("image/avif") 1x, url(/img/mtg/plains-sunvale-hd.avif) type("image/avif") 2x, url(/img/mtg/plains-sunvale-1920.webp) type("image/webp") 1x, url(/img/mtg/plains-sunvale-hd.webp) type("image/webp") 2x);
   --img-mtg-plains-goldplain: image-set(url(/img/mtg/plains-goldplain-1920.avif) type("image/avif"), url(/img/mtg/plains-goldplain-1920.webp) type("image/webp"));
   --img-mtg-island-skyfall: image-set(url(/img/mtg/island-skyfall-1920.avif) type("image/avif"), url(/img/mtg/island-skyfall-1920.webp) type("image/webp"));
   --img-mtg-island-cascade: image-set(url(/img/mtg/island-cascade-1920.avif) type("image/avif"), url(/img/mtg/island-cascade-1920.webp) type("image/webp"));
   --img-mtg-island-maelstrom: image-set(url(/img/mtg/island-maelstrom-1920.avif) type("image/avif"), url(/img/mtg/island-maelstrom-1920.webp) type("image/webp"));
   --img-mtg-swamp-mire: image-set(url(/img/mtg/swamp-mire-1920.avif) type("image/avif"), url(/img/mtg/swamp-mire-1920.webp) type("image/webp"));
-  --img-mtg-swamp-ruins: image-set(url(/img/mtg/swamp-ruins-1920.avif) type("image/avif"), url(/img/mtg/swamp-ruins-1920.webp) type("image/webp"));
+  --img-mtg-swamp-ruins: image-set(url(/img/mtg/swamp-ruins-1920.avif) type("image/avif") 1x, url(/img/mtg/swamp-ruins-hd.avif) type("image/avif") 2x, url(/img/mtg/swamp-ruins-1920.webp) type("image/webp") 1x, url(/img/mtg/swamp-ruins-hd.webp) type("image/webp") 2x);
   --img-mtg-mountain-spire: image-set(url(/img/mtg/mountain-spire-1920.avif) type("image/avif"), url(/img/mtg/mountain-spire-1920.webp) type("image/webp"));
-  --img-mtg-mountain-forge: image-set(url(/img/mtg/mountain-forge-1920.avif) type("image/avif"), url(/img/mtg/mountain-forge-1920.webp) type("image/webp"));
+  --img-mtg-mountain-forge: image-set(url(/img/mtg/mountain-forge-1920.avif) type("image/avif") 1x, url(/img/mtg/mountain-forge-hd.avif) type("image/avif") 2x, url(/img/mtg/mountain-forge-1920.webp) type("image/webp") 1x, url(/img/mtg/mountain-forge-hd.webp) type("image/webp") 2x);
   --img-mtg-forest-elder: image-set(url(/img/mtg/forest-elder-1920.avif) type("image/avif"), url(/img/mtg/forest-elder-1920.webp) type("image/webp"));
-  --img-mtg-forest-heart: image-set(url(/img/mtg/forest-heart-1920.avif) type("image/avif"), url(/img/mtg/forest-heart-1920.webp) type("image/webp"));
+  --img-mtg-forest-heart: image-set(url(/img/mtg/forest-heart-1920.avif) type("image/avif") 1x, url(/img/mtg/forest-heart-hd.avif) type("image/avif") 2x, url(/img/mtg/forest-heart-1920.webp) type("image/webp") 1x, url(/img/mtg/forest-heart-hd.webp) type("image/webp") 2x);
   --img-mtg-forest-mist: image-set(url(/img/mtg/forest-mist-1920.avif) type("image/avif"), url(/img/mtg/forest-mist-1920.webp) type("image/webp"));
 }
 html[data-bg="mtg-plains-sunvale"] { --bg-photo: var(--img-mtg-plains-sunvale); }

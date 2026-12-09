@@ -215,12 +215,13 @@ test('Sealed/Deals pages: type groups, search and the deals cut-off', async () =
   assert.deepEqual(pick(offers, { kind: 'box' }).map(o => o.title[0]), ['C']);
 });
 
-test('finder pages stay separate: no links into the deckbuilder', async () => {
+test('finder pages: one Decks link back to the last commander, no other deckbuilder links', async () => {
   const { readFile } = await import('node:fs/promises');
   for (const f of ['find.html', 'find-sealed.html', 'find-deals.html']) {
     const html = await readFile(new URL(`../public/${f}`, import.meta.url), 'utf8');
     const links = [...html.matchAll(/href="(\/[^"]*)"/g)].map(m => m[1]).filter(h => !/^\/(find[\w-]*\.(html|webmanifest)|style\.css|icons\/)/.test(h));
-    assert.deepEqual(links, [], `${f} links to ${links.join(', ')}`);
+    assert.deepEqual(links, ['/?deck=last'], `${f} links to ${links.join(', ')}`);
+    assert.match(html, /<a href="\/\?deck=last" class="ftab-decks">Decks<\/a>/);
     assert.match(html, /href="\/find-deals\.html"/);
   }
 });

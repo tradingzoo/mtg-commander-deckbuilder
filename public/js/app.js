@@ -1296,6 +1296,11 @@ if (last) {
   $('#bracket').value = last.bracket || '';
   $('#budget').value = last.budget || '';
 }
+// The finder's Decks tab opens /?deck=last: show the last commander's deck again.
+if (/[?&]deck=last(&|$)/.test(location.search)) {
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (last?.input) $('#search').requestSubmit();
+}
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});

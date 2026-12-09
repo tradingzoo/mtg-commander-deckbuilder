@@ -310,6 +310,8 @@
      different and all magic theme". In the app look each of these pages has its own Magic land art (blue ruins, red forge,
      green heartwood, gold plains); a background picked in the Theme panel on one of them is kept for that page only. */
   var PAGE_BG = { deck: 'mtg-swamp-ruins', find: 'mtg-mountain-forge', sealed: 'mtg-forest-heart', deals: 'mtg-plains-sunvale' };
+  var PAGE_DIM = { 'mtg-swamp-ruins': .8, 'mtg-mountain-forge': .8, 'mtg-forest-heart': .58, 'mtg-plains-sunvale': .5 };
+  var HD_ART = { 'mtg-swamp-ruins': 1, 'mtg-mountain-forge': 1, 'mtg-forest-heart': 1, 'mtg-plains-sunvale': 1 };
   function pageKey() {
     var p = location.pathname;
     if (p === '/' || /\/index\.html$/.test(p)) return 'deck';
@@ -344,7 +346,9 @@
   }
   function bgUrl(k, kind) {
     var big = (win.devicePixelRatio || 1) >= 2 ? '-3840.webp' : '-1920.webp';      /* dense phones get the true 4K file */
-    if (/^mtg-/.test(k)) return '/img/mtg/' + k.slice(4) + (kind === 'depth' ? '-depth.webp' : '-1920.webp');
+    /* the four page backgrounds also come in a 2400 px "-hd" file (cleaned card scan, AI-upscaled 4x) for dense screens */
+    var hd = (win.devicePixelRatio || 1) >= 2 || (win.innerWidth || 0) > 1600;
+    if (/^mtg-/.test(k)) return '/img/mtg/' + k.slice(4) + (kind === 'depth' ? '-depth.webp' : hd && HD_ART[k] ? '-hd.webp' : '-1920.webp');
     if (/^m-/.test(k)) return '/img/land/' + k + (kind === 'depth' ? '-depth.webp' : big);
     if (kind === 'depth' || /^(wash|sky|sage|sand|grid|linen|plain)$/.test(k)) return '';
     return '/img/land/' + k + big;
@@ -397,7 +401,11 @@
     if (dep) root.setAttribute('data-bg-depth', dep); else root.removeAttribute('data-bg-depth');
     root.setAttribute('data-bg-tone', isDark ? 'dark' : 'light');
     /* the commander's lands always sit in dark glass: a light artwork gets a dusk grade */
-    if (duskArt && DARK_BG.indexOf(rb) < 0) root.style.setProperty('--bg-grade', 'brightness(.62) contrast(1.06) saturate(.9)'); else root.style.removeProperty('--bg-grade');
+    /* the page backgrounds (deck, finder, sealed, deals) sit behind white words: the bright arts get toned down (the moving
+       background layer takes the same grade, see app-fx.css .afx-living) */
+    var pg = pageBgOn() ? PAGE_DIM[rb] : 0;
+    if (pg) root.style.setProperty('--bg-grade', 'brightness(' + pg + ') contrast(1.05) saturate(.95)');
+    else if (duskArt && DARK_BG.indexOf(rb) < 0) root.style.setProperty('--bg-grade', 'brightness(.62) contrast(1.06) saturate(.9)'); else root.style.removeProperty('--bg-grade');
     credit(rb);
     root.setAttribute('data-blend', state.blend || 'photo');
     var cv = colours();

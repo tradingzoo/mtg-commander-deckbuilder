@@ -216,7 +216,7 @@ html[data-dark] .afx-load-list li[data-state="done"] .afx-load-ic::after { borde
 
 /* ---------- 4. living background: a fixed WebGL layer over the page's still background (html::before), under everything else ---------- */
 .afx-living { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .6s ease;
-  filter: var(--photo-filter, none); }
+  filter: var(--photo-filter, saturate(1)) var(--bg-grade, saturate(1)); } /* the page backgrounds' dim grade too (theme.js PAGE_DIM) */
 @media (prefers-reduced-motion: reduce) { .afx-living { display: none; } }
 html[data-motion="calm"] .afx-living { display: none; }
 /* the 4K video background on computers (js/app-fx.js bgVideo): placed like the still picture, fades in once it plays */
