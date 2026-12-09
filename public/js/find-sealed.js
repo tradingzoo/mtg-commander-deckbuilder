@@ -101,7 +101,7 @@ export function storeText(s, now = Date.now()) {
   if (s.linkOnly) return { right: 'Blocks checks · tap to browse', note: '' };
   const count = `${s.count} in stock${s.preorders ? ` + ${s.preorders} pre-order${s.preorders === 1 ? '' : 's'}` : ''}`;
   if (s.ok) return { right: count, note: '' };
-  if (s.savedAt) return { right: `${count} · checked ${agoText(s.savedAt, now)}`, note: `${s.error || "Didn't answer"} just now, so this is its last list` };
+  if (s.savedAt) return { right: count, note: `List from ${agoText(s.savedAt, now)}: ${(s.error || "didn't answer").replace(/^./, c => c.toLowerCase())} just now` };
   return { right: s.error || "Couldn't check", note: '' };
 }
 

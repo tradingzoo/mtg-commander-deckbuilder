@@ -76,7 +76,7 @@ test('Sealed: a shop that refuses both ways says so with its code, and the page 
   const { body, headers } = await call();
   for (const id of shopifyIds) {
     const s = body.stores.find(x => x.id === id);
-    assert.deepEqual([s.ok, s.count, s.error, s.savedAt], [false, null, 'Refused (HTTP 430)', undefined], id);
+    assert.deepEqual([s.ok, s.count, s.error, s.savedAt], [false, null, 'Shop refused (430)', undefined], id);
     assert.equal(titlesOf(body, id).length, 0);
   }
   assert.match(headers['cache-control'], /s-maxage=900\b/);
@@ -90,7 +90,7 @@ test('Sealed: a shop that stops answering keeps its last good list, marked with 
   for (const id of shopifyIds) {
     const was = first.stores.find(x => x.id === id), s = body.stores.find(x => x.id === id);
     assert.equal(s.ok, false, id);
-    assert.equal(s.error, 'Refused (HTTP 430)');
+    assert.equal(s.error, 'Shop refused (430)');
     // The first run's time (it starts the clock when it starts reading the shops).
     assert.ok(Date.parse(s.savedAt) <= Date.parse(first.checked) && Date.parse(first.checked) - Date.parse(s.savedAt) < 5000, id);
     assert.equal(s.count, was.count, id);
@@ -120,8 +120,8 @@ test('Sealed: the gap between one shop\'s requests is kept', async () => {
 });
 
 test('failText: the shop\'s own answer code is shown', () => {
-  assert.equal(failText(new Error('list: HTTP 430; pages: HTTP 403')), 'Refused (HTTP 430)');
-  assert.equal(failText(new Error('HTTP 429')), 'Busy (HTTP 429), try later');
+  assert.equal(failText(new Error('list: HTTP 430; pages: HTTP 403')), 'Shop refused (430)');
+  assert.equal(failText(new Error('HTTP 429')), 'Shop busy (429)');
   assert.equal(failText(Object.assign(new Error('x'), { name: 'AbortError' })), 'Timed out');
   assert.equal(failText(new Error('no product data on the page')), 'Could not read the store page');
 });
@@ -137,8 +137,8 @@ test('agoText and storeText: a last good list says how old it is and why', () =>
   assert.equal(agoText('2026-12-09T07:00:00Z', NOW), '3 h ago');
   assert.equal(agoText('2026-12-06T10:00:00Z', NOW), '3 days ago');
   assert.deepEqual(storeText(store('a', { count: 48 }), NOW), { right: '48 in stock', note: '' });
-  assert.deepEqual(storeText(store('a', { ok: false, count: 48, preorders: 2, savedAt: '2026-12-09T07:00:00Z', error: 'Refused (HTTP 430)' }), NOW),
-    { right: '48 in stock + 2 pre-orders · checked 3 h ago', note: 'Refused (HTTP 430) just now, so this is its last list' });
+  assert.deepEqual(storeText(store('a', { ok: false, count: 48, preorders: 2, savedAt: '2026-12-09T07:00:00Z', error: 'Shop refused (430)' }), NOW),
+    { right: '48 in stock + 2 pre-orders', note: 'List from 3 h ago: shop refused (430) just now' });
   assert.deepEqual(storeText(store('a', { ok: false, count: null, error: 'Timed out' }), NOW), { right: 'Timed out', note: '' });
   assert.deepEqual(storeText(store('a', { linkOnly: true }), NOW), { right: 'Blocks checks · tap to browse', note: '' });
 });
@@ -151,10 +151,10 @@ test('mergeSaved: the browser fills in a shop the server has no list for, and sa
   assert.equal(r1.saved.th.bb.offers.length, 2);
   // Later, Big Bear refuses and this server has nothing saved: the browser's copy is shown, marked.
   const day2 = { region: 'th', checked: '2026-12-09T09:00:00Z', offers: [offer('p9', 'A2')],
-    stores: [store('p9'), store('bb', { ok: false, count: null, error: 'Refused (HTTP 430)' }), store('mm', { linkOnly: true })] };
+    stores: [store('p9'), store('bb', { ok: false, count: null, error: 'Shop refused (430)' }), store('mm', { linkOnly: true })] };
   const r2 = mergeSaved(day2, r1.saved, NOW);
   const bb = r2.data.stores.find(s => s.id === 'bb');
-  assert.deepEqual([bb.ok, bb.count, bb.savedAt, bb.error], [false, 2, '2026-12-09T06:00:00Z', 'Refused (HTTP 430)']);
+  assert.deepEqual([bb.ok, bb.count, bb.savedAt, bb.error], [false, 2, '2026-12-09T06:00:00Z', 'Shop refused (430)']);
   assert.deepEqual(r2.data.offers.map(o => [o.title, o.savedAt]), [['A2', undefined], ['B', '2026-12-09T06:00:00Z'], ['C', '2026-12-09T06:00:00Z']]);
   assert.equal(r2.saved.th.p9.offers[0].title, 'A2'); // fresh list replaced the old one
   assert.equal(r2.saved.th.bb.at, '2026-12-09T06:00:00Z'); // kept, not overwritten by the failure

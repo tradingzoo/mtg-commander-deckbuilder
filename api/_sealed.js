@@ -569,12 +569,12 @@ function withDeadline(promise, ms) {
   return Promise.race([promise, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('deadline'), { name: 'AbortError' })), ms); })])
     .finally(() => clearTimeout(t));
 }
-// What the page says when a shop didn't answer. The shop's own answer code is kept: "refused (HTTP 430)".
+// What the page says when a shop didn't answer. The shop's own answer code is kept: "Shop refused (430)".
 export function failText(e) {
   if (e?.name === 'AbortError') return 'Timed out';
   const code = (String(e?.message || '').match(/HTTP (\d{3})/) || [])[1];
-  if (code === '429') return 'Busy (HTTP 429), try later';
-  return code ? `Refused (HTTP ${code})` : 'Could not read the store page';
+  if (code === '429') return 'Shop busy (429)';
+  return code ? `Shop refused (${code})` : 'Could not read the store page';
 }
 
 // The whole catalogue: every store's in-stock sealed MTG with a reference price where we can find one.
