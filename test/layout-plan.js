@@ -150,7 +150,7 @@ try {
       } catch (e) { fails.push(`${tag} down: ${e.message.split('\n')[0]}`); }
       await f.close();
 
-      // "Compare against all decks instead" goes back to all decks, and the next import of the same list switches again.
+      // "Compare against all decks instead" goes back to all decks, says the list leans on Goblins, and a new import keeps all decks.
       const g = await browser.newPage({ viewport: { width: w, height: h } });
       g.on('pageerror', e => fails.push(`${tag} back: script error: ${e.message}`));
       try {
@@ -161,6 +161,15 @@ try {
           .catch(() => fails.push(`${tag} back: "Compare against all decks instead" did not go back to all decks`));
         await g.waitForTimeout(600);
         if (await g.locator('#planAll').count()) fails.push(`${tag} back: the plan still offers to go back after going back`);
+        if (!/leans on Goblins/.test(await g.textContent('#planBody'))) fails.push(`${tag} back: on all decks the plan does not say the list leans on Goblins`);
+        // The same list imported again keeps the player's choice of all decks: no switch back.
+        const before = [];
+        g.on('request', r => { if (/\/api\/edhrec\?.*theme=/.test(r.url())) before.push(r.url()); });
+        await importLink(g, GOBLINS);
+        await g.waitForTimeout(600);
+        if (before.length) fails.push(`${tag} back: a new import switched back to Goblins after the player chose all decks`);
+        const chip3 = await g.evaluate(() => document.querySelector('#dirChips [aria-pressed="true"]')?.dataset.theme);
+        if (chip3 !== '') fails.push(`${tag} back: the page is on "${chip3}", not all decks, after a new import`);
       } catch (e) { fails.push(`${tag} back: ${e.message.split('\n')[0]}`); }
       await g.close();
     }

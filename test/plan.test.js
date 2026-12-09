@@ -12,7 +12,7 @@ import { suggestSwaps } from '../public/js/swaps.js';
 import { deckToText } from '../public/js/deck-import.js';
 import {
   counter, deckDirections, pickDirection, planGems, blocks, watchLine, testPlan, newList, firstSentence, shortWhy,
-  directionLine, planText, shareText, LEAD, MIN_CARDS, MIN_DECKS, BLOCK, GAMES, WHY_MAX,
+  directionLine, planText, shareText, gapSummary, gemLine, LEAD, MIN_CARDS, MIN_DECKS, BLOCK, GAMES, WHY_MAX,
 } from '../public/js/plan.js';
 
 const asSlim = (c) => { const { expect, ...card } = c; return slim(card.card_faces ? (({ oracle_text, ...r }) => r)(card) : card); };
@@ -212,4 +212,23 @@ test('suggestSwaps: every cut made for an add names it (forAdd); a cut for size 
   const text = planText({ title: 'Test', direction: 'x', cuts: b.now.cuts.map(c => ({ ...c, why: shortWhy(c) })), adds: b.now.adds.map(a => ({ ...a, why: shortWhy(a) })), gems: [], test: testPlan(r) });
   assert.match(text, /^Deck plan: Test\n\nDirection\nx\n\nCut\n- /);
   assert.match(text, /\nTest plan\n/);
+});
+
+test('directionLine: a clear lead while the page is on all decks says so (never "no direction stands out")', () => {
+  const choice = pickDirection([{ ...d('goblins', 34, 3444), value: 'Goblins' }, { ...d('tokens', 12), value: 'Tokens' }]);
+  const line = directionLine({ choice, dirs: [], decks: 9000 });
+  assert.equal(line, 'Your list leans on Goblins (34 cards), but this compares against all 9,000 decks. Pick Goblins in Directions to measure against it.');
+  assert.doesNotMatch(line, /No one direction/);
+});
+
+test('gapSummary: the rows 2 or more off, in the bars\' words', () => {
+  assert.equal(gapSummary({ gaps: { short: [{ key: 'Board wipes', mine: 3, avg: 5 }], over: [{ key: 'Artifact', mine: 19, avg: 15 }] } }),
+    'Short: Board wipes 3 (average 5). Over: Artifacts 19 (average 15).');
+  assert.match(gapSummary({ gaps: { short: [], over: [] } }), /^No role, card type or land count/);
+});
+
+test('gemLine: what the card itself does, reminder text left out, after its interactive tags', () => {
+  const g = { tags: ['Answers threats'], card: card('Chaos Warp') };
+  assert.equal(gemLine(g), 'Makes games more interactive: answers threats. "The owner of target permanent shuffles it into their library, then reveals the top card of their library."');
+  assert.equal(gemLine({ tags: [], card: card('Thought Vessel') }), '"You have no maximum hand size."');
 });

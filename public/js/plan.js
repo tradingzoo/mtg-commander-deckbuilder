@@ -127,7 +127,7 @@ const WATCH = {
   'Board wipes': 'when you cast it, were you behind on board, and did it leave you ahead?',
   Counterspells: 'did you leave mana up for it, and was what it stopped worth that?',
   Tutors: 'what did it find, and did that card win or save a game?',
-  Land: 'did you hit a land drop every turn up to turn 4?',
+  Land: 'did it give you the colour you needed on time, and did you hit a land drop every turn up to turn 4?',
 };
 export function watchLine(add, { plan = null, theme = null } = {}) {
   const name = String(add.name).split(' // ')[0];
@@ -141,6 +141,28 @@ export function watchLine(add, { plan = null, theme = null } = {}) {
   if (own) return `${name}: did it work with your ${own.value} cards, or sit waiting for them?`;
   if (add.type === 'Creature') return `${name}: did it stick on the board and do its job before it died?`;
   return `${name}: did it do something on its own the turn you played it?`;
+}
+
+// What the list is short of and over on against the average it is measured against: the rows 2 or more off.
+//   "Short: Board wipes 3 (average 5), Lands 34 (average 36). Over: Artifacts 19 (average 15)."
+export function gapSummary(result) {
+  const g = result?.gaps || {};
+  const part = (rows) => rows.map(r => `${LABELS[r.key] || r.key} ${r.mine} (average ${r.avg})`).join(', ');
+  const out = [];
+  if (g.short?.length) out.push(`Short: ${part(g.short)}.`);
+  if (g.over?.length) out.push(`Over: ${part(g.over)}.`);
+  return out.length ? out.join(' ') : 'No role, card type or land count is 2 or more off the average.';
+}
+
+// A gem in a line: why it makes games more interactive (if it does), then its own words, first sentence, reminder text
+// left out ("Gimli's Reckless Might": what the card itself does, not only a tag every gem shares).
+export function gemLine(g) {
+  const c = g.card || {};
+  const text = String(c.oracle_text || c.card_faces?.[0]?.oracle_text || '').replace(/\s*\([^)]*\)/g, '').split('\n').map(x => x.trim()).filter(Boolean);
+  let quote = text.length ? firstSentence(text[0]) : '';
+  if (quote.length > 140) quote = `${quote.slice(0, 137).replace(/\s+\S*$/, '')}…`;
+  const tags = (g.tags || []).length ? `Makes games more interactive: ${g.tags.join(', ').toLowerCase()}.` : '';
+  return [tags, quote ? `"${quote.replace(/^"|"$/g, '')}"` : (c.type_line || '')].filter(Boolean).join(' ');
 }
 
 // The test plan for the first block: lock, what to watch, and the rule for the end of the block.
@@ -244,6 +266,9 @@ export function directionLine({ choice, dirs = [], theme = null, auto = false, d
       : `You picked ${theme.value}: everything here is measured against those ${num(decks)} decks.${count}`;
   }
   if (choice?.why === 'close') return `Your list runs ${choice.dirs.map(d => `${d.value} (${d.cards})`).join(' and ')} about evenly, so this compares against all ${num(decks)} decks. Pick one in Directions to measure against it.`;
+  // A clear lead while the page is on all decks: the player chose all decks, or the list was pasted rather than
+  // imported. Say so; never "no direction stands out".
+  if (choice?.pick) return `Your list leans on ${choice.pick.value} (${plural(choice.pick.cards, 'card')}), but this compares against all ${num(decks)} decks. Pick ${choice.pick.value} in Directions to measure against it.`;
   if (choice?.why === 'small') return `Your list leans on ${choice.lead.value} (${choice.lead.cards} cards), but EDHREC has only ${plural(choice.lead.count, 'deck')} built that way, too few to compare against, so this uses all ${num(decks)} decks.`;
   return `No one direction stands out in your list, so this compares against all ${num(decks)} decks.${uses ? ` ${uses}` : ''}`;
 }
@@ -252,6 +277,7 @@ export function directionLine({ choice, dirs = [], theme = null, auto = false, d
 export function planText(p) {
   const out = [`Deck plan: ${p.title}`, '', 'Direction', p.direction, ''];
   const sect = (head, items, line) => { if (items.length) out.push(head, ...items.map(line), ''); };
+  if (p.gaps) out.push('Against the average', p.gaps, '');
   sect('Cut', p.cuts, (c) => `- ${c.qty > 1 ? `${c.qty} ` : ''}${c.name}: ${c.why}`);
   sect('Add', p.adds, (a) => `- ${a.qty > 1 ? `${a.qty} ` : ''}${a.name}: ${a.why}`);
   if (!p.cuts.length && !p.adds.length) out.push('Cuts and adds', p.quiet || 'Nothing to cut or add.', '');

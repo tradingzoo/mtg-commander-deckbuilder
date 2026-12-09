@@ -10,7 +10,7 @@
 //   deck:search-end app.js, after each search: { ok }
 import { deckToText } from './deck-import.js';
 import { swapKey, quietLine, leftoverLines } from './swaps.js';
-import { deckDirections, pickDirection, planGems, testPlan, newList, shortWhy, directionLine, planText, shareText, MAX_SHOWN } from './plan.js';
+import { deckDirections, pickDirection, planGems, testPlan, newList, shortWhy, directionLine, planText, shareText, gemLine, gapSummary, MAX_SHOWN } from './plan.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,6 +25,18 @@ const body = $('#planBody');
 // The direction this block switched to, per commander, so a later visit never mistakes it for the player's own pick.
 const AUTO_KEY = 'plan:auto';
 const autoTheme = (slug) => { const a = store.get(AUTO_KEY); return a && a.cmdr === slug ? a.theme : null; };
+// The direction the player last chose by hand for a commander (a chip, the cut and add picker, "Compare against all
+// decks instead"): a theme slug, '' for all decks, or undefined when they never chose. An import never overrides it.
+const PICK_KEY = 'plan:pick';
+const playerPick = (slug) => { const m = store.get(PICK_KEY); return m && typeof m === 'object' && slug in m ? m[slug] : undefined; };
+function remember(slug, theme) {
+  if (!slug) return;
+  const m = store.get(PICK_KEY);
+  const next = m && typeof m === 'object' ? m : {};
+  next[slug] = theme || '';
+  store.set(PICK_KEY, next);
+  store.del(AUTO_KEY);
+}
 
 let armed = null;     // the one-tap run under way: { keys, title, site, url, step, switched, expect }
 let shown = null;     // the deck the plan on screen describes: { title, site, url } (kept across Keep/Skip and direction changes)
@@ -45,18 +57,15 @@ function sameDeck(a, b) {
 const STEPS = ['Read the deck', 'Compare it with the average', 'Find its direction', 'Work out cuts and adds'];
 function drawSteps(at, note = '') {
   box.hidden = false;
-  $('#planLink').hidden = false;
   body.innerHTML = `<ol class="plan-steps">${STEPS.map((s, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${esc(s)}${i < at ? '<span class="sr"> (done)</span>' : i === at ? '<span class="sr"> (working)</span>' : ''}</li>`).join('')}</ol>
     ${note ? `<p class="status" role="status">${esc(note)}</p>` : ''}`;
 }
 function drawMessage(text, isError = true) {
   box.hidden = false;
-  $('#planLink').hidden = false;
   body.innerHTML = `<p class="status${isError ? ' error' : ''}" role="status">${esc(text)}</p>`;
 }
 function hide() {
   box.hidden = true;
-  $('#planLink').hidden = true;
   body.innerHTML = '';
   plan = null;
 }
@@ -88,9 +97,10 @@ function build(detail, note) {
     total: { cuts: result.cutQty, adds: result.addQty },
     // With no swap, the cut and add block's own words for why (never a line of this block's making).
     quiet: !result.cuts.length && !result.adds.length ? (quietLine(result) || leftoverLines(result)[0] || '') : '',
-    gems: gemList.map(g => ({ name: g.name, tags: g.tags, card: g.card, share: g.share, fromAll: g.fromAll })),
+    gems: gemList.map(g => ({ name: g.name, tags: g.tags, card: g.card, share: g.share, fromAll: g.fromAll, line: gemLine(g) })),
+    gaps: gapSummary(result),
     test,
-    listText: deckToText({ commanders: cmdrs, main: list }),
+    listText: deckToText({ commanders: cmdrs, main: list, side: deck.side || [] }),
     listCount: list.reduce((n, e) => n + e.qty, 0),
   };
 }
@@ -109,7 +119,6 @@ function rows(items, kind) {
 function draw(p) {
   plan = p;
   box.hidden = false;
-  $('#planLink').hidden = false;
   const swaps = p.cuts.length || p.adds.length;
   const back = p.auto ? '<button type="button" class="linkbtn" id="planAll">Compare against all decks instead</button>' : '';
   const next = p.test.blocks.later.pairs;
@@ -134,6 +143,7 @@ function draw(p) {
       </section>
       <section class="plan-part plan-swaps" aria-labelledby="planSwapsH">
         <h3 id="planSwapsH"><span class="plan-n" aria-hidden="true">2</span>${swaps ? 'Cut and add, this block' : 'Cut and add'}</h3>
+        <p class="plan-gaps">${esc(p.gaps)}</p>
         ${swaps ? `${p.cuts.length ? `<h4>Cut <span class="plan-q">${p.cuts.reduce((n, c) => n + c.qty, 0)}</span></h4>${rows(p.cuts, 'cut')}` : ''}
           ${p.adds.length ? `<h4>Add <span class="plan-q">${p.adds.reduce((n, c) => n + c.qty, 0)}</span></h4>${rows(p.adds, 'add')}` : ''}
           ${next ? `<p class="note">${next} more swap${next === 1 ? '' : 's'} wait for the next block of games.</p>` : ''}`
@@ -142,7 +152,7 @@ function draw(p) {
       </section>
       <section class="plan-part plan-gems" aria-labelledby="planGemsH">
         <h3 id="planGemsH"><span class="plan-n" aria-hidden="true">3</span>Hidden gems to try</h3>
-        ${p.gems.length ? `<ul class="plan-rows gem">${p.gems.map(g => `<li>${pic(g.card)}<div><b>${esc(g.name)}</b><p>${esc(g.tags.length ? `Makes games more interactive: ${g.tags.join(', ').toLowerCase()}.` : (g.card?.type_line || ''))} In ${shareText(g.share)} of ${esc(p.theme && !g.fromAll ? `${p.theme.value} ` : '')}decks.</p></div></li>`).join('')}</ul>
+        ${p.gems.length ? `<ul class="plan-rows gem">${p.gems.map(g => `<li>${pic(g.card)}<div><b>${esc(g.name)}</b><p>${esc(g.line)} In ${shareText(g.share)} of ${esc(p.theme && !g.fromAll ? `${p.theme.value} ` : '')}decks.</p></div></li>`).join('')}</ul>
           <p class="note">Not part of the swaps: try one in the next block in place of a card that did nothing.</p>`
           : '<p>No lesser-played card for this direction is left that your list does not run already.</p>'}
         <p class="plan-links"><a href="#gems">All hidden gems</a></p>
@@ -165,6 +175,7 @@ function scrollToPlan() {
 document.addEventListener('deck:imported', (e) => {
   const d = e.detail || {};
   armed = { keys: keysOf(d.main), title: d.title, site: d.site, url: d.url, switched: false, expect: undefined };
+  window.cdbPlanRun = true;
   shown = { keys: armed.keys, title: d.title, site: d.site, url: d.url };
   drawSteps(1);
 });
@@ -172,6 +183,7 @@ document.addEventListener('deck:imported', (e) => {
 document.addEventListener('deck:plan-fail', (e) => {
   if (!armed) return;
   armed = null;
+  window.cdbPlanRun = false;
   drawMessage(`The deck was read, but Compare did not finish: ${e.detail?.message || 'try again'}`);
 });
 
@@ -197,39 +209,64 @@ document.addEventListener('cdb:swaps', (e) => {
     const { data, deck, cards, commanders } = d;
     const themes = Array.isArray(data.themes) ? data.themes : [];
     const auto = autoTheme(data.slug);
-    const picked = !!data.theme && data.theme !== auto;
+    const pref = playerPick(data.slug);
+    // The player's own choice wins: one made by hand (all decks included), else a direction on screen this block did
+    // not pick (an EDHREC link, an earlier visit).
+    const picked = pref !== undefined || (!!data.theme && data.theme !== auto);
     const dirs = deckDirections({ themes, main: deck.main, cards, commanders });
     const choice = pickDirection(dirs, { picked });
     armed.switched = true;
-    // The list's own direction, or back to all decks when an earlier deck's switch is still on screen.
-    const want = choice.pick ? choice.pick.slug : picked ? data.theme : null;
+    // The list's own direction, the player's choice, or back to all decks when an earlier deck's switch is on screen.
+    const own = pref !== undefined ? (pref && themes.some(x => x.slug === pref) ? pref : null) : data.theme;
+    const want = choice.pick ? choice.pick.slug : picked ? own : null;
     if ((want || null) !== (data.theme || null) && typeof window.cdbSetTheme === 'function') {
       armed.expect = want;
-      if (want) store.set(AUTO_KEY, { cmdr: data.slug, theme: want }); else store.del(AUTO_KEY);
+      // Only a switch to the list's own direction is this block's; one back to the player's own choice is theirs.
+      if (choice.pick) store.set(AUTO_KEY, { cmdr: data.slug, theme: want }); else store.del(AUTO_KEY);
       if (window.cdbSetTheme(want)) {
-        drawSteps(2, want ? `Your list is built around ${choice.pick.value}: comparing it against ${Number(choice.pick.count).toLocaleString('en-US')} ${choice.pick.value} decks…` : 'Comparing against all decks…');
+        drawSteps(2, choice.pick ? `Your list is built around ${choice.pick.value}: comparing it against ${Number(choice.pick.count).toLocaleString('en-US')} ${choice.pick.value} decks…`
+          : want ? 'Comparing against the direction you picked…' : 'Comparing against all decks…');
         return;
       }
       // The page was busy and refused the switch: the plan is made against what is on screen, and says so.
       armed.expect = undefined;
-      if (want) store.del(AUTO_KEY);
-      finish(d, want ? 'The page was busy, so this compares against all decks. Pick the direction in Directions to measure against it.' : '');
+      if (choice.pick) store.del(AUTO_KEY);
+      finish(d, want ? 'The page was busy, so this compares against the decks on screen. Pick the direction in Directions to measure against it.' : '');
       return;
     }
   }
   finish(d);
 });
 
+let drawnTheme;     // the direction the plan on screen was made against
 function finish(d, note = '') {
   const run = armed;
   armed = null;
+  window.cdbPlanRun = false;
+  const moved = !run && plan && drawnTheme !== undefined && (d.data?.theme || null) !== drawnTheme;
+  drawnTheme = d.data?.theme || null;
   try {
     draw(build(d, note));
   } catch (err) {
     drawMessage(`The plan could not be put together: ${err.message}`);
   }
   if (run) scrollToPlan();
+  else if (moved) cue();
 }
+
+// The direction changed somewhere else on the page (a chip, the cut and add picker) and the plan, above, redrew: a short
+// note says so when the plan is out of view (first look 1: "the plan changes off-screen with no sign").
+let cueTimer = 0;
+function cue() {
+  const t = $('#planToast');
+  if (!t || box.hidden) return;
+  const r = box.getBoundingClientRect();
+  if (r.bottom > 80 && r.top < innerHeight - 80) return;
+  t.hidden = false;
+  clearTimeout(cueTimer);
+  cueTimer = setTimeout(() => { t.hidden = true; }, 7000);
+}
+$('#planToast a')?.addEventListener('click', () => { $('#planToast').hidden = true; });
 
 // The direction switch this block asked for failed (EDHREC did not answer): the plan uses the result on screen.
 document.addEventListener('deck:search-end', (e) => {
@@ -239,19 +276,21 @@ document.addEventListener('deck:search-end', (e) => {
   else { armed = null; drawMessage('EDHREC did not answer. Try again in a minute.'); }
 });
 
-// A direction the player picks (a chip, the cut and add picker) is theirs: this block forgets its own switch.
-document.addEventListener('cdb:theme', (e) => {
-  const slug = e.detail?.slug || null;
-  const a = store.get(AUTO_KEY);
-  if (armed && armed.expect !== undefined) return;    // this block's own switch, still under way
-  if (a && a.theme !== slug) store.del(AUTO_KEY);
+// A direction the player picks by hand (a chip, the cut and add picker) is theirs, and is remembered for the commander.
+const cmdrOnScreen = () => last?.data?.slug || '';
+document.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('#dirChips button.chip');
+  if (chip && !chip.disabled) remember(cmdrOnScreen(), chip.dataset.theme || '');
+});
+document.addEventListener('change', (e) => {
+  if (e.target?.id === 'swapsTheme') remember(cmdrOnScreen(), e.target.value || '');
 });
 
 box?.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || !plan) return;
   if (b.id === 'planAll') {
-    store.del(AUTO_KEY);
+    remember(cmdrOnScreen(), '');
     if (typeof window.cdbSetTheme === 'function' && window.cdbSetTheme(null)) $('#planSay').textContent = 'Comparing against all decks…';
     return;
   }
