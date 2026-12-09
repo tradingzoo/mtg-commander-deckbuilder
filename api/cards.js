@@ -16,6 +16,9 @@ export function slim(c) {
     oracle_text,
     cmc: typeof c.cmc === 'number' ? c.cmc : (faces[0]?.cmc ?? 0),
     mana_cost: c.mana_cost ?? faces[0]?.mana_cost ?? '',
+    // A creature's body, front face (Bombur, Gentle Dreamer is a 5/3: its only other line is a drawback).
+    power: c.power ?? faces[0]?.power ?? null,
+    toughness: c.toughness ?? faces[0]?.toughness ?? null,
     color_identity: c.color_identity || [],
     scryfall_uri: c.scryfall_uri || null,
     // Scryfall's small card picture (146 x 204), front face for a two-faced card.

@@ -3,6 +3,7 @@ import {
 } from './classify.js';
 import { BRACKETS, bracketById, bracketSignals } from './brackets.js';
 import { tagLabel, TAGS, bracketWarning } from './combos.js';
+import { showSwaps } from './swaps-view.js';
 import { MAX_LOVED, MAX_PICKS, TIE_WORDS, reasonLine, shortName, playedWithBoth, offColour, colourWords, tieWords, pairLinks, combosFor, pickReason, lesserPicks, PICK_MAX_SHARE, shareLine, tieLabel } from './love.js';
 import { buildCore, moxgateText, moxfieldText, compareLists, GROUPS, isBasic } from './core.js';
 import { readDecks, writeDecks, saveDeck, suggestName, STORE_KEY } from './saved-decks.js';
@@ -81,6 +82,16 @@ function analyze(entries, commanders) {
   s.signals = bracketSignals(entries, cardCache, lookup);
   Object.assign(s.lists, s.signals.lists);
   return s;
+}
+
+// "What to cut, what to add" (swaps-view.js): shown once there is a compared list, hidden until then.
+// It is not awaited, so Compare and a new search show their own result first.
+function swaps() {
+  showSwaps(state.mine && state.mineDeck
+    ? { data: state.commander, avg: state.avg, mine: state.mine, deck: state.mineDeck, cards: cardCache, loadCards, api, note: state.themeNote || '',
+        // With a direction picked: all decks' card numbers (the page already has them), for the tie test.
+        allCards: Array.isArray(state.all?.data?.cards) ? state.all.data.cards : [] }
+    : null);
 }
 
 // ---------- search ----------
@@ -180,11 +191,14 @@ $('#search').addEventListener('submit', async (e) => {
     $('#cross').innerHTML = '';
     setStatus($('#crossStatus'), '');
     // An emptied paste box means that deck is gone: a new search does not keep comparing it.
-    if (!$('#mydeck').value.trim()) { state.mine = null; state.mineEntries = null; setStatus($('#compareStatus'), ''); }
+    if (!$('#mydeck').value.trim()) { state.mine = null; state.mineEntries = null; state.mineDeck = null; setStatus($('#compareStatus'), ''); }
     if (state.mineEntries) state.mine = analyze(state.mineEntries, state.mineOwnCommander ? [] : commandersOf(data, input));
     store.set('last', { input, bracket, budget, theme: state.theme });
 
     render();
+    // A direction EDHREC has no decks for: the cut and add block says so beside its own picker too.
+    state.themeNote = note;
+    swaps();
     if (fromChip) setStatus($('#status'), '');
     // The fallback note goes in the Direction card only, where the page scrolls to.
     setStatus(status, [fromChip ? note : '', missing.length ? `${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : ''].filter(Boolean).join(' '));
@@ -232,11 +246,13 @@ $('#compare').addEventListener('click', async () => {
   try {
     const missing = await loadCards(entries.map(x => x.name));
     state.mineEntries = entries;
+    state.mineDeck = deck;
     // A paste with its own Commander section has already had the commander taken out of the main deck.
     state.mineOwnCommander = deck.commanders.length > 0;
     state.mine = analyze(entries, state.mineOwnCommander ? [] : commandersOf(state.commander));
     render();
     if (state.cross) renderCross();
+    swaps();
     const trimmed = entries.reduce((n, e) => n + e.qty, 0) - state.mine.total;
     setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck, trimmed)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
     $('#table').scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -548,6 +548,223 @@ footer a { color: var(--brand-2); }
 .corediff { display: grid; gap: 1rem; }
 .corediff li { overflow-wrap: anywhere; }
 @media (min-width: 720px) { .corelist { columns: 2; column-gap: 2rem; } .corelist h3 { break-after: avoid; } .corelist li { break-inside: avoid; } .corediff { grid-template-columns: 1fr 1fr; } }
+/* ---------- What to cut, what to add (deckbuilder page) ----------
+   Every rule sits under #swaps or a swap- name, so the finder pages that share this file cannot change.
+   While the block shows, the two sections under it trade shades, so the page keeps alternating.
+   This one block is wider than the page's column: the whole window from 700 px, up to 1180 px from 1100 px. */
+#swaps:not([hidden]) ~ #across { background: var(--surface); }
+#swaps:not([hidden]) ~ #yours { background: none; }
+#swapsLink { white-space: nowrap; }
+@media (max-width: 799px) { #swapsLink { display: none; } } /* the header has room for a fourth link from 800 px */
+/* While the wider block shows, the header lines up with it (the deckbuilder page only: the finder has no #swaps). */
+@media (min-width: 700px) { body:has(#swaps:not([hidden])) header.top .wrap { max-width: none; } }
+@media (min-width: 1100px) { body:has(#swaps:not([hidden])) header.top .wrap { max-width: calc(1180px + 2rem); } }
+#swapsJump a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+#swaps {
+  @media (min-width: 700px) { padding-top: 2rem; > .wrap { max-width: none; } }
+  /* Laptop: up to 1180 px; the swap pictures run full width under the heading, then the numbers across the top and Cut and Add side by side under them. */
+  @media (min-width: 1100px) { > .wrap { max-width: calc(1180px + 2rem); } }
+  .head p.muted { text-wrap: pretty; }
+  /* The commander's art beside the heading, at about its own size so it stays sharp; the words on a plain panel. */
+  .head.swap-art { display: grid; grid-template-columns: minmax(0, 1fr) 96px; grid-template-rows: auto auto 1fr auto; column-gap: .9rem; }
+  .head.swap-art > * { grid-column: 1 / -1; }
+  .head.swap-art > .eyebrow, .head.swap-art > h2 { grid-column: 1; }
+  .swap-banner { grid-column: 2 !important; grid-row: 1 / span 2; align-self: start; width: 100%; height: auto; aspect-ratio: 626 / 457; object-fit: cover; border-radius: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+  .swap-banner[hidden] { display: none; }
+  .swap-credit { margin: 0; font-size: .7rem; color: var(--muted); }
+  /* "Against all decks" or one EDHREC theme (a direction), under Copy. */
+  .swap-theme { display: block; }
+  .swap-theme-note { margin: 0; font-size: .9rem; }
+  .swap-theme select { min-height: 44px; width: 100%; max-width: 26rem; padding: 0 .8rem; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: 600 1rem/1.2 var(--f-body); }
+  .swap-theme select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .swap-credit:empty { display: none; }
+  @media (min-width: 700px) {
+    .head.swap-art { grid-template-columns: minmax(0, 1fr) min(20%, 190px); column-gap: 2rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 1.4rem 1.6rem 1.2rem; }
+    .head.swap-art > * { grid-column: 1; }
+    .head.swap-art > p.muted { align-self: start; }
+    .head.swap-art .swap-banner { grid-row: 1 / span 3; }
+    .head.swap-art .swap-credit { grid-column: 2; grid-row: 4; text-align: right; }
+  }
+  /* The swap as pictures. */
+  .swap-top { display: grid; gap: .85rem; align-content: start; min-width: 0; }
+  .swap-strip { display: flex; flex-direction: column; gap: .7rem; }
+  .swap-side { min-width: 0; }
+  .swap-side-label { font: 600 .74rem/1 var(--f-label); letter-spacing: .12em; text-transform: uppercase; margin-bottom: .5rem; }
+  .swap-side.out .swap-side-label { color: var(--bad); }
+  .swap-side.in .swap-side-label { color: var(--good); }
+  .swap-side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .75rem .6rem; }
+  .swap-side li { flex: 0 0 min(104px, calc((100% - 1.8rem) / 4)); min-width: 0; }
+  .swap-card { display: grid; gap: .4rem; color: var(--ink); text-decoration: none; }
+  /* The front face only ("Sundering Eruption", not "… // Volcanic Fissure"): the full name is in the list below. */
+  .swap-card > span { font-size: .78rem; line-height: 1.2; font-weight: 600; text-wrap: balance; overflow-wrap: break-word; hyphens: none; }
+  .swap-card:hover > span { text-decoration: underline; }
+  .swap-chip { justify-self: start; font: 700 .7rem/1 var(--f-body); font-style: normal; padding: .28rem .45rem; border-radius: 999px; color: #fff; white-space: nowrap; }
+  .swap-side.out .swap-chip { background: var(--bad); }
+  .swap-side.in .swap-chip { background: var(--good); }
+  .swap-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  .swap-big, .swap-pic { display: block; width: 100%; height: auto; aspect-ratio: 146 / 204; border-radius: 4.75% / 3.4%; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, .22); }
+  /* A picture that could not load: a card-shaped tile with the card's type, never an empty box. */
+  .swap-tile { display: grid; place-items: center; padding: .3rem; text-align: center; box-shadow: none; border: 1.5px solid var(--line); font: 600 .62rem/1.2 var(--f-label); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 359px) { .swap-strip .swap-tile { letter-spacing: 0; font-size: .56rem; } }
+  /* Stacked (phone, more than two a side): the "4 in" label says it, so no arrow line. */
+  .swap-strip .swap-arrow { display: none; }
+  .swap-arrow { align-self: flex-start; display: grid; place-items: center; width: 2rem; height: 1.4rem; color: var(--muted); }
+  .swap-arrow::before { content: "↓"; font: 700 1.2rem/1 var(--f-body); }
+  /* Two cards or fewer on each side, or a wide screen: out and in side by side. */
+  .swap-strip:not(.one):not(:has(li:nth-child(3))) { flex-direction: row; align-items: flex-start; }
+  .swap-strip:not(.one):not(:has(li:nth-child(3))) .swap-side { flex: 1 1 0; }
+  .swap-strip:not(.one):not(:has(li:nth-child(3))) .swap-arrow { display: grid; }
+  .swap-strip:not(.one):not(:has(li:nth-child(3))) li { flex-basis: calc((100% - .6rem) / 2); max-width: 104px; }
+  .swap-strip:not(.one):not(:has(li:nth-child(3))) .swap-arrow::before,
+  .swap-strip:not(.one):not(:has(li:nth-child(3))) .swap-arrow { align-self: center; content: "→"; }
+  @media (min-width: 700px) {
+    .swap-strip:not(.one) { flex-direction: row; align-items: flex-start; }
+    /* Each side takes only the room its cards need, so no empty band sits around the arrow. */
+    .swap-strip:not(.one) { justify-content: flex-start; gap: 1.25rem; }
+    .swap-strip:not(.one) .swap-side { flex: 0 1 auto; }
+    .swap-strip:not(.one) li { flex: 0 1 150px; max-width: 150px; }
+    .swap-side li { flex-basis: min(150px, calc((100% - 1.8rem) / 4)); }
+    .swap-card > span { font-size: .86rem; }
+    .swap-strip:not(.one) .swap-arrow { display: grid; align-self: center; }
+    .swap-strip:not(.one) .swap-arrow::before { content: "→"; }
+    /* Five or more on a side: side by side they get too thin, so out sits above in, each on its own full row. */
+    .swap-strip:has(li:nth-child(5)) { flex-direction: column; }
+    .swap-strip:has(li:nth-child(5)) .swap-arrow { display: none; }
+    .swap-strip:has(li:nth-child(5)) .swap-side { flex: none; }
+    .swap-strip:has(li:nth-child(5)) li { flex: 1 1 0; min-width: 84px; max-width: 140px; }
+  }
+  /* Wide screens: four a side fit on one row each, and five or more a side stay on one row above the other,
+     so Copy stays on the first screen. */
+  @media (min-width: 1100px) {
+    .swap-strip:not(.one) li { flex: 0 1 128px; max-width: 128px; }
+    .swap-strip:has(li:nth-child(5)) li { flex: 1 1 0; min-width: 84px; max-width: 100px; }
+  }
+  .swap-count { font-weight: 600; text-wrap: pretty; }
+  @media (min-width: 700px) { .swap-more, .swap-more-li { display: none; } }
+  @media (max-width: 699px) {
+    & { padding-top: 1rem; }
+    .swap-side-label { margin-bottom: .3rem; }
+    .swap-strip { gap: .3rem; }
+    .swap-card { gap: .25rem; }
+    .swap-card > span { font-size: .72rem; line-height: 1.15; letter-spacing: -.01em; }
+    .swap-count { font-size: .95rem; }
+    /* Phone: the side label and the rows below give the reason, so the chips go to keep Copy on the first screen. */
+    .swap-chip { display: none; }
+    /* Up to 4 a side on the first screen; a side with 5 or more shows 3 and a "+N more" tile in the fourth place,
+       so Copy stays on the first screen. The rest are named in the lists below. */
+    .swap-side ul:has(li:nth-child(6)) > li:nth-child(n+4):not(.swap-more-li) { display: none; }
+    .swap-more-li { display: flex; align-items: center; }
+    .swap-more { display: inline-flex; align-items: center; min-height: 40px; margin-top: .1rem; font-size: .82rem; font-weight: 600; color: var(--ink); }
+    .swap-top { gap: .45rem; }
+    /* Phone: main's bottom bar is two rows tall, so the heading says it alone (no "Suggestions" line) and Copy stays on the first screen. */
+    > .wrap > .head .eyebrow { display: none; }
+  }
+  .swap-left { color: var(--muted); font-size: .92rem; text-wrap: pretty; }
+  .swap-acts { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .swap-acts .btn { min-height: 44px; }
+  .swap-acts .swap-kept { flex-basis: 100%; margin: 0; }
+  /* A long card name wraps inside its card instead of pushing the row (and the page) sideways. */
+  .swap-acts { min-width: 0; }
+  #swapsSearch { white-space: normal; max-width: 100%; text-align: left; line-height: 1.25; padding-block: .5rem; }
+  #swapsBack { white-space: normal; max-width: 100%; text-align: left; line-height: 1.25; padding-block: .5rem; }
+  .btn.line { background: transparent; color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand-2); }
+  .swap-quiet { display: grid; gap: .8rem; }
+  .swap-rough { background: #f3e6c8; color: #5c3f00; border-radius: 10px; padding: .65rem .85rem; font-size: .9rem; text-wrap: pretty; }
+
+  /* Numbers, Cut and Add. */
+  .swap-grid { display: grid; gap: 1rem; align-items: start; min-width: 0; }
+  @media (min-width: 700px) {
+    .swap-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .swap-nums { grid-column: 1 / -1; }
+    .swap-grid:not(:has(.swap-list + .swap-list)) .swap-list { grid-column: 1 / -1; }
+  }
+
+  /* The numbers as bars: centre line = the average; outline = your list now; solid = after the swaps. */
+  /* The gold eyebrow is too faint for small text on the light card (axe colour contrast); the darker gold passes. */
+  .eyebrow { color: var(--mine); }
+  .swap-nums .eyebrow { margin-bottom: .9rem; }
+  .swap-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+  /* Wide screens: the numbers sit across the top, Cut and Add side by side under them (no empty column). */
+  @media (min-width: 700px) { .swap-bars { grid-template-columns: 1fr 1fr; column-gap: 2.5rem; } }
+  @media (min-width: 1100px) { .swap-bars { grid-template-columns: 1fr 1fr 1fr; } }
+  .swap-bar-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .6rem; }
+  .swap-bar-head b { flex: 1 1 auto; font-weight: 600; font-size: .95rem; }
+  .swap-bar-num { font: 400 1.65rem/1 var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .swap-bar-head small { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+  .swap-track { position: relative; height: 16px; margin-top: .45rem; background: var(--bg); border-radius: 4px; }
+  .swap-track::before { content: ""; position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+  .swap-track > span { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; }
+  .swap-track .was { left: var(--l0); width: var(--w0); border: 2px solid currentColor; }
+  .swap-track .now { left: var(--l1); width: var(--w1); background: currentColor; }
+  .swap-track .under, .swap-bar.under .now { color: var(--bad); }
+  .swap-track .over, .swap-bar.over .now { color: var(--warn); }
+  .swap-track .mark { left: 50%; top: 0; bottom: 0; width: 16px; margin-left: -8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 2px var(--card); }
+  .swap-bar.level .swap-bar-num { color: var(--good); }
+  .swap-key { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: 1rem; font-size: .78rem; color: var(--muted); }
+  .swap-key span { display: inline-block; width: 18px; height: 10px; border-radius: 2px; margin-left: .45rem; }
+  .swap-key span:first-child { margin-left: 0; }
+  .k-was { border: 2px solid var(--muted); }
+  .k-now { background: var(--muted); }
+  .k-mid { width: 2px !important; height: 14px !important; background: var(--ink); }
+  .k-dot { width: 12px !important; height: 12px !important; border-radius: 50%; background: var(--good); }
+  .k-red { background: var(--bad); } .k-amber { background: var(--warn); }
+  .swap-mv { margin-top: .9rem; font-size: .88rem; color: var(--muted); text-wrap: pretty; }
+
+  /* The two lists. */
+  .swap-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 1.1rem 1.1rem .3rem; min-width: 0; }
+  .swap-list > h3 { display: flex; align-items: center; gap: .55rem; font: 400 1.6rem/1.1 var(--f-display); }
+  .swap-qty { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.75rem; padding: 0 .45rem; border-radius: 999px; font: 700 .9rem/1 var(--f-body); color: #fff; }
+  .swap-list.cut .swap-qty { background: var(--bad); }
+  .swap-list.add .swap-qty { background: var(--good); }
+  .swap-lead { margin-top: .35rem; color: var(--muted); font-size: .88rem; text-wrap: pretty; }
+  .swap-group { margin-top: .9rem; }
+  .swap-gap { font: 600 .9rem/1.35 var(--f-body); background: var(--bg); border-radius: 10px; padding: .55rem .8rem; text-wrap: pretty; }
+  .swap-list.cut .swap-gap { box-shadow: inset 3px 0 0 var(--bad); }
+  .swap-list.add .swap-gap { box-shadow: inset 3px 0 0 var(--good); }
+  .swap-rows { list-style: none; margin: 0; padding: 0; }
+  .swap-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: .45rem .8rem; align-items: start; padding: .9rem 0; border-top: 1px solid var(--line); view-transition-class: swap-row; scroll-margin-top: 4.5rem; }
+  .swap-row:first-child { border-top: 0; }
+  .swap-row:target { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+  .swap-pic { grid-row: 1 / span 2; }
+  .swap-head { min-width: 0; }
+  .swap-name { display: inline-block; position: relative; font: 600 1.02rem/1.25 var(--f-body); color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; overflow-wrap: anywhere; }
+  a.swap-name:hover { text-decoration-color: var(--brand-2); }
+  a.swap-name::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
+  span.swap-name { text-decoration: none; }
+  .swap-meta { margin-top: .2rem; font-size: .82rem; color: var(--muted); }
+  .swap-flag { display: inline-block; margin-top: .35rem; padding: .22rem .5rem; border-radius: 999px; background: var(--surface); color: var(--brand); font: 600 .7rem/1.1 var(--f-body); }
+  .swap-flag + .swap-flag { margin-left: .35rem; }
+  .swap-btn { min-height: 44px; min-width: 4.2rem; padding: 0 .95rem; border-radius: 999px; border: 1.5px solid var(--brand-2); background: transparent; color: var(--brand); font: 700 .88rem/1 var(--f-body); cursor: pointer; }
+  .swap-btn:hover { background: var(--bg); }
+  .swap-btn.swap-one { display: inline-flex; align-items: center; border-style: dashed; color: var(--muted); cursor: default; font-weight: 600; }
+  .swap-why { grid-column: 2 / -1; display: grid; gap: .3rem; min-width: 0; font-size: .9rem; line-height: 1.45; text-wrap: pretty; }
+  .swap-back { font-size: .8rem; color: var(--muted); }
+  .swap-text summary { position: relative; cursor: pointer; color: var(--brand-2); font-weight: 600; font-size: .85rem; }
+  .swap-text summary::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  .swap-text .swap-back { margin-top: .4rem; }
+  .swap-text .swap-oracle { margin-top: .45rem; white-space: pre-line; font-size: .85rem; background: var(--bg); border-radius: 10px; padding: .6rem .8rem; }
+  /* The pictures are big in the strip above, so the rows keep a small one to save length. */
+  .swap-row { grid-template-columns: 60px minmax(0, 1fr) auto; }
+  @media (min-width: 1100px) { .swap-row { grid-template-columns: 64px minmax(0, 1fr) auto; } }
+  @media (min-width: 700px) { .swap-list { align-self: stretch; } }
+  @media (max-width: 380px) {
+    .swap-list { padding-inline: .85rem; }
+    .swap-row { grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: .6rem; }
+  }
+
+  /* Motion, only where it is allowed: the pictures come in one after another; the bars grow from now to after
+     as the card scrolls into view. Without these, everything simply shows in its end state. */
+  @media (prefers-reduced-motion: no-preference) {
+    .swap-side li { transition: opacity .4s ease, translate .4s ease; }
+    .swap-side li { transition-delay: calc((sibling-index() - 1) * 70ms); }
+    @starting-style { .swap-side li { opacity: 0; translate: 0 10px; } }
+    @supports (animation-timeline: view()) {
+      .swap-bar.moved .now { animation: swap-grow linear both; animation-timeline: view(); animation-range: entry 20% cover 45%; }
+    }
+  }
+}
+@keyframes swap-grow { from { left: var(--l0); width: var(--w0); } to { left: var(--l1); width: var(--w1); } }
+::view-transition-group(.swap-row) { animation-duration: .28s; }
 
 /* =====================================================================================================================
    MANA GLASS: the redesign layer (5 Dec 2026). Everything above keeps the app's structure rules; this layer is the look.
@@ -1351,3 +1568,20 @@ html[data-dark] { --hero-tint: rgb(255 255 255 / .1); }
   @view-transition { navigation: auto; }
   header.top { view-transition-name: cdb-top; }
 }
+
+/* The block's card tiles (a card with no picture) keep to their card's width under the new look: the uppercase type
+   word with wide letter-spacing made "CREATURE" push a 58 px tile to 63 px at 320 px. */
+#swaps .swap-strip li, #swaps .swap-strip .swap-card { min-width: 0; max-width: 100%; }
+#swaps .swap-strip .swap-card { grid-template-columns: minmax(0, 1fr); }
+#swaps .swap-tile { max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
+#swaps .swap-strip .swap-tile { letter-spacing: 0; overflow-wrap: anywhere; }
+/* Tablet widths: with "Cut / add" shown, the six section links, Theme and the Wishlist star share one header row,
+   so the links pad less there (layout bot, 800 px, after a deck is compared). */
+@media (min-width: 701px) and (max-width: 1099px) { #sectionLinks:has(#swapsLink:not([hidden])) a { padding-inline: .45rem; } #sectionLinks:has(#swapsLink:not([hidden])) { gap: .15rem; } }
+/* fitNames() in swaps-view.js: names break only between words; the type shrinks until each word fits. */
+#swaps .swap-strip .swap-card > span.swap-fit { overflow-wrap: normal; word-break: normal; }
+/* The "More, and card text" and "Why nothing else can go" toggles read in light and dark looks (first look 22: 2:1 on
+   the dark look): the page's own text colour, underlined so they still look tappable. */
+#swaps .swap-text > summary { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* The direction picker keeps its whole label on the narrowest phones (strict 22: "Against Dwarves deck" at 320 px). */
+@media (max-width: 400px) { #swaps .swap-theme select { font-size: .88rem; padding-inline: .6rem 1.8rem; } }

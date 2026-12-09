@@ -241,7 +241,8 @@ const RX = {
   impulse: /exile the top (?:\w+ )?cards? of your library[^.]*\.[^.]*\byou may (?:play|cast)\b|exile the top (?:\w+ )?cards? of your library\. (?:until|during)[^.]*you may (?:play|cast)/,
 
   targetedKill: /\b(?:destroy|exile) (?:(?:up to )?(?:one|two|three|four|five|x|\d+) )?(?:other |another )?target\b/,
-  damage: /damage to (?:any target|any other target|(?:up to \w+ )?(?:other |another )?target (?:[\w\s,-]{0,30})?(?:creature|planeswalker|permanent|battle)s?)/,
+  // "damage equal to its power to up to one target creature" (Thorin, Mountain-king; bite spells) counts too.
+  damage: /damage (?:equal to [\w\s'-]{1,40}? )?to (?:any target|any other target|(?:up to \w+ )?(?:other |another )?target (?:[\w\s,-]{0,30})?(?:creature|planeswalker|permanent|battle)s?)/,
   bounce: /return (?:up to \w+ )?(?:other |another )?target (?:[\w\s,-]{0,30})?(?:creature|permanent|artifact|enchantment|planeswalker)s? [^.]*to (?:its|their) (?:owner's|owners'|owner) hands?/,
   shrink: /target (?:[\w\s]{0,30})?creature[^.]{0,40} gets -(?:\d+|x)\/-(?:\d+|x)/,
   fight: /\bfights? (?:up to one )?(?:another )?target\b|\bfight each other\b/,
@@ -257,6 +258,13 @@ const RX = {
   comesBack: /^return (?:that card|that permanent|it|them|those cards|the exiled cards?) to the battlefield/,
   sacAll: /\bsacrifices all (?:creatures|permanents|nonland permanents) they control\b/,
   wipe: /\b(?:destroy|exile) (?:all|each)\b|\ball (?:other )?(?:non\w+ )?creatures get -|\beach (?:other )?creature (?:you don't control )?gets -|damage to each (?:other )?(?:non\w+ )?creature|\breturn all (?:other )?(?:nonland )?(?:creatures|permanents)|\beach player sacrifices (?:a|all|x|that many|\w+)\b|\beach opponent sacrifices all\b/,
+
+  // Decree of Annihilation: "exile all artifacts, creatures, and lands from the battlefield, all cards from all graveyards".
+  // Naming the battlefield makes it a wipe even though the sentence goes on to a graveyard.
+  offBattlefield: /\b(?:destroy|exile) all [^.]*\b(?:creatures|permanents)\b[^.]*\bfrom the battlefield\b/,
+  // Only lands go (Armageddon, Ruination, Boil, Keldon Firebombers): that is land destruction, not a board wipe.
+  // "Destroy all lands or all creatures" (Catastrophe) and "all creatures and lands" (Devastation) still count.
+  landsOnly: /\b(?:destroy|exile) all (?:nonbasic |basic |snow )?(?:lands|islands|plains|swamps|mountains|forests)\b(?![^.]*\b(?:creatures?|artifacts?|enchantments?|planeswalkers?|permanents?)\b)|\beach player sacrifices (?:\w+ ){1,2}(?:nonbasic |basic )?lands?\b/,
 
   counter: /\bcounter (?:target|up to one target|that spell|that ability|it unless|all)\b|\bcounter target\b/,
   tutorSearch: /search your library (?:and\/or (?:your )?graveyard )?for ([^.]*?)\bcards?\b/g,
@@ -279,12 +287,17 @@ export function rolesOf(card) {
     const back = lines.findIndex(l => /\bthis land\b|\benters tapped\b/.test(l));
     if (back >= 0) rampText = lines.slice(0, back).join('\n');
   }
-  if (type !== 'Land' && !neuter && (RX.manaAbility.test(rampText) || RX.landToBattlefield.test(rampText) || RX.extraLand.test(rampText) || RX.treasure.test(rampText))) {
+  if (type !== 'Land' && !neuter && (RX.manaAbility.test(rampText) || RX.landToBattlefield.test(rampText) || RX.extraLand.test(rampText)
+    // Treasure that cannot be sacrificed makes no mana (Quark, Humble Proprietor: "You can't sacrifice Treasure tokens.").
+    || (RX.treasure.test(rampText) && !/\byou can't sacrifice treasure\b/i.test(rampText)))) {
     roles.add('Ramp');
   }
 
   const drawsWho = [...text.matchAll(RX.drawsWho)].some(m => /^(?:player|then)$/.test(m[1]));
-  if (RX.draw.test(text) || drawsWho || RX.impulse.test(text) || RX.dig.test(text) || RX.setAside.test(text)) roles.add('Card draw');
+  // A draw that costs a second copy of a legendary card (Key to the Side-Door: "Discard a legendary card with the
+  // same name as a legendary permanent you control: Draw two cards") never happens in a singleton deck.
+  const drawText = text.split('\n').filter(l => !/\bDiscard a legendary card with the same name as\b/i.test(l)).join('\n');
+  if (RX.draw.test(drawText) || drawsWho || RX.impulse.test(text) || RX.dig.test(text) || RX.setAside.test(text)) roles.add('Card draw');
 
   // Not removal: your own permanent, or one that comes straight back (Flickerwisp). Oblivion Ring's "when this leaves" still counts.
   const kill = (rx) => parts.some((p, i) => rx.test(p) && !/graveyard/.test(p) && !RX.ownThing.test(p) && !/\bthen return\b/.test(p) && !RX.comesBack.test(parts[i + 1] || ''));
@@ -292,7 +305,7 @@ export function rolesOf(card) {
     roles.add('Removal');
   }
 
-  if (parts.some(p => RX.wipe.test(p) && !/graveyard|most votes/.test(p)) || parts.some(p => RX.sacAll.test(p))) roles.add('Board wipes');
+  if (parts.some(p => (RX.wipe.test(p) && !/graveyard|most votes/.test(p) && !RX.landsOnly.test(p)) || RX.offBattlefield.test(p)) || parts.some(p => RX.sacAll.test(p))) roles.add('Board wipes');
   // Overload turns "target" into "each": Cyclonic Rift, Vandalblast.
   if (roles.has('Removal') && /\boverload \{/.test(text)) roles.add('Board wipes');
 

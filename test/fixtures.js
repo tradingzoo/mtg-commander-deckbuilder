@@ -1,4 +1,5 @@
 // Hand-written test data shaped like real Scryfall / EDHREC responses.
+import { KRENKO_PLAYED } from './swaps-fixtures.js';
 // expect = the roles the classifier should find.
 
 export const CARDS = [
@@ -36,6 +37,10 @@ export const CARDS = [
   // A partner pair (real oracle text), for the two-commander average deck below.
   { name: 'Thrasios, Triton Hero', type_line: 'Legendary Creature — Merfolk Wizard', cmc: 2, color_identity: ['G', 'U'], oracle_text: "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner (You can have two commanders if both have partner.)", expect: ['Card draw'] },
   { name: 'Tymna the Weaver', type_line: 'Legendary Creature — Human Cleric', cmc: 3, color_identity: ['B', 'W'], oracle_text: 'Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)', expect: ['Card draw'] },
+  // Added 5 Dec 2026 (Scryfall oracle text of that day): damage "equal to" a power, aimed at a creature, is removal.
+  { name: 'Thorin, Mountain-king', type_line: 'Legendary Creature — Dwarf Noble', cmc: 4, oracle_text: 'Trample\nWhen Thorin enters, attach any number of target Equipment you control to target creature you control. When one or more Equipment become attached to that creature this way, that creature deals damage equal to its power to up to one target creature.', expect: ['Removal'] },
+  { name: 'Rabid Bite', type_line: 'Sorcery', cmc: 2, oracle_text: "Rabid Bite deals damage equal to the power of target creature you control to target creature you don't control.", expect: ['Removal'] },
+  { name: 'Craterclaw Colossus', type_line: 'Artifact Creature — Beast Construct', cmc: 7, oracle_text: 'Haste\nWhen this creature enters, creatures you control gain trample and get +X/+0 until end of turn, where X is the number of artifacts you control.', expect: [] },
   // Added 4 Dec 2026 with Scryfall's oracle text of that day: cards the audit found in the wrong bucket, and close cousins that must not move.
   { name: "Nature's Lore", type_line: "Sorcery", cmc: 2, oracle_text: "Search your library for a Forest card, put that card onto the battlefield, then shuffle.", expect: ['Ramp'] },
   { name: "Farseek", type_line: "Sorcery", cmc: 2, oracle_text: "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.", expect: ['Ramp'] },
@@ -142,6 +147,16 @@ export const EDHREC = {
   'commanders/krenko-mob-boss/burn': {
     land: 36, panels: { taglinks: KRENKO_THEMES },
     container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 8 }, cardlists: KRENKO_LISTS(8) } },
+  },
+  // A direction with a bracket: EDHREC's order is {slug}/{bracket}/{theme} (the cut/add block's tests).
+  'average-decks/krenko-mob-boss/core/goblins': {
+    header: 'Average Deck for Krenko, Mob Boss - Core Goblins', deck: KRENKO_DECK.slice(0, 6).concat(['36 Mountain']),
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 640 } } },
+  },
+  'commanders/krenko-mob-boss/core/goblins': {
+    land: 37, creature: 34, tag_counts: [{ count: 640, slug: 'goblins', value: 'Goblins' }, { count: 210, slug: 'tokens', value: 'Tokens' }, { slug: '../x', value: 'Bad', count: 9 }],
+    panels: { taglinks: [{ count: 99, slug: 'only-this-page', value: 'Ignored when tag_counts is there' }] },
+    container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 640 }, cardlists: KRENKO_PLAYED } },
   },
   'commanders/krenko-mob-boss/core': { land: 38, creature: 30, container: { json_dict: { card: { name: 'Krenko, Mob Boss', color_identity: ['R'], num_decks: 1200 } } } },
   // More brackets, so `npm run mock` can show the cross-bracket table. Exhibition is left out on purpose.
