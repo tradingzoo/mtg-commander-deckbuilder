@@ -124,20 +124,18 @@ export const PLAN_WORDS = {
 // (Legends and Historic are left out on purpose: "Legendary" on a type line says nothing about a plan.)
 const TYPE_PLANS = new Set(['artifacts']);
 const FIGHTS = /\b(?:destroy|destroys|exile|exiles)\b/i;
-export function usesPlan(card, slug) {
-  const rx = PLAN_WORDS[slug];
+export function usesPlan(card, slug, rx = PLAN_WORDS[slug]) {
   if (!rx || !card) return false;
   // A subtype on the type line (Equipment, Dwarf, Treasure) is the plan; the card type Artifact is not, because the
   // table's Artifacts row already counts it. So "Artifacts" is a plan only for cards whose rules text uses artifacts.
   if (!TYPE_PLANS.has(slug) && rx.test(card.type_line || '')) return true;
-  return !!planSentence(card, slug);
+  return !!planSentence(card, slug, rx);
 }
 // The first ability of a card's rules text (reminder text left out) with a sentence that uses the plan's subject
 // without destroying or exiling it, or ''.
 const BIG = /\bWhenever\b|\bsearch your library\b|\bdouble strike\b|\bfirst strike\b|\bflying\b|\bmenace\b|\btrample\b|\bhexproof\b|\bindestructible\b|\blifelink\b|\bhaste\b|\bprotection from\b|\bcreate\b|\bdraw\b/i;
 const BARE = /^(?:Equipped creature gets [+-]\d+\/[+-]\d+\.|This spell costs \{\d+\} less to cast\b.*|When [^,]+ enters, attach it to [^.]+\.|Equip(?: \{| —|—).*)$/i;
-export function planSentence(card, slug) {
-  const rx = PLAN_WORDS[slug];
+export function planSentence(card, slug, rx = PLAN_WORDS[slug]) {
   if (!rx || !card) return '';
   const text = (card.oracle_text || (card.card_faces || []).map(f => f.oracle_text || '').join('\n')).replace(/\s*\([^)]*\)/g, '');
   // "This artifact enters with …" is the card talking about itself, not using the plan.
@@ -369,43 +367,6 @@ function suggestOnce(input) {
   }
   const size = { total: mine.total, target, over: mine.total - target };
 
-  // The plan: the direction picked, or on "All decks" the one of the commander's top 5 EDHREC directions that this
-  // list itself uses most (5 cards or more). Its cards are never cut, and an add that uses it says so.
-  const planCount = (slug) => mainCards.filter(c => c.card && !cmdr.has(c.key) && usesPlan(c.card, slug)).reduce((n, c) => n + c.qty, 0);
-  // On "All decks" a direction within CLOSE cards of the one the list uses most is protected too, so a one-card
-  // lead never decides which half of the deck gets cut (Dáin lists run about as many Dwarves as Equipment).
-  const CLOSE = 3;
-  // A picked direction is protected, and so are the directions the list itself leans on: picking "Artifacts" for a
-  // Dwarves-and-Equipment list must not cut its Equipment.
-  const seenWords = new Set();
-  const dirs = [];
-  for (const t of (input.themes || []).slice(0, 5)) {
-    if (!PLAN_WORDS[t.slug] || seenWords.has(String(PLAN_WORDS[t.slug]))) continue;
-    seenWords.add(String(PLAN_WORDS[t.slug]));
-    const n = planCount(t.slug);
-    if (n >= 5) dirs.push({ slug: t.slug, value: t.value, cards: n });
-  }
-  dirs.sort((a, b) => b.cards - a.cards);
-  const leaders = dirs.filter(p => p.cards >= (dirs[0]?.cards || 0) - CLOSE);
-  let plans = leaders;
-  if (input.theme?.slug && PLAN_WORDS[input.theme.slug]) {
-    const picked = { slug: input.theme.slug, value: input.theme.value || input.theme.slug, cards: planCount(input.theme.slug), picked: true };
-    plans = [picked, ...leaders.filter(p => String(PLAN_WORDS[p.slug]) !== String(PLAN_WORDS[picked.slug]))];
-  } else if (input.theme?.slug) plans = leaders;
-  const plan = plans.length ? {
-    slug: plans[0].slug, value: plans.map(p => p.value).reduce((t, v, i, a) => (i === 0 ? v : `${t}${i === a.length - 1 ? ' and ' : ', '}${v}`), ''), picked: plans.some(p => p.picked), mixed: plans.some(p => p.picked) && plans.some(p => !p.picked),
-    cards: plans[0].cards, plans, word: plans.length > 1 ? 'plans' : 'plan',
-  } : null;
-  const planOf = (c) => (c.card ? plans.find(p => usesPlan(c.card, p.slug)) : null) || null;
-  const onPlan = (c) => !!planOf(c);
-  // The plan line quotes the card's own sentence that uses the plan, so each card says what it does for it.
-  const planLine = (c, saidAlready = []) => {
-    const p = planOf(c) || plans[0];
-    const said = c?.card ? planSentence(c.card, p.slug) : '';
-    // A card whose reason already quotes its own text is not quoted twice.
-    const quote = said && !saidAlready.length ? ` Its text: "${said.length > 140 ? said.slice(0, 137).replace(/\s+\S*$/, '') + '…' : said}"` : '';
-    return `It fits your ${p.value} plan, like ${p.cards} card${p.cards === 1 ? '' : 's'} in your list${p.picked ? ' (the direction you picked)' : ''}.${quote}`;
-  };
   // A wipe that lets you name a creature type spares the commander's own type: "Name Dwarf: it spares your 14 Dwarves."
   const cmdrCards = commanders.flatMap(n => String(n || '').split(' // ')).map(n => lookup(cards, n)).filter(Boolean);
   const subtypes = [...new Set(cmdrCards.flatMap(c => ((c.type_line || '').split('—')[1] || '').trim().split(/\s+/).filter(Boolean)))];
@@ -418,6 +379,53 @@ function suggestOnce(input) {
   // "Krenko, Mob Boss" -> Krenko; "Dáin of the Ancient Halls" -> Dáin.
   const cmdrShort = String(commanders[0] || '').split(/[,/]/)[0].split(/ of the | of /)[0].trim();
   const tribePlural = tribe ? plural(tribe) : null;
+  // A picked direction the check has no words for that is the commander's own creature type (Krenko: Goblins) is
+  // read by that type's words, so the reasons name the direction on screen (deck plan first look 3 and 4).
+  const tribeWords = tribe ? new RegExp(`\\b(?:${tribe}|${tribePlural})\\b`, 'i') : null;
+  const isTribeTheme = (t) => !!tribe && !!t?.slug && !PLAN_WORDS[t.slug]
+    && [t.slug, t.value].some(v => String(v || '').toLowerCase() === tribePlural.toLowerCase());
+  const wordsOf = (slug) => PLAN_WORDS[slug] || (isTribeTheme(input.theme) && slug === input.theme.slug ? tribeWords : null);
+  // The plan: the direction picked, or on "All decks" the one of the commander's top 5 EDHREC directions that this
+  // list itself uses most (5 cards or more). Its cards are never cut, and an add that uses it says so.
+  const planCount = (slug) => mainCards.filter(c => c.card && !cmdr.has(c.key) && usesPlan(c.card, slug, wordsOf(slug))).reduce((n, c) => n + c.qty, 0);
+  // On "All decks" a direction within CLOSE cards of the one the list uses most is protected too, so a one-card
+  // lead never decides which half of the deck gets cut (Dáin lists run about as many Dwarves as Equipment).
+  const CLOSE = 3;
+  // A picked direction is protected, and so are the directions the list itself leans on: picking "Artifacts" for a
+  // Dwarves-and-Equipment list must not cut its Equipment.
+  const seenWords = new Set();
+  const dirs = [];
+  for (const t of (input.themes || []).slice(0, 5)) {
+    if (!PLAN_WORDS[t.slug] || seenWords.has(String(PLAN_WORDS[t.slug]))) continue;
+    seenWords.add(String(PLAN_WORDS[t.slug]));
+    const n = planCount(t.slug);
+    if (n >= 5) dirs.push({ slug: t.slug, value: t.value, cards: n, rx: PLAN_WORDS[t.slug] });
+  }
+  dirs.sort((a, b) => b.cards - a.cards);
+  const leaders = dirs.filter(p => p.cards >= (dirs[0]?.cards || 0) - CLOSE);
+  let plans = leaders;
+  if (input.theme?.slug && wordsOf(input.theme.slug)) {
+    const rx = wordsOf(input.theme.slug);
+    // auto: the deck plan block switched to this direction because the list is built around it; the player did not
+    // pick it, so the words never say "you picked" (deck plan strict 5).
+    const picked = { slug: input.theme.slug, value: input.theme.value || input.theme.slug, cards: planCount(input.theme.slug), picked: true, auto: !!input.auto, rx };
+    plans = [picked, ...leaders.filter(p => String(p.rx) !== String(rx))];
+  } else if (input.theme?.slug) plans = leaders;
+  const plan = plans.length ? {
+    slug: plans[0].slug, value: plans.map(p => p.value).reduce((t, v, i, a) => (i === 0 ? v : `${t}${i === a.length - 1 ? ' and ' : ', '}${v}`), ''), picked: plans.some(p => p.picked), auto: plans.some(p => p.picked && p.auto), mixed: plans.some(p => p.picked) && plans.some(p => !p.picked),
+    cards: plans[0].cards, plans, word: plans.length > 1 ? 'plans' : 'plan',
+  } : null;
+  const pickedWords = (p) => (p.picked ? (p.auto ? ' (the direction your list is built around)' : ' (the direction you picked)') : '');
+  const planOf = (c) => (c.card ? plans.find(p => usesPlan(c.card, p.slug, p.rx)) : null) || null;
+  const onPlan = (c) => !!planOf(c);
+  // The plan line quotes the card's own sentence that uses the plan, so each card says what it does for it.
+  const planLine = (c, saidAlready = []) => {
+    const p = planOf(c) || plans[0];
+    const said = c?.card ? planSentence(c.card, p.slug, p.rx) : '';
+    // A card whose reason already quotes its own text is not quoted twice.
+    const quote = said && !saidAlready.length ? ` Its text: "${said.length > 140 ? said.slice(0, 137).replace(/\s+\S*$/, '') + '…' : said}"` : '';
+    return `It fits your ${p.value} plan, like ${p.cards} card${p.cards === 1 ? '' : 's'} in your list${pickedWords(p)}.${quote}`;
+  };
   // A card of that type, or one that works for it ("choose a creature type": Urza's Incubator, Herald's Horn).
   const CHOSEN_TYPE = /\bchoose a creature type\b|\bof the chosen (?:creature )?type\b/i;
   const ofTribe = (c) => !!tribe && !!c.card && (new RegExp(`\\b${tribe}\\b`).test(c.card.type_line || '')
@@ -531,8 +539,10 @@ function suggestOnce(input) {
     if (spare) ties.push(spare);
     else if (tribe && CHOSEN_TYPE.test(textOf(c))) ties.push(`Name ${tribe} for your ${tribePlural}.`);
     const p = planOf(c);
-    if (p) ties.push(`It fits your ${p.value} plan${p.picked ? ' (the direction you picked)' : ''}.`);
-    if (tribe && c.card && new RegExp(`\\b${tribe}\\b`).test(c.card.type_line || '')) ties.push(`${cmdrShort} counts it as a ${tribe}.`);
+    const ofType = tribe && c.card && new RegExp(`\\b${tribe}\\b`).test(c.card.type_line || '');
+    // A card of the commander's type under a plan that IS that type says it once ("Krenko counts it as a Goblin").
+    if (p && !(ofType && p.rx === tribeWords)) ties.push(`It fits your ${p.value} plan${pickedWords(p)}.`);
+    if (ofType) ties.push(`${cmdrShort} counts it as a ${tribe}.`);
     if (isEngine(c)) ties.push(`It gives ${cmdrShort} more attacks or more from each.`);
     const lead = [does, ...ties].filter(Boolean).join(' ');
     return lead ? [lead] : [];
@@ -827,6 +837,8 @@ function suggestOnce(input) {
       kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
       // Listed under "To make room" or "To get down to 99 cards", never under a count heading.
       gap, gapText: extraRole ? gapLine(rows[gap]) : rowLine(c.type), group: 'room', tier, basic: c.basic,
+      // The add this cut makes room for (null for a cut for size): the deck plan locks swaps a pair at a time.
+      forAdd,
       share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why: why.filter(Boolean),
     };
   };
@@ -1181,7 +1193,7 @@ function suggestOnce(input) {
     gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo, couldGoSoft, widened, narrowed, lastResort,
     cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
     after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
-    quiet, tribe, tribePlural, cmdrShort, kept: keep.size, skipped: skip.size, overLeft, blocked, unforced, plan, ideas, options,
+    quiet, tribe, tribePlural, tribePlan: !!tribeWords && plans.some(p => p.rx === tribeWords), cmdrShort, kept: keep.size, skipped: skip.size, overLeft, blocked, unforced, plan, ideas, options,
   };
 }
 
