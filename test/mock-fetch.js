@@ -35,7 +35,7 @@ const MOCK_COLLECTIONS = () => ({
   ...mockStores.extraCollections,
 });
 export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false, busyOnce: 0, busyAlways: false,
-  shopifyListRefused: false, shopifyPagesRefused: false, listBusy: false, soldOut: null, suggestAsked: [], extraCollections: {}, inFlight: {}, maxInFlight: {} };
+  shopifyListRefused: false, shopifyPagesRefused: false, listBusy: false, soldOut: null, searchMisses: [], suggestAsked: [], extraCollections: {}, inFlight: {}, maxInFlight: {} };
 
 // A Shopify collection web page: Shopify's own `var meta` script with the products as products.json lists them,
 // but prices in cents and the variant in each name ("Title - New"), as real pages show it.
@@ -133,7 +133,7 @@ export function installMockFetch() {
       mockStores.suggestAsked.push(`${u.hostname} ${u.searchParams.get('q')}`);
       const all = Object.values(MOCK_COLLECTIONS()).flatMap(l => l.products);
       const q = (u.searchParams.get('q') || '').toLowerCase().split(/\s+/).filter(w => w.length > 2);
-      const hits = all.filter(p => q.every(w => p.title.toLowerCase().includes(w))).slice(0, 10);
+      const hits = all.filter(p => q.every(w => p.title.toLowerCase().includes(w)) && !(mockStores.searchMisses || []).includes(p.handle)).slice(0, 10);
       return json(200, { resources: { results: { products: hits.map(p => ({ handle: p.handle, title: p.title, available: !mockStores.soldOut.includes(p.handle) })) } } });
     }
     const page = u.pathname.match(/^\/collections\/([a-z0-9-]+)$/);

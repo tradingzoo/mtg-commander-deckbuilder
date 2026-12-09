@@ -7,11 +7,11 @@ import { installMockFetch, mockStores } from './mock-fetch.js';
 import sealed, { cacheFor } from '../api/sealed.js';
 import { parseShopifyMeta, parseShopifyCollection, clearMemo, clearLastGood, failText, SEALED_PACE, sealedCatalog, SEALED_STORES } from '../api/_sealed.js';
 import { clearPace } from '../api/_stores.js';
-import { mergeSaved, storeText, agoText, shopsNote, SAVED_DAYS } from '../public/js/find-sealed.js';
+import { mergeSaved, storeText, agoText, shopsNote, fromSaved, pick, SAVED_DAYS } from '../public/js/find-sealed.js';
 
 before(installMockFetch);
 beforeEach(() => {
-  Object.assign(mockStores, { shopifyListRefused: false, shopifyPagesRefused: false, listBusy: false, soldOut: null, suggestAsked: [], extraCollections: {},
+  Object.assign(mockStores, { shopifyListRefused: false, shopifyPagesRefused: false, listBusy: false, soldOut: null, searchMisses: [], suggestAsked: [], extraCollections: {},
     sabaiDown: false, tcgDown: false, inFlight: {}, maxInFlight: {} });
   SEALED_PACE.gapMs = 0;
   clearMemo(); clearLastGood(); clearPace();
@@ -92,8 +92,17 @@ test('cacheFor: 3 hours when every shop answered, 15 minutes only for a timeout 
   assert.equal(cacheFor([ok, { ok: false, error: 'Shop error (503)' }]), 900);
 });
 
-test('Sealed: a product the page filter calls in stock but the shop\'s search calls sold out is left out', async () => {
-  Object.assign(mockStores, { shopifyListRefused: true, soldOut: ['final-fantasy-play-booster-box', 'the-hobbit-play-booster-display-'] });
+test('Sealed: a shop whose page filter is right (search finds nothing sold out) is trusted: nothing marked', async () => {
+  Object.assign(mockStores, { shopifyListRefused: true, soldOut: [] });
+  const { body } = await call();
+  assert.ok(mockStores.suggestAsked.length > 0);
+  assert.ok(!body.offers.some(o => o.stockUnconfirmed));
+  assert.ok(!body.stores.some(s => s.unconfirmed));
+});
+
+test('Sealed: a product the page filter calls in stock but the shop\'s search calls sold out is left out; then the rest of that shop is checked', async () => {
+  Object.assign(mockStores, { shopifyListRefused: true, soldOut: ['final-fantasy-play-booster-box', 'the-hobbit-play-booster-display-'],
+    searchMisses: ['final-fantasy-commander-deck-revival-trance'] });
   const { body } = await call();
   const titles = body.offers.map(o => o.title);
   assert.ok(!titles.includes('Final Fantasy Play Booster Box'));
@@ -101,10 +110,16 @@ test('Sealed: a product the page filter calls in stock but the shop\'s search ca
   assert.ok(titles.includes('BOOSTER BOX BATTLE FOR ZENDIKAR'));
   assert.equal(body.stores.find(s => s.id === 'power9').count, 1);
   assert.equal(body.stores.find(s => s.id === 'bigbear').count, 2);
-  // Only offers that could show on Deals (at most 25% over the US price) are asked about: not the Theme Deck at
-  // 30.8% over, not the Zendikar box with no US price.
-  assert.ok(!mockStores.suggestAsked.some(q => /Theme Deck|ZENDIKAR/i.test(q)), mockStores.suggestAsked.join(' | '));
-  assert.equal(mockStores.suggestAsked.length, 6);
+  // Big Bear's filter was caught out, so its product the search can't find is marked and kept off Deals.
+  const trance = body.offers.find(o => o.title === 'Final Fantasy Commander Deck - Revival Trance');
+  assert.equal(trance.stockUnconfirmed, true);
+  assert.equal(body.stores.find(s => s.id === 'bigbear').unconfirmed, 1);
+  assert.ok(!pick(body.offers, { mode: 'deals', within: 25 }).includes(trance));
+  assert.ok(pick(body.offers, { mode: 'sealed' }).includes(trance));
+  // 1st Pick had nothing sold out: trusted, nothing marked.
+  assert.ok(!body.offers.some(o => o.storeId === 'firstpick' && o.stockUnconfirmed));
+  // Every check asked for sold-out products too.
+  assert.ok(mockStores.suggestAsked.length >= 6);
 });
 
 test('Sealed: shops read from their product lists are not asked again about stock', async () => {
@@ -132,7 +147,7 @@ test('Shopify web pages: each collection decides its own last page; a shop out o
   assert.equal(items.via, 'pages');
   assert.ok(items.some(i => i.title === 'Lorwyn Eclipsed - Bundle'), items.map(i => i.title).join(' | '));
   const none = await firstpick.run({ stopAt: Date.now() - 1 });
-  assert.deepEqual([none.length, none.partial, none.via], [0, true, 'pages']);
+  assert.deepEqual([none.length, none.partial, none.via], [0, 'time', 'pages']);
 });
 
 test('Sealed: a shop that stops answering keeps its last good list, marked with when it was read', async () => {
@@ -243,4 +258,24 @@ test('shopsNote: the status line says how many shops are shown from their last l
   assert.equal(shopsNote([store('a'), store('m', { linkOnly: true, ok: true })]), '');
   assert.equal(shopsNote([store('a', { ok: false, savedAt: 'x' }), store('b', { ok: false, savedAt: 'x' }), store('c', { ok: false })]),
     " 2 shops didn't answer just now, so their last list is shown. 1 shop couldn't be checked (see Stores checked).");
+});
+
+test('storeText: a shop read in part, or with stock not confirmed, says so', () => {
+  assert.equal(storeText(store('a', { partial: 'time', unconfirmed: 3 }), NOW).note, 'Only part of its list could be read in time · 3 not confirmed in stock');
+  assert.equal(storeText(store('a', { partial: 'pages' }), NOW).note, 'Only its first 40 pages were read');
+});
+
+test('mergeSaved: a list read only in part does not replace a whole one; fromSaved builds the page when the request fails', () => {
+  const day1 = { region: 'th', checked: '2026-12-09T06:00:00Z', fx: { usdToLocal: 32.5 }, offers: [offer('bb', 'B'), offer('bb', 'C')], stores: [store('bb', { count: 2 })] };
+  const r1 = mergeSaved(day1, {}, NOW);
+  const day2 = { region: 'th', checked: '2026-12-09T09:00:00Z', offers: [offer('bb', 'B')], stores: [store('bb', { count: 1, partial: 'time' })] };
+  const r2 = mergeSaved(day2, r1.saved, NOW);
+  assert.equal(r2.saved.th.bb.offers.length, 2);
+  assert.equal(r2.saved.thFx.usdToLocal, 32.5);
+  const page = fromSaved('th', r2.saved, NOW, "Couldn't check just now");
+  assert.equal(page.fromBrowser, true);
+  assert.deepEqual(page.stores.map(s => [s.id, s.ok, s.count, s.savedAt, s.error]), [['bb', false, 2, '2026-12-09T06:00:00Z', "Couldn't check just now"]]);
+  assert.deepEqual(page.offers.map(o => [o.title, o.savedAt]), [['B', '2026-12-09T06:00:00Z'], ['C', '2026-12-09T06:00:00Z']]);
+  assert.equal(page.fx.usdToLocal, 32.5);
+  assert.equal(fromSaved('au', r2.saved, NOW), null);
 });
