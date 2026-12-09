@@ -1,6 +1,6 @@
 // WISHLIST BOT: runs the app on mock data and uses the wishlist the way a person would. On the deckbuilder:
-// a tick box on every kind of card tile (top-right corner; on tiles with the picture above the name, beside the
-// name just under the picture) (hidden gems, gem ideas, the commander, cards that define a direction, a loved card
+// a tick box on every kind of card tile (top-right corner; on tiles with the picture above the name, the tile's
+// bottom-right corner, under the picture and clear of every word; long one-word names stay whole) (hidden gems, gem ideas, the commander, cards that define a direction, a loved card
 // and the cards linked to it, Build the core, the card lists in the breakdown, combos), never over the card's name
 // or the mana cost of a named card's picture, at least 44 px to tap; ticking one ticks every box for that card and
 // counts in the header. On the Wishlist page: the ticked cards are listed, a typed card shows its cheapest copy
