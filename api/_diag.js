@@ -6,7 +6,7 @@ const HOSTS = [['https://1stpickhs-onlineshop.com', 'mtg-sealed-product'], ['htt
 export default async function handler(req, res) {
   const out = [];
   for (const [base, h] of HOSTS) {
-    for (const path of [`/collections/${h}/products.json?limit=250&page=1`, `/collections/${h}/products.json?limit=50&page=1`, `/collections/${h}`, `/search/suggest.json?q=booster&resources[type]=product&resources[limit]=10`, `/collections/${h}.atom`, `/products.json?limit=1`]) {
+    for (const path of [`/collections/${h}/products.json?limit=250&page=1`, `/collections/${h}/products.json?limit=50&page=1`, `/collections/${h}`, `/search/suggest.json?q=booster&resources[type]=product&resources[limit]=10`, `/collections/${h}.atom`, `/products.json?limit=1`, `/search?q=booster&type=product`, `/sitemap.xml`, `/collections/${h}/products.json?limit=250&page=1`]) {
       const t = Date.now();
       try {
         const r = await fetch(base + path, { headers: { 'User-Agent': USER_AGENT, Accept: path.includes('.json') ? 'application/json' : 'text/html' } });
