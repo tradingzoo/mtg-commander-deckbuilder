@@ -1,5 +1,6 @@
 // Replaces global fetch with canned EDHREC/Scryfall answers (for tests and `npm run mock`).
 import { CARDS, EDHREC, COMBOS, LOVE_TIES } from './fixtures.js';
+import { SWAP_CARDS, WIPE_RULE_CARDS } from './swaps-fixtures.js';
 import { ARCHIDEKT_JESKA, ARCHIDEKT_TNT } from './deck-fixtures.js';
 import { cardKey } from '../public/js/combos.js';
 import { MOCK_PRICES, MOCK_PRINTS } from './price-fixtures.js';
@@ -18,7 +19,7 @@ function scryfallCard(c) {
 
 function findCard(name) {
   const n = name.toLowerCase();
-  return CARDS.find(c => c.name.toLowerCase() === n || c.name.split(' // ')[0].toLowerCase() === n);
+  return [...CARDS, ...SWAP_CARDS, ...WIPE_RULE_CARDS].find(c => c.name.toLowerCase() === n || c.name.split(' // ')[0].toLowerCase() === n);
 }
 
 export const calls = [];

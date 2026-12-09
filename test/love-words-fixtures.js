@@ -1182,5 +1182,15 @@ export const SACRIFICE_CARDS = {
   "color_identity": [
    "U"
   ]
+ },
+ "Volrath's Curse": {
+  "name": "Volrath's Curse",
+  "type_line": "Enchantment — Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature can't attack or block, and its activated abilities can't be activated. That creature's controller may sacrifice a permanent of their choice for that player to ignore this effect until end of turn.\n{1}{U}: Return this Aura to its owner's hand.",
+  "mana_cost": "{1}{U}",
+  "cmc": 2,
+  "color_identity": [
+   "U"
+  ]
  }
 };

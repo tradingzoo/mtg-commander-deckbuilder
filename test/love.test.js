@@ -531,7 +531,7 @@ test('love: "sacrifices itself" reads only the card\'s own text; "may sacrifice"
 
 test('love: a sacrifice paid by opponents or for a ward is not "sacrificing permanents"; your own outlets are', () => {
   const S = SACRIFICE_CARDS;
-  for (const n of ["Ulamog's Dreadsire", 'Mishra, Tamer of Mak Fawa', 'Zoyowa Lava-Tongue', 'Braids, Arisen Nightmare']) {
+  for (const n of ["Ulamog's Dreadsire", 'Mishra, Tamer of Mak Fawa', 'Zoyowa Lava-Tongue', 'Braids, Arisen Nightmare', "Volrath's Curse"]) {
     assert.equal(caresAbout(S[n]).includes('sacrifice'), false, n);
   }
   for (const n of ['Tecton, Malignant Ruin', 'Barrin, Master Wizard']) assert.equal(caresAbout(S[n]).includes('sacrifice'), true, n);

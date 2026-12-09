@@ -23,7 +23,11 @@
 .ltiles li.wish-host .tname, .defgrid li.wish-host > span { padding-right: 34px; }
 #coreList li.wish-host, #coreDiff li.wish-host, tr.cards li.wish-host, #lovePairs li.wish-host { padding-right: 48px; min-height: 44px; }
 .combo figure.wish-host, #deckPics figure.wish-host { position: relative; }
-li.swap-row.wish-host { padding-right: 48px; }
+/* Cut and add rows: the box sits under the card's picture (the row's first column is empty there), so it never
+   covers Keep, Skip or the row's words. */
+li.swap-row.wish-host > .swap-pic { grid-column: 1; grid-row: 1 / span 2; }
+li.swap-row.wish-host > .swap-why { grid-column: 2 / -1; grid-row: 2 / span 2; }
+li.swap-row.wish-host > .wish-mark { position: static; grid-column: 1; grid-row: 3; justify-self: center; align-self: start; }
 /* Small list rows: the box sits at the right, centred. */
 #coreList li .wish-mark, #coreDiff li .wish-mark, tr.cards li .wish-mark { top: 50%; transform: translateY(-50%); }
 tr.cards li.wish-host { position: relative; display: flex; align-items: center; }

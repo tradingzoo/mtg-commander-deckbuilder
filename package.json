@@ -9,6 +9,7 @@
     "mock": "node server.js --mock",
     "test": "node --test test/*.test.js",
     "test:layout": "node test/layout.js",
+    "test:swaps": "node test/layout-swaps.js",
     "test:decks": "node test/layout-decks.js",
     "test:pages": "node test/pages.cjs",
     "walk": "node test/walk.cjs",

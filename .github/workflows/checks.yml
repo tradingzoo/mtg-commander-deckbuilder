@@ -1,5 +1,5 @@
-# Runs by itself on every pull request and on every change to main: the unit tests, the layout bot, and a plain
-# visit to every page at 375, 975 and 1366 px.
+# Runs by itself on every pull request and on every change to main: the unit tests, the layout bot, the cut and
+# add block's own bot, the wishlist bot, and a plain visit to every page at 375, 975 and 1366 px.
 # Green means all of them passed. Red means something failed: do not merge until you have read why. The run's
 # Summary page says in plain words what failed, and whether it was the change or the check's own setup.
 #
@@ -52,6 +52,7 @@ jobs:
       BOT_LIMIT: 6m
       PAGES_LIMIT: 3m
       WISH_LIMIT: 3m
+      SWAPS_LIMIT: 6m
     steps:
       - name: Get the code
         id: code
@@ -145,6 +146,20 @@ jobs:
           # It must say it passed. Silence must not count as a pass.
           grep -q '^WISHLIST PASSED' test/out/wish.log
 
+      - name: Cut and add block (its own layout bot, 9 sizes and 3 states)
+        id: swaps
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          mkdir -p test/out
+          code=0
+          timeout -k 10s "$SWAPS_LIMIT" npm run test:swaps 2>&1 | tee test/out/swaps.log || code=$?
+          if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+            echo "STOPPED: the cut and add bot was still running after $SWAPS_LIMIT" | tee -a test/out/swaps.log
+          fi
+          [ "$code" = 0 ] || exit "$code"
+          # It must say it passed. Silence must not count as a pass.
+          grep -q '^SWAPS LAYOUT PASSED' test/out/swaps.log
+
       - name: Say what happened, in plain words
         if: ${{ !cancelled() }}
         env:
@@ -155,6 +170,7 @@ jobs:
           LAYOUT: ${{ steps.layout.outcome }}
           PAGES: ${{ steps.pages.outcome }}
           WISH: ${{ steps.wish.outcome }}
+          SWAPS: ${{ steps.swaps.outcome }}
         run: |
           set +e   # this step only reports. It must never change the result of the check.
           # Names of the failed tests, one per line. Node prints them as "not ok 12 - name" or "✖ name (1.2ms)",
@@ -165,8 +181,8 @@ jobs:
           stopped() { grep -m1 '^STOPPED: ' "$1" 2>/dev/null | sed 's/^STOPPED: //'; }
           # Three answers are possible: all passed; something the change answers for failed; or the check itself
           # could not do its work (GitHub or a download failed), which says nothing about the change.
-          if [ "$UNIT" = success ] && [ "$LAYOUT" = success ] && [ "$PAGES" = success ] && [ "$WISH" = success ]; then verdict=passed
-          elif [ "$UNIT" = failure ] || [ "$LAYOUT" = failure ] || [ "$PAGES" = failure ] || [ "$WISH" = failure ]; then verdict=failed
+          if [ "$UNIT" = success ] && [ "$LAYOUT" = success ] && [ "$PAGES" = success ] && [ "$WISH" = success ] && [ "$SWAPS" = success ]; then verdict=passed
+          elif [ "$UNIT" = failure ] || [ "$LAYOUT" = failure ] || [ "$PAGES" = failure ] || [ "$WISH" = failure ] || [ "$SWAPS" = failure ]; then verdict=failed
           else verdict=stuck; fi
           {
             if [ "$verdict" = passed ]; then
@@ -175,6 +191,7 @@ jobs:
               echo "- Layout bot: $(grep '^LAYOUT PASSED' test/out/layout.log)."
               echo "- Page check: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
               echo "- Wishlist bot: $(grep '^WISHLIST PASSED' test/out/wish.log | sed 's/^WISHLIST PASSED: //')."
+              echo "- Cut and add bot: $(grep '^SWAPS LAYOUT PASSED' test/out/swaps.log | sed 's/^SWAPS LAYOUT PASSED: //')."
               if [ -f test/out/layout-first-try.log ]; then echo "- Note: the layout bot failed on its first try and passed on its second. That is a flaky check, worth a look."; fi
             else
               if [ "$verdict" = failed ]; then
@@ -253,6 +270,21 @@ jobs:
               else
                 echo "- The wishlist bot did not run."
               fi
+              if [ "$SWAPS" = failure ]; then
+                echo "### The cut and add block failed its own layout bot"
+                if [ -n "$(failed_list 'SWAPS LAYOUT' test/out/swaps.log)" ]; then
+                  echo '```'; failed_list 'SWAPS LAYOUT' test/out/swaps.log | sed -n '1,40p'; echo '```'
+                elif [ -n "$(stopped test/out/swaps.log)" ]; then
+                  echo "It was stopped: $(stopped test/out/swaps.log)."
+                else
+                  echo "It stopped without its usual list of faults. The last lines it printed:"
+                  echo '```'; tail -n 15 test/out/swaps.log; echo '```'
+                fi
+              elif [ "$SWAPS" = success ]; then
+                echo "- Cut and add bot passed."
+              else
+                echo "- The cut and add bot did not run."
+              fi
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"   # tee: the same words also go into this step's log
           # The same, as notes on the run and on the pull request's Checks tab.
@@ -297,6 +329,15 @@ jobs:
               echo "::error title=Wishlist bot was stopped::$(stopped test/out/wish.log)."
             else
               echo "::error title=Wishlist check failed::It stopped without its usual list of faults. See wish.log in the run's download."
+            fi
+          fi
+          if [ "$SWAPS" = failure ]; then
+            if [ -n "$(failed_list 'SWAPS LAYOUT' test/out/swaps.log)" ]; then
+              failed_list 'SWAPS LAYOUT' test/out/swaps.log | sed -n '1,8p' | while IFS= read -r line; do echo "::error title=Cut and add bot failed::${line}"; done
+            elif [ -n "$(stopped test/out/swaps.log)" ]; then
+              echo "::error title=Cut and add bot was stopped::$(stopped test/out/swaps.log)."
+            else
+              echo "::error title=Cut and add bot failed::It stopped without its usual list of faults. See swaps.log in the run's download."
             fi
           fi
           exit 0

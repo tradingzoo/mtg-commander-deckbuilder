@@ -4,12 +4,29 @@
 // `theme` narrows everything to one direction. EDHREC only accepts {slug}[/{bracket}][/{theme}][/{budget}].
 import { send, query, getJson } from './_lib.js';
 
-const BRACKETS = new Set(['exhibition', 'core', 'upgraded', 'optimized', 'cedh']);
-const BUDGETS = new Set(['budget', 'expensive']);
+export const BRACKETS = new Set(['exhibition', 'core', 'upgraded', 'optimized', 'cedh']);
+export const BUDGETS = new Set(['budget', 'expensive']);
 const THEME_RE = /^[a-z0-9-]{2,60}$/;
+// /api/played reads the same filters (the cut/add block's card numbers for one direction).
+// The same rule as this route's own, so /api/played never refuses a direction this route accepts.
+export const THEME = THEME_RE;
+// EDHREC only answers in this order: {slug}[/{bracket}][/{theme}][/{budget}]. Any other order is a 403.
+export const pagePath = (slug, bracket, theme, budget) => [slug, bracket, theme, budget].filter(Boolean).join('/');
+// Reads the query every EDHREC route shares. Returns { slug, bracket, theme, budget } or { error }.
+export function readFilters(q) {
+  const f = {};
+  for (const k of ['slug', 'bracket', 'theme', 'budget']) f[k] = (q.get(k) || '').toLowerCase();
+  if (!/^[a-z0-9-]{2,120}$/.test(f.slug)) return { error: 'Enter a commander name.' };
+  if (f.bracket && !BRACKETS.has(f.bracket)) return { error: 'Unknown bracket.' };
+  if (f.theme && (f.theme.length > 60 || !THEME.test(f.theme))) return { error: 'Unknown theme.' };
+  if (f.budget && !BUDGETS.has(f.budget)) return { error: 'Unknown budget.' };
+  return f;
+}
+export const filtered = (f) => (f.bracket || f.theme || f.budget ? ' with those filters' : '');
 const STAT_KEYS = ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'battle', 'planeswalker', 'land', 'basic', 'nonbasic'];
 
-async function edhrec(path) {
+// Also used by /api/played, so both routes read EDHREC the same way.
+export async function edhrec(path) {
   let res = await getJson(`https://json.edhrec.com/pages/${path}.json`);
   // EDHREC sometimes answers with {"redirect": "/commanders/other-name"}
   const redirect = res.body && typeof res.body.redirect === 'string' ? res.body.redirect : null;
@@ -159,6 +176,8 @@ export default async function handler(req, res) {
       deck,
       edhrec_stats: stats(cmd.body) || stats(avg.body),
       themes: themesOf(cmd.body).length ? themesOf(cmd.body) : themesOf(avg.body),
+      // How many decks the chosen direction has (the cut/add block says "Against Equipment decks (43)").
+      theme_decks: theme ? ((themesOf(cmd.body).length ? themesOf(cmd.body) : themesOf(avg.body)).find(t => t.slug === theme)?.count ?? null) : null,
       cards: cardStats(cmd.body),
       edhrec_url: `https://edhrec.com/average-decks/${suffix}`,
       fetched_at: new Date().toISOString(),
@@ -167,3 +186,6 @@ export default async function handler(req, res) {
     send(res, 502, { error: 'Could not reach EDHREC. Try again in a minute.' });
   }
 }
+
+// The name /api/played uses for the same list.
+export const themeList = (body) => themesOf(body);
