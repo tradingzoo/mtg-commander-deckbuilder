@@ -6,10 +6,12 @@
 import { send } from './_lib.js';
 import { sealedCatalog } from './_sealed.js';
 import { fxRates, regionOf } from './find.js';
+import diag from './_diag.js'; // TEMPORARY, removed before merge
 
 const CACHE_SECONDS = 60 * 60 * 3; // a full crawl is ~40 store pages, so three hours between refreshes
 
 export default async function handler(req, res) {
+  if (String(req.url).includes('diag=1')) return diag(req, res); // TEMPORARY
   const fx = await fxRates();
   const region = regionOf(req);
   const { offers, stores } = await sealedCatalog(fx, region);
