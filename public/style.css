@@ -477,7 +477,7 @@ footer a { color: var(--brand-2); }
 .lovepairs li div span { color: var(--muted); font-size: .92rem; }
 .loveideas:empty { display: none; }
 .loveideas { display: block; margin-top: .9rem; }
-.ltiles.ideas button { display: grid; gap: .2rem; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ltiles.ideas button { display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ltiles.ideas button:hover .tname, .ltiles.ideas button:focus-visible .tname { text-decoration: underline; }
 .ltiles.ideas .twhy { color: var(--brand); font-weight: 700; }
 .lshare { color: var(--muted); font-size: .92rem; }
@@ -498,10 +498,12 @@ footer a { color: var(--brand-2); }
 .ltiles { list-style: none; margin: 0; padding: 0 0 .4rem; display: grid; grid-auto-flow: column; grid-auto-columns: 42%; gap: .8rem; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
 .ltiles.scroll { background: none; border: 0; border-radius: 0; padding: 0 0 .4rem; }
 .ltiles li { scroll-snap-align: start; min-width: 0; }
-.ltiles a, .ltiles li > div { display: grid; gap: .2rem; text-decoration: none; color: inherit; }
+.ltiles a, .ltiles li > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem; text-decoration: none; color: inherit; }
 .ltiles a:hover .tname, .ltiles a:focus-visible .tname { text-decoration: underline; }
 .ltiles img { margin-bottom: .35rem; }
-.ltiles .tname { font-weight: 700; line-height: 1.25; }
+.ltiles .tname { font-weight: 700; line-height: 1.25; overflow-wrap: break-word; } /* a name wider than the tile wraps; it never widens the picture */
+/* small phones: the tiles are a little wider and the name a touch smaller, so long one-word names (Necropotence) stay whole */
+@media (max-width: 360px) { .ltiles { grid-auto-columns: 46%; } .ltiles .tname { font-size: .92rem; } }
 .ltiles .twhy { font-size: .86rem; line-height: 1.3; }
 .ltiles .tlift { color: var(--muted); font-size: .83rem; line-height: 1.3; }
 .ltiles .tlift b { color: var(--ink); font-size: .95rem; }

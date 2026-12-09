@@ -20,7 +20,8 @@ const TARGETS = [
   { sel: '.ltiles li', from: 'Cards you love', names: (li) => [text(li.querySelector('.tname'))] },
   { sel: '.lovepanel .lovetext', from: 'Cards you love', names: (el) => [text(el.querySelector('h3'))] },
   { sel: '#lovePairs li', from: 'Cards you love', names: (li) => text(li.querySelector('b')).split(' + ').map(s => fullFromShort(s, lovedNames(), shortName)) },
-  { sel: '.defgrid li', from: 'Direction', names: (li) => [text(li.querySelector(':scope > span:not(.noimg)'))] },
+  // (the name is the span that is neither the empty-picture box nor the foil wrapper round the picture)
+  { sel: '.defgrid li', from: 'Direction', names: (li) => [text(li.querySelector(':scope > span:not(.noimg, .holo)'))] },
   { sel: '#coreList li', from: 'Build the core', names: (li) => [nameFromTileText(text(li.querySelector('a, b')))] },
   { sel: '.combo figure', from: 'Combos', names: (f) => [f.querySelector('img')?.getAttribute('alt') || ''] },
   { sel: 'tr.cards li', from: 'Card lists', names: (li) => [nameFromTileText(text(li))] },

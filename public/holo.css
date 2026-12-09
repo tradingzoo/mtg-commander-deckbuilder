@@ -40,7 +40,10 @@
   background:
     linear-gradient(115deg, #000 34%, #fff 47%, #fff 53%, #000 66%) var(--lx) var(--ly) / 220% 220%,
     repeating-linear-gradient(115deg, #ff9a96 0%, #ffe98a 2.7%, #b9ff8f 5.3%, #8ffff3 8%, #93a8ff 10.7%, #e09aff 13.3%, #ff9a96 16%) var(--lx) var(--ly) / 200% 200%;
-  background-blend-mode: multiply; opacity: .5; }
+  background-blend-mode: multiply; opacity: 0; transition: opacity .3s; }
+/* the rainbow shows only while the card is pointed at, held or turned by hand, never as a band that sweeps across
+   cards on its own as they come into view (zac, 9 Dec 2026: "too much") */
+.is-on > .holo-shine[data-foil="rainbow"]::before { opacity: .5; }
 
 /* galaxy: a star field that glints where the light is, over faint colour; two star layers drift at different
    speeds, so the stars twinkle and swap as the light moves, like a real sparkle foil */
@@ -56,15 +59,16 @@
 .holo-shine[data-foil="galaxy"]::after {
   background: radial-gradient(farthest-corner circle at var(--lx) var(--ly), rgb(120 170 255 / .38) 0%, rgb(255 120 210 / .16) 38%, rgb(80 60 160 / .08) 70%, transparent 100%); }
 
-/* etched: brushed gold metal grain that lights up in a band where the light hits (no stripes) */
+/* etched: fine gold metal grain that lights up in a soft band where the light hits. The grain is light and even
+   (no lines across the card) and kept small, so it reads as metal on a small card and never streaks the art. */
 .holo-shine[data-foil="etched"]::before {
   background:
-    url(/fx/holo-grain.webp) 0 0 / 256px 128px,
-    linear-gradient(110deg, #000 15%, rgb(120 84 24) 34%, rgb(255 222 140) 47%, rgb(255 247 215) 50%, rgb(255 222 140) 53%, rgb(120 84 24) 66%, #000 85%) var(--lx) var(--ly) / 260% 260%;
-  background-blend-mode: multiply; opacity: .85;
+    url(/fx/holo-grain.webp) 0 0 / 128px 128px,
+    linear-gradient(110deg, #000 18%, rgb(96 66 18) 35%, rgb(224 186 104) 46%, rgb(240 214 150) 50%, rgb(224 186 104) 54%, rgb(96 66 18) 65%, #000 82%) var(--lx) var(--ly) / 260% 260%;
+  background-blend-mode: multiply; opacity: .72;
   /* etched foil is strongest on the frame, lighter over the art */
-  -webkit-mask-image: radial-gradient(70% 34% at 50% 30%, rgb(0 0 0 / .45), #000 100%), linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .3) 60% 100%);
-  -webkit-mask-composite: source-in; mask-image: radial-gradient(70% 34% at 50% 30%, rgb(0 0 0 / .45), #000 100%), linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .3) 60% 100%);
+  -webkit-mask-image: radial-gradient(70% 34% at 50% 30%, rgb(0 0 0 / .3), #000 100%), linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .3) 60% 100%);
+  -webkit-mask-composite: source-in; mask-image: radial-gradient(70% 34% at 50% 30%, rgb(0 0 0 / .3), #000 100%), linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .3) 60% 100%);
   mask-composite: intersect; }
 .holo-shine[data-foil="etched"]::after {
   background: radial-gradient(farthest-corner circle at var(--lx) var(--ly), rgb(255 226 160 / .34) 0%, rgb(255 200 110 / .1) 35%, transparent 62%); }
@@ -94,8 +98,9 @@ html:root .cmdr.holo-cmdr:has(img)::after { content: ""; grid-row: 1; grid-colum
     linear-gradient(115deg, #000 34%, #fff 47%, #fff 53%, #000 66%) var(--lx) var(--ly) / 220% 220%,
     repeating-linear-gradient(115deg, #ff9a96 0%, #ffe98a 2.7%, #b9ff8f 5.3%, #8ffff3 8%, #93a8ff 10.7%, #e09aff 13.3%, #ff9a96 16%) var(--lx) var(--ly) / 200% 200%;
   background-blend-mode: normal, multiply, normal;
-  mix-blend-mode: color-dodge; opacity: .5;
+  mix-blend-mode: color-dodge; opacity: 0; transition: opacity .3s;
   -webkit-mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%); mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%); }
+/* like the other rainbow cards: the commander's rainbow shows only while it is pointed at or held */
 html:root .cmdr.holo-cmdr.is-on::after { opacity: .85; }
 @media (min-width: 960px) { html:root .cmdr.holo-cmdr:has(img)::after { width: clamp(150px, 15vw, 210px); } }
 .cmdr.holo-cmdr > img { cursor: zoom-in; }
@@ -130,10 +135,10 @@ dialog.holo-inspect .holo-close:focus-visible { outline: 3px solid #8ab4ff; outl
   .holo, html.in-app .holo, .holo.holo-big, .cmdr.holo-cmdr > img { transition: none; animation: none !important; }
   .holo, .holo.holo-big { transform: none; }
   .holo-shine, .afx-seatcard.holo-host > .holo-shine { animation: none; transition: none; opacity: .55; }
-  html:root .cmdr.holo-cmdr:has(img)::after { opacity: .35; }
+  html:root .cmdr.holo-cmdr:has(img)::after { opacity: 0; }
 }
 html[data-motion="calm"] .holo, html[data-motion="calm"] .holo.holo-big { transform: none; transition: none; animation: none !important; }
 html[data-motion="calm"] .holo-shine { animation: none; transition: none; opacity: .55; }
-html[data-motion="calm"]:root .cmdr.holo-cmdr:has(img)::after { opacity: .35; }
+html[data-motion="calm"]:root .cmdr.holo-cmdr:has(img)::after { opacity: 0; }
 /* printing a deck: plain pictures */
 @media print { .holo-shine, .cmdr.holo-cmdr::after { display: none; } .holo { transform: none; } }

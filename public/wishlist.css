@@ -20,7 +20,6 @@
 .wish-mark input:focus-visible { outline: 3px solid var(--accent, #c08a2a); outline-offset: 2px; }
 /* Leave room for the box so it never sits on the card's name. */
 #gemsList > li.wish-host > div > h3, .lovepanel .lovetext.wish-host > h3, #cmdr.wish-host h2 { padding-right: 44px; }
-.ltiles li.wish-host .tname, .defgrid li.wish-host > span { padding-right: 34px; }
 #coreList li.wish-host, #coreDiff li.wish-host, tr.cards li.wish-host, #lovePairs li.wish-host { padding-right: 48px; min-height: 44px; }
 .combo figure.wish-host, #deckPics figure.wish-host { position: relative; }
 /* Cut and add rows: the box sits under the card's picture (the row's first column is empty there), so it never
@@ -44,6 +43,16 @@ tr.cards li.wish-host { position: relative; display: flex; align-items: center; 
 .lcombos li.wish-host { padding-right: 48px; min-height: 44px; }
 .lcombos li.wish-host:has(.n2) { min-height: 92px; }
 .lcombos li .wish-mark.n2 { top: 46px; }
+/* Tiles with the picture on top and the name under it (gem ideas, cards linked to a loved card, cards that define a
+   direction): the box sits in the tile's bottom-right corner, beside its last line (the "+ Add" or numbers line), so it
+   covers neither the card's mana cost nor its name, and the name keeps the tile's full width (long one-word names
+   such as Necropotence stay whole). The tile keeps 24 px at the bottom for it, and the last line keeps clear of it.
+   It reaches 8 px into the gap beside the tile, so its 44 px tap area stays off the words. */
+.ltiles li.wish-host, .defgrid li.wish-host { padding-bottom: 24px; }
+.ltiles li.wish-host > .wish-mark, .defgrid li.wish-host > .wish-mark { top: auto; bottom: -4px; right: -8px; }
+.ltiles li.wish-host > :is(a, button, div) > :last-child, .defgrid li.wish-host > small { padding-right: 38px; }
+/* The dark app look: the empty box gets a light edge so it can be seen on dark tiles and dark card frames. */
+html.in-app .wish-mark input:not(:checked) { border-color: color-mix(in srgb, var(--ink) 78%, transparent); background: rgb(12 15 20 / .78); }
 /* The direction banner picture and the cut/add picture strip: the box sits on the picture's corner. */
 .dirtop figure.wish-host, .swap-side li.wish-host { position: relative; }
 
