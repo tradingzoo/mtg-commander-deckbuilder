@@ -11,7 +11,7 @@ import { mergeSaved, storeText, agoText, shopsNote, fromSaved, pick, SAVED_DAYS 
 
 before(installMockFetch);
 beforeEach(() => {
-  Object.assign(mockStores, { shopifyListRefused: false, shopifyPagesRefused: false, listBusy: false, soldOut: null, searchMisses: [], suggestAsked: [], extraCollections: {},
+  Object.assign(mockStores, { shopifyListRefused: false, shopifyPagesRefused: false, listBusy: false, soldOut: null, searchMisses: [], suggestAsked: [], extraCollections: {}, slowSearchAfter: 0,
     sabaiDown: false, tcgDown: false, inFlight: {}, maxInFlight: {} });
   SEALED_PACE.gapMs = 0;
   clearMemo(); clearLastGood(); clearPace();
@@ -52,7 +52,8 @@ test('parseShopifyMeta: reads Shopify\'s own product data from a collection page
 test('a page of singles filed as "Trading Card Games" stays out of a Brisbane sealed list', () => {
   const p = (title) => ({ title, handle: title, product_type: 'Trading Card Games', tags: [], variants: [{ title: 'Default Title', price: '10.00', available: true }] });
   const rows = parseShopifyCollection({ products: [p('Badlands 282/306 (Revised Edition) (DMG)'), p('Lake of the Dead 185 (Alliances) (NM)'),
-    p('Magic: The Gathering - Bloomburrow Play Booster'), p('Magic Secret Lair x Uncharted')] }, 'https://www.goodgames.com.au', { anyType: true });
+    p('Magic: The Gathering - Bloomburrow Play Booster'), p('Magic Secret Lair x Uncharted'),
+    { ...p('Lake of the Dead 185 (Alliances)'), variants: [{ title: 'NM', price: '251.90', available: true }] }] }, 'https://www.goodgames.com.au', { anyType: true });
   assert.deepEqual(rows.map(r => r.title), ['Magic: The Gathering - Bloomburrow Play Booster', 'Magic Secret Lair x Uncharted']);
 });
 
@@ -261,7 +262,7 @@ test('shopsNote: the status line says how many shops are shown from their last l
 });
 
 test('storeText: a shop read in part, or with stock not confirmed, says so', () => {
-  assert.equal(storeText(store('a', { partial: 'time', unconfirmed: 3 }), NOW).note, 'Only part of its list could be read in time · 3 not confirmed in stock');
+  assert.equal(storeText(store('a', { partial: 'time', unconfirmed: 3 }), NOW).note, 'Only part of its list could be read in time · 3 of them not confirmed in stock');
   assert.equal(storeText(store('a', { partial: 'pages' }), NOW).note, 'Only its first 40 pages were read');
 });
 
@@ -272,10 +273,42 @@ test('mergeSaved: a list read only in part does not replace a whole one; fromSav
   const r2 = mergeSaved(day2, r1.saved, NOW);
   assert.equal(r2.saved.th.bb.offers.length, 2);
   assert.equal(r2.saved.thFx.usdToLocal, 32.5);
-  const page = fromSaved('th', r2.saved, NOW, "Couldn't check just now");
+  const page = fromSaved('th', r2.saved, NOW, "Couldn't check");
   assert.equal(page.fromBrowser, true);
-  assert.deepEqual(page.stores.map(s => [s.id, s.ok, s.count, s.savedAt, s.error]), [['bb', false, 2, '2026-12-09T06:00:00Z', "Couldn't check just now"]]);
+  assert.deepEqual(page.stores.map(s => [s.id, s.ok, s.count, s.savedAt, s.error]), [['bb', false, 2, '2026-12-09T06:00:00Z', "Couldn't check"]]);
+  assert.equal(storeText(page.stores[0], NOW).note, "List from 4 h ago: couldn't check just now");
   assert.deepEqual(page.offers.map(o => [o.title, o.savedAt]), [['B', '2026-12-09T06:00:00Z'], ['C', '2026-12-09T06:00:00Z']]);
   assert.equal(page.fx.usdToLocal, 32.5);
   assert.equal(fromSaved('au', r2.saved, NOW), null);
+});
+
+test('Sealed: pre-orders are stock-checked too; the marks survive a fall back to the last list', async () => {
+  Object.assign(mockStores, { shopifyListRefused: true, soldOut: ['the-hobbit-play-booster-display-'], searchMisses: ['final-fantasy-commander-deck-revival-trance'] });
+  const first = (await call()).body;
+  const trance = (b) => b.offers.find(o => o.title === 'Final Fantasy Commander Deck - Revival Trance');
+  assert.equal(trance(first).stockUnconfirmed, true);
+  // Next time Big Bear refuses both ways: its last list is shown, with the same mark, and without the sold-out box.
+  Object.assign(mockStores, { shopifyPagesRefused: true, suggestAsked: [] });
+  clearMemo();
+  const { body } = await call();
+  assert.ok(body.stores.find(s => s.id === 'bigbear').savedAt);
+  assert.equal(trance(body).stockUnconfirmed, true);
+  assert.ok(!body.offers.some(o => o.title === 'The Hobbit - Play Booster Display'));
+  assert.ok(!pick(body.offers, { mode: 'deals', within: 25 }).some(o => o.title === 'Final Fantasy Commander Deck - Revival Trance'));
+});
+
+test('Sealed: when the stock check runs out of time, the answers so far stand and unasked Deals candidates stay off Deals', async () => {
+  const { totalMs } = SEALED_PACE;
+  Object.assign(mockStores, { shopifyListRefused: true, soldOut: ['final-fantasy-play-booster-box'], slowSearchAfter: 1 });
+  SEALED_PACE.totalMs = 6000; // stock check stops at 1 s; the slow search answers after 3 s
+  try {
+    const { body } = await call();
+    const titles = body.offers.map(o => o.title);
+    // Power9's first answer (sold out) came in time and stands.
+    assert.ok(!titles.includes('Final Fantasy Play Booster Box'), titles.join(' | '));
+    // Deals candidates never answered are marked, so Deals leaves them out.
+    const deals = pick(body.offers, { mode: 'deals', within: 25 });
+    assert.ok(deals.every(o => !['firstpick', 'power9', 'bigbear'].includes(o.storeId) || !o.stockUnconfirmed));
+    assert.ok(body.offers.some(o => o.stockUnconfirmed));
+  } finally { SEALED_PACE.totalMs = totalMs; mockStores.slowSearchAfter = 0; }
 });

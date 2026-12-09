@@ -103,7 +103,7 @@ export function storeText(s, now = Date.now()) {
   const count = `${s.count} in stock${s.preorders ? ` + ${s.preorders} pre-order${s.preorders === 1 ? '' : 's'}` : ''}`;
   if (s.ok) {
     const notes = [s.partial === 'pages' ? 'Only its first 40 pages were read' : s.partial ? 'Only part of its list could be read in time' : '',
-      s.unconfirmed ? `${s.unconfirmed} not confirmed in stock` : ''].filter(Boolean);
+      s.unconfirmed ? `${s.unconfirmed} of them not confirmed in stock` : ''].filter(Boolean);
     return { right: count, note: notes.join(' · ') };
   }
   if (s.savedAt) return { right: count, note: `List from ${agoText(s.savedAt, now)}: ${(s.error || "didn't answer").replace(/^./, c => c.toLowerCase())} just now` };
@@ -332,7 +332,7 @@ function start() {
       // Nothing from the server: show this browser's saved lists, if it has any.
       let saved = {};
       try { saved = JSON.parse(localStorage.getItem(SAVED_KEY) || '{}') || {}; } catch { saved = {}; }
-      const old = want === region() ? fromSaved(want, saved, Date.now(), "Couldn't check just now") : null;
+      const old = want === region() ? fromSaved(want, saved, Date.now(), "Couldn't check") : null;
       if (old) { data = old; if (what() === 'sealed') render(); return; }
       if (what() !== 'sealed') return;
       $('#status').textContent = `${e.message}. Try again in a minute.`;

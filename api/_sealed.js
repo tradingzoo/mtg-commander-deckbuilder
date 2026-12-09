@@ -329,6 +329,8 @@ const EVENT = /\s@\s|\bleague\b|\b(?:entry|tickets?)\b/i;
 // A single card's title: a collector number ("Badlands 282/306 (Revised Edition) (DMG)") or a condition at the end
 // ("Lake of the Dead 185 (Alliances) (NM)"). Shops that file everything as "Trading Card Games" mark their singles
 // with a tag, which a collection web page doesn't show, so the title has to tell.
+// Or a condition as the option name ("Lake of the Dead 185 (Alliances)" with option "NM").
+const CONDITION = /^(?:near mint|lightly played|moderately played|heavily played|damaged|nm|lp|mp|hp|dmg)\b/i;
 const SINGLE_TITLE = /\b\d{1,4}\/\d{2,4}\b|\((?:DMG|NM|LP|MP|HP|EX|VG|PL|SP|NM-M|LP-NM)\)\s*$/;
 export function parseShopifyCollection(json, base, { anyType = false } = {}) {
   const out = [];
@@ -336,7 +338,7 @@ export function parseShopifyCollection(json, base, { anyType = false } = {}) {
     const type = p.product_type || '';
     const tags = Array.isArray(p.tags) ? p.tags.join(' ') : String(p.tags || '');
     if (/single/i.test(type) || NOT_MTG.test(`${type} ${p.title}`) || EVENT.test(p.title)) continue;
-    if (anyType ? (/accessor/i.test(type) || ACCESSORY.test(p.title) || /inventory type: singles|mtg singles/i.test(tags) || SINGLE_TITLE.test(p.title))
+    if (anyType ? (/accessor/i.test(type) || ACCESSORY.test(p.title) || /inventory type: singles|mtg singles/i.test(tags) || SINGLE_TITLE.test(p.title) || (p.variants || []).some(v => CONDITION.test(v.title || '')))
       : (type && !/mtg|magic|sealed/i.test(type))) continue;
     const v = (p.variants || []).filter(x => x.available).sort((a, b) => money(a.price) - money(b.price))[0];
     if (!v) continue;
@@ -600,11 +602,15 @@ export const DEAL_WITHIN_PCT = 25;
 // asked about too, as far as time allows (STOCK_CHECK.perShop at most); one the search can't confirm is marked
 // "stock not confirmed" and kept off Deals. One request at a time per shop; the search lists sold-out products too.
 export const STOCK_CHECK = { sample: 6, perShop: 90 };
-async function stockCheck(offers, stopAt) {
-  const sold = new Set(), unconfirmed = new Set();
+// Fills `checks` ({ sold, unconfirmed } sets) as each answer comes, so when time runs out the answers so far
+// stand. Deals candidates start as unconfirmed and are cleared one by one (Deals fails closed); in a shop whose
+// filter was caught out, everything not yet confirmed is unconfirmed.
+async function stockCheck(offers, stopAt, checks) {
+  const { sold, unconfirmed } = checks;
   const byShop = new Map();
   for (const o of offers) { const base = new URL(o.url).origin; if (!byShop.has(base)) byShop.set(base, []); byShop.get(base).push(o); }
-  const deal = (o) => o.discountPct != null && o.discountPct >= -DEAL_WITHIN_PCT;
+  // Pre-orders aren't on Deals, but are checked like the rest: a sold-out pre-order is still sold out.
+  const deal = (o) => !o.preorder && o.discountPct != null && o.discountPct >= -DEAL_WITHIN_PCT;
   await Promise.all([...byShop].map(([base, list]) => paced.run({ gapMs: SEALED_PACE.gapMs }, async () => {
     const ask = async (o) => {
       const q = o.title.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -621,25 +627,25 @@ async function stockCheck(offers, stopAt) {
     const sample = rest.length <= STOCK_CHECK.sample ? rest : Array.from({ length: STOCK_CHECK.sample }, (_, i) => rest[Math.floor(i * step)]);
     const status = new Map();
     let trusted = true;
+    for (const o of deals) unconfirmed.add(o);
+    const note = (o, r) => {
+      status.set(o, r);
+      if (r === 'sold') { sold.add(o); unconfirmed.delete(o); }
+      else if (r === 'ok' || trusted) unconfirmed.delete(o);
+      if (r === 'sold' && trusted) { trusted = false; for (const x of list) if (status.get(x) !== 'ok' && !sold.has(x)) unconfirmed.add(x); }
+    };
     for (const o of [...deals, ...sample]) {
       if (Date.now() > stopAt || status.size >= STOCK_CHECK.perShop) break;
-      const r = await ask(o); status.set(o, r);
-      if (r === 'sold') trusted = false;
+      note(o, await ask(o));
     }
     if (!trusted) {
       for (const o of rest) {
         if (status.has(o)) continue;
         if (Date.now() > stopAt || status.size >= STOCK_CHECK.perShop) break;
-        status.set(o, await ask(o));
+        note(o, await ask(o));
       }
     }
-    for (const o of list) {
-      const r = status.get(o);
-      if (r === 'sold') sold.add(o);
-      else if (r !== 'ok' && !trusted) unconfirmed.add(o);
-    }
   })));
-  return { sold, unconfirmed };
 }
 
 // The whole catalogue: every store's in-stock sealed MTG with a reference price where we can find one.
@@ -678,10 +684,12 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
 
   // Each set's sealed products from TCGplayer, recent sets first if we have to stop early.
   const setProducts = new Map();
-  await pool([...sets.values()], 6, async (set) => {
+  // At most 20 s (tcgcsv is cached for 6 hours, so this is only slow on a cold server): a set not read by then is
+  // compared with nothing rather than making the whole answer late.
+  await withDeadline(pool([...sets.values()], 6, async (set) => {
     const lists = await Promise.all(set.groups.map(g => groupSealed(g.groupId).catch(() => [])));
     setProducts.set(set.key, lists.flat());
-  });
+  }), 20000).catch(() => {});
 
   const today = localDay(au ? 'Australia/Brisbane' : 'Asia/Bangkok');
   const offers = all.map(o => {
@@ -706,7 +714,7 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
       ...(rel.preorder ? { preorder: true, ...(rel.releases ? { releases: rel.releases } : {}) } : {}),
       ...(far ? { far: { usd: far.usd, local: toLocal(far.usd), source: far.source, name: far.name, url: far.url } } : {}),
       ...(o.savedAt ? { savedAt: o.savedAt } : {}),
-      _check: o.via === 'pages' && !o.savedAt ? o.key : null,
+      _check: o.via === 'pages' && !o.savedAt ? o.key : null, _key: o.key, _wasUnconfirmed: !!(o.savedAt && o.unconfirmed),
     };
   });
 
@@ -714,15 +722,21 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
   // The check fills its sets as it goes, so when time runs out the answers so far are used.
   const checks = { sold: new Set(), unconfirmed: new Set() };
   const checkEnd = start + SEALED_PACE.totalMs - 5000;
-  const run = stockCheck(offers.filter(o => o._check && !o.preorder), checkEnd).then(r => Object.assign(checks, r));
-  await withDeadline(run, Math.max(0, checkEnd - Date.now() + 2000)).catch(() => {});
-  const { sold, unconfirmed } = checks;
-  const shown = offers.filter(o => !sold.has(o)).map(o => { const { _check, ...rest } = o; return unconfirmed.has(o) ? { ...rest, stockUnconfirmed: true } : rest; });
-  // The saved lists drop what the check found sold out.
-  for (const { s } of storeResults) {
+  await withDeadline(stockCheck(offers.filter(o => o._check), checkEnd, checks), Math.max(0, checkEnd - Date.now() + 2000)).catch(() => {});
+  // A shop shown from its last list keeps the marks that list had.
+  for (const o of offers) if (o._wasUnconfirmed) checks.unconfirmed.add(o);
+  // Frozen here: a check still running after the time limit can't change what is sent.
+  const sold = new Set(checks.sold), unconfirmed = new Set(checks.unconfirmed);
+  const shown = offers.filter(o => !sold.has(o)).map(o => { const { _check, _key, _wasUnconfirmed, ...rest } = o; return unconfirmed.has(o) ? { ...rest, stockUnconfirmed: true } : rest; });
+  // The saved lists drop what the check found sold out and remember what it couldn't confirm.
+  for (const { s, savedAt } of storeResults) {
     const saved = lastGood.get(`${region}:${s.id}`);
-    const gone = new Set(offers.filter(o => o.storeId === s.id && sold.has(o)).map(o => o._check));
-    if (saved && gone.size) saved.items = Object.assign(saved.items.filter(i => !gone.has(i.key)), { via: saved.items.via, partial: saved.items.partial });
+    if (!saved || savedAt) continue;
+    const mine = offers.filter(o => o.storeId === s.id);
+    const gone = new Set(mine.filter(o => sold.has(o)).map(o => o._key));
+    const unsure = new Set(mine.filter(o => unconfirmed.has(o)).map(o => o._key));
+    saved.items = Object.assign(saved.items.filter(i => !gone.has(i.key)).map(i => ({ ...i, unconfirmed: unsure.has(i.key) || undefined })),
+      { via: saved.items.via, partial: saved.items.partial });
   }
 
   return {

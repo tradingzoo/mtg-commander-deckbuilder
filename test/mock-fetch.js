@@ -131,6 +131,8 @@ export function installMockFetch() {
     // when its handle is in mockStores.soldOut.
     if (SHOPIFY.test(u.hostname) && mockStores.soldOut && u.pathname === '/search/suggest.json') {
       mockStores.suggestAsked.push(`${u.hostname} ${u.searchParams.get('q')}`);
+      // slowSearchAfter: N: each shop's searches after its Nth take 3 s (a shop that slows down mid-check).
+      if (mockStores.slowSearchAfter && mockStores.suggestAsked.filter(x => x.startsWith(u.hostname)).length > mockStores.slowSearchAfter) await new Promise(r => setTimeout(r, 3000));
       const all = Object.values(MOCK_COLLECTIONS()).flatMap(l => l.products);
       const q = (u.searchParams.get('q') || '').toLowerCase().split(/\s+/).filter(w => w.length > 2);
       const hits = all.filter(p => q.every(w => p.title.toLowerCase().includes(w)) && !(mockStores.searchMisses || []).includes(p.handle)).slice(0, 10);
