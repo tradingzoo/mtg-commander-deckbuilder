@@ -256,3 +256,8 @@ test('gemLine: the sentence that does the job, inside a line (real Scryfall text
   const q = { tags: [], card: { oracle_text: 'Creatures you control have "{T}: Add {R}." Draw a card.' } };
   assert.equal(gemLine(q), '"Creatures you control have \'{T}: Add {R}.\'"');  // inner quotes turn single
 });
+
+test('shortWhy: a quoted mode drops its bullet and mode name (You See a Pair of Goblins)', () => {
+  const why = ['An instant: "• Befriend Them — Create two 1/1 red Goblin creature tokens." It fits your Tokens plan.'];
+  assert.equal(shortWhy({ why }), 'An instant: "Create two 1/1 red Goblin creature tokens." It fits your Tokens plan.');
+});

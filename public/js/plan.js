@@ -257,7 +257,9 @@ export function firstSentence(text) {
 }
 export const WHY_MAX = 200;   // characters: a second sentence joins the first only while the line stays this short
 export function shortWhy(s) {
-  const lead = (s.why || []).find(w => w && w !== 'In your sideboard.' && !BACKING.test(w)) || '';
+  // A quoted mode keeps its words, not its bullet and name ('"• Befriend Them — Create two …' -> '"Create two …').
+  const lead = ((s.why || []).find(w => w && w !== 'In your sideboard.' && !BACKING.test(w)) || '')
+    .replace(/(["\u201c])•\s*[^"\u201d—.]{1,40} — /g, '$1');
   let out = firstSentence(lead);
   let rest = lead.slice(out.length).trim();
   // "To make room for X." alone says nothing about the card itself: its next sentence always joins it.

@@ -115,7 +115,10 @@ function build(detail, note) {
 function engineNote(t, result) {
   const plan = result?.plan;
   if (!t || !plan || plan.plans?.some(x => x.slug === t.slug)) return '';
-  return `The reasons below come from the cut and add check, which reads your list by its ${plan.value} cards; ${t.value} cards are kept as well.`;
+  // "Kept as well" only when it is true: the check never cuts the commander's own creature type (Krenko's Goblins).
+  const tribe = [result.tribe, result.tribePlural].filter(Boolean).map(x => String(x).toLowerCase());
+  const kept = tribe.includes(String(t.value || '').toLowerCase()) || tribe.includes(String(t.slug || '').toLowerCase());
+  return `The reasons below come from the cut and add check, which reads your list by its ${plan.value} cards${kept ? `; it never cuts your ${t.value} either` : ''}.`;
 }
 
 function pic(c) {
