@@ -6,7 +6,7 @@ import {
   playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS, POLISH_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -88,7 +88,7 @@ test('love: reasonLine reads both cards and backs it with the average deck', () 
   // No rules-text link: falls back to what the deck already runs, then to a plain line.
   assert.equal(reasonLine(C['Esper Sentinel'], DAIN, opts), 'The average Equipment deck already runs 19 artifacts like it.');
   assert.match(reasonLine(C['Orthion, Hero of Lavabrink'], DAIN, opts), /^The app can't read a link to Dáin from the rules text alone/);
-  assert.equal(whyLine(KRENKO, DAIN, { commanderShort: 'Dáin' }), "It cares about Goblins, a different angle from Dáin's Dwarves.");
+  assert.equal(whyLine(KRENKO, DAIN, { commanderShort: 'Dáin' }), "It cares about Goblins; Dáin cares about Dwarves.");
   assert.deepEqual(doesWhat(C['Goldspan Dragon']).map(d => d.phrase), ['triggers when it attacks', 'makes Treasure']);
 });
 
@@ -410,13 +410,15 @@ test('love: turning itself into a type ("becomes a Dinosaur", "It\'s an Aura") i
     'Kellan, Planar Trailblazer': [],
     'The Irencrag': [],
     'Necromancy': ['graveyard'],
-    'Harold and Bob, First Numens': ['death'],
+    // "When Harold and Bob dies" is its own death: an effect it has, not caring about creatures dying.
+    'Harold and Bob, First Numens': [],
     'Weatherlight Compleated': ['death'],
     'Kytheon, Hero of Akros // Gideon, Battle-Forged': ['attack'],
     'Drana, the Last Bloodchief': ['graveyard', 'counters', 'attack'],
     // Still caring: Emmara makes Soldier tokens, Hidetsugu casts an instant or sorcery, Lazav copies a graveyard card.
+    // ("When Hidetsugu and Kairi dies" is its own death, not caring about creatures dying.)
     'Emmara, Soul of the Accord': ['soldier', 'token'],
-    'Hidetsugu and Kairi': ['spells', 'death'],
+    'Hidetsugu and Kairi': ['spells'],
   };
   for (const [n, cares] of Object.entries(expect)) assert.deepEqual(caresAbout(S[n]), cares, `${n} cares about`);
   assert.equal(caresWord(S['Lazav, the Multifarious'], 'graveyard'), true);
@@ -425,4 +427,28 @@ test('love: turning itself into a type ("becomes a Dinosaur", "It\'s an Aura") i
   assert.doesNotMatch(reasonLine(ghalta, S['Reptil, Dinomorpher']) || '', /cares about Dinosaurs/);
   assert.equal(tieLabel(S['The Irencrag'], ['equipment', 'artifact']), '');
   assert.equal(tieLabel(S.Necromancy, ['aura', 'enchantment']), '');
+});
+
+test('love: missed blink engines, Sagas returning themselves, own death, and making OTHER creatures a type', () => {
+  const P = POLISH_CARDS;
+  const blinks = (n) => caresAbout(P[n]).includes('blink');
+  // Real blinks: another creature is exiled and returned (Deadeye's is in the ability it grants its pair).
+  for (const n of ['Deadeye Navigator', 'Long River Lurker', "Gossip's Talent", 'Fortune, Loyal Steed']) {
+    assert.equal(blinks(n), true, `${n} blinks`);
+    assert.equal(caresWord(P[n], 'blink'), true, `${n} blinks (caresWord)`);
+  }
+  assert.deepEqual(doesWhat(P['Deadeye Navigator']).map(d => d.phrase), ['exiles and returns permanents (blink)']);
+  // A Saga that exiles itself and returns "(front face up)" is not a blink, nor is "exile it instead".
+  for (const n of ['Urabrask // The Great Work', "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno"]) assert.equal(blinks(n), false, `${n} is not a blink`);
+  // Its own death is its own effect, not caring about creatures dying; other creatures dying is.
+  for (const n of ['Ao, the Dawn Sky', 'Hangarback Walker', 'Enduring Innocence']) assert.equal(caresAbout(P[n]).includes('death'), false, `${n}: own death only`);
+  assert.equal(isWords(P['Hangarback Walker']).includes('death'), true, 'a creature with its own death effect');
+  assert.equal(caresAbout(P['Blood Artist']).includes('death'), true);
+  assert.equal(caresAbout(P['Korvold, Fae-Cursed King']).includes('death'), true, 'whenever you sacrifice a permanent');
+  assert.equal(isWords(P['Sakura-Tribe Elder']).includes('death'), true, 'sacrifices itself');
+  assert.equal(isWords(P['Command Beacon']).includes('death'), false, 'a land sacrificing itself does not feed death payoffs');
+  // Making another creature a type is not caring about that type; checking for it is.
+  const expectNot = { 'Minsc, Beloved Ranger': 'giant', 'Sensei Golden-Tail': 'samurai', 'Allosaurus Shepherd': 'dinosaur', Lignify: 'treefolk', 'Nim Deathmantle': 'zombie', 'Kaya, Intangible Slayer': 'aura' };
+  for (const [n, w] of Object.entries(expectNot)) assert.equal(caresAbout(P[n]).includes(w), false, `${n} does not care about ${w}`);
+  assert.equal(caresAbout(P['Blade of the Bloodchief']).includes('vampire'), true, '"If equipped creature is a Vampire" is a check');
 });

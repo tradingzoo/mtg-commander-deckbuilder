@@ -33,7 +33,12 @@ const TYPE_A = (t) => `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t[0].toUpperCase()}$
 // has: a card in a deck that this word would count (for "the average deck has N ...").
 // clause: the Scryfall search for cards about it. Nothing outside this list ever reaches Scryfall.
 // A card that exiles only itself and comes back (a Saga, Conqueror's Galleon) does not blink your other permanents.
-const BLINK = /(?<!into )\bexile\b(?!\s+(?:CARDNAME|this \w+|it)\b)[^.]*(?:\.\s*[^.]*)?\breturn (?:it|that card|those cards|them) to the battlefield\b(?![^.]*\btransformed\b)/i;
+// Between the exile and the return there must be no "Exile this Saga" of its own (Urabrask: "exile it instead.
+// Exile this Saga, then return it ...").
+const BLINK = /(?<!into )\bexile\b(?!\s+(?:CARDNAME|this \w+)\b)(?:(?!\bexile (?:CARDNAME|this \w+)\b)[^.])*(?:\.\s*(?:(?!\bexile (?:CARDNAME|this \w+)\b)[^.])*)?\breturn (?:it|that card|those cards|them) to the battlefield\b(?![^.]*\btransformed\b)/i;
+// Deadeye Navigator gives its pair "{1}{U}: Exile this creature, then return it to the battlefield": a blink engine
+// whose blink sits in a quoted ability it grants.
+const GRANTED_BLINK = /\b(?:has|have) "[^"]*\bexile this creature, then return it to the battlefield\b/i;
 // A card that makes creature tokens says "create ... creature token(s)"; one that only boosts them does not.
 const MAKES_TOKENS = /\bcreate\b[^.]*\bcreature tokens?\b/i;
 
@@ -97,7 +102,8 @@ export const TIE_WORDS = {
     label: 'creatures dying and sacrifice', noun: 'cards that sacrifice or die for value', a: 'a card with its own death or sacrifice effect',
     // Death triggers, sacrifice payoffs, and sacrifice outlets ("Sacrifice a Goblin: ...").
     care: /\bdies\b|\bdying\b|\bwhenever (?:you|a player) sacrifices?\b|\bsacrifices? (?:another|a|an|one or more) (?:creature|permanent|artifact)\b|\bsacrifice another\b|\bsacrifice (?:a|an|another) [\w-]+(?: creature)?:/i,
-    isCard: (t) => /\bsacrifice CARDNAME\b|\bwhen(?:ever)? CARDNAME dies\b/i.test(t),
+    // Only a creature's own death or self-sacrifice (Sakura-Tribe Elder) feeds death payoffs; Command Beacon's does not.
+    isCard: (t, card) => /\bCreature\b/.test(card?.type_line || '') && /\bsacrifice CARDNAME\b|\bwhen(?:ever)? CARDNAME dies\b/i.test(t),
     has: (c) => /\bsacrifice (?:this|another)\b|\bdies\b/i.test(c.oracle_text || ''),
     clause: '(o:dies or o:"sacrifice another" or o:"whenever you sacrifice")',
   },
@@ -118,7 +124,7 @@ export const TIE_WORDS = {
     // leaves is not a blink, and neither is a Saga or Galleon that exiles itself to "return it ... transformed".
     care: BLINK,
     isCard: (t) => /\bWhen CARDNAME enters\b/.test(t),
-    has: (c) => BLINK.test(ownText(c)) || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
+    has: (c) => BLINK.test(ownText(c)) || GRANTED_BLINK.test(c.oracle_text || '') || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
     clause: '(o:"return it to the battlefield" or o:"return that card to the battlefield" or o:"return those cards to the battlefield" or o:"return them to the battlefield") -o:transformed',
     isClause: '(o:"when ~ enters" or o:"when this creature enters")',
   },
@@ -166,7 +172,8 @@ const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicl
 
 // Rules text without reminder text ("(It's an artifact with ...)") and without the card's own name.
 function text(card) {
-  let t = String(card?.oracle_text || '').replace(/\([^)]*\)/g, ' ');
+  // A Saga back face that "return[s] it to the battlefield (front face up)" is transforming, like "transformed".
+  let t = String(card?.oracle_text || '').replace(/\(front face up\)/gi, 'transformed').replace(/\([^)]*\)/g, ' ');
   // Every face's full name, the part before a comma ("Jill"), and the name before "the"/"of" ("Norin the Wary"):
   // rules text calls the card itself by any of them ("Exile Shiva", "exile Norin").
   const names = new Set();
@@ -197,13 +204,25 @@ const END = String.raw`(?=\bwith\b|\band (?:gains|loses)\b|\bthat's\b|\bin addit
 const SELF_TYPE = [
   /\bif (?:CARDNAME|it|he|she) is an? [^,.\n]*,/gi,
   // "becomes a copy of target creature card in your graveyard" (Lazav) does care about what it copies.
-  new RegExp(String.raw`\b(?:CARDNAME|it|he|she) becomes? (?!a copy\b)(?:an? |the (?!target\b)|\d)[^.,"\n]*?` + END, 'gi'),
+  new RegExp(String.raw`\b(?:CARDNAME|it|he|she) (?:perpetually )?becomes? (?!a copy\b)(?:an? |the (?!target\b)|\d)[^.,"\n]*?` + END, 'gi'),
   new RegExp(String.raw`(?<!\bif )\bit's an? [^.,"\n]*?` + END, 'gi'),
   new RegExp(String.raw`\bCARDNAME is an? [^.,"\n]*?` + END, 'gi'),
-  /\bis an? [^.\n]*\bin addition to its other types\b/gi,
+  /\b(?:is|becomes?) an? (?!copy\b)[^.\n]*\bin addition to its other (?:creature )?types\b/gi,
+  // Lignify, Nim Deathmantle: "Enchanted/Equipped creature ... is a Treefolk/black Zombie" is about that creature.
+  // "If equipped creature is a Vampire" (Blade of the Bloodchief) is a check, so it still counts.
+  /(?<!\bif )\b(?:enchanted|equipped) creature\b[^."\n]*?\bis an? [^.,"\n]*/gi,
+  // "If it wasn't an Aura", "that isn't a creature": leaving a type out is not caring about it.
+  /\b(?:wasn't|isn't|is not|was not|aren't|are not) an? [\w-]+/gi,
   // The Irencrag: "If you do, it gains equip {3} and "Equipped creature gets +3/+3"" is about itself.
   /\bit gains equip\b[^."\n]*(?:"[^"]*")?/gi,
 ];
+// One word against a card's text. Blink is read on the card's own text (and Deadeye Navigator's granted blink);
+// a card's own death ("When Ao dies") is its own effect, not caring about creatures dying.
+function careTest(card, w, t, own) {
+  if (w === 'blink') return BLINK.test(own) || GRANTED_BLINK.test(card?.oracle_text || '');
+  if (w === 'death') return TIE_WORDS.death.care.test(t.replace(/\bCARDNAME dies\b/g, ' '));
+  return TIE_WORDS[w].care.test(t);
+}
 const selfTypes = (t) => SELF_TYPE.reduce((x, re) => x.replace(re, ' '), t);
 const careText = (t) => selfTypes(t).replace(/[^.\n]*\b(?:destroy|exile|counter)\b[^.\n]*\btarget\b[^.\n]*[.\n]?/gi, ' ');
 
@@ -219,7 +238,7 @@ export function caresAbout(card) {
   // A blink's own "Exile target creature you control" reads like removal, so blink is read on the whole text.
   // Quoted abilities given to another card (Feign Death) are not the card's own, so they are left out.
   const whole = ownText(card);
-  return ORDER.filter(w => TIE_WORDS[w].care.test(w === 'blink' ? whole : t)).slice(0, 3);
+  return ORDER.filter(w => careTest(card, w, t, whole)).slice(0, 3);
 }
 
 // True when the card's own rules text cares about the word (no limit of three, unlike caresAbout).
@@ -229,7 +248,7 @@ export function caresWord(card, w) {
   let t = careText(text(card)).replace(/[^.\n]*\bcan't attack\b[^.\n]*[.\n]?/gi, ' ');
   if (/\bEquipment\b/.test(card.type_line || '')) t = t.replace(/\bequipped creature\b/gi, ' ').replace(/^equip\b.*$/gim, ' ');
   // Same as caresAbout: a blink's "Exile target creature you control" is read on the whole text.
-  return TIE_WORDS[w].care.test(w === 'blink' ? ownText(card) : t);
+  return careTest(card, w, t, ownText(card));
 }
 const isWord = (card, w) => Boolean(card && TIE_WORDS[w] && ((TIE_WORDS[w].is && TIE_WORDS[w].is.test(card.type_line || '')) || (TIE_WORDS[w].isCard && TIE_WORDS[w].isCard(ownText(card), card))));
 // The card's own abilities: an ability it gives other things in quotes (Goldspan's Treasures) is not what it is.
@@ -312,6 +331,7 @@ const DOES = [
   [/\byou control\b[^.]*\bphases? out\b|(?:gains?|have) (?:hexproof|indestructible|protection)/i, () => [], () => 'protects your creatures'],
   [/can't attack you\b[^.]*\bunless\b/i, () => [], () => 'makes attacking you cost mana'],
   [BLINK, () => ['blink'], () => 'exiles and returns permanents (blink)'],
+  [/\b(?:has|have) "[^"]*\bexile CARDNAME, then return it to the battlefield\b/i, () => ['blink'], () => 'exiles and returns permanents (blink)'],
   // Playing lands from the graveyard (Crucible of Worlds) is about lands: the land word says it better.
   [/\bcast\b[^.]*\bfrom your graveyard\b|\bplay (?!lands?\b)[^.]*\bfrom your graveyard\b|\breturn\b[^.]*\bfrom your graveyard to\b/i, () => ['graveyard'], () => 'brings cards back from your graveyard'],
   [/\bmills?\b/i, () => ['graveyard'], () => 'mills cards'],
@@ -438,7 +458,7 @@ export function whyLine(loved, commander, { commanderShort, dirLabel, avgCards =
   const shared = lCares.find(w => cCares.includes(w));
   if (shared) return `Like ${short}, it cares about ${TIE_WORDS[shared].label}.`;
   const main = cCares.find(w => w !== 'attack');
-  if (lCares.length) return `It cares about ${TIE_WORDS[lCares[0]].label}${main ? `, a different angle from ${short}'s ${TIE_WORDS[main].label}` : ''}.`;
+  if (lCares.length) return `It cares about ${TIE_WORDS[lCares[0]].label}${main ? `; ${short} cares about ${TIE_WORDS[main].label}` : ''}.`;
   return `The app can't read a link to ${short} from the rules text alone; the lists below show what EDHREC players pair it with.`;
 }
 
