@@ -1030,7 +1030,7 @@ test('when the extra copy leaves a row further under the average, the count line
   assert.ok(r.cuts.some(c => c.dup), names(r.cuts).join(', '));
   const line = countLine(r);
   assert.ok(r.widened.length, JSON.stringify(r.recount));
-  assert.match(line, /goes from \d+ to \d+ \(average \d+\): the extra Lightning Greaves had to go\./);
+  assert.match(line, /Artifacts \d+ to \d+ \(average \d+\): the extra Lightning Greaves had to go\./);
   assert.ok(!(r.widened.length && /widens one/.test(line)), line);
 });
 
@@ -1393,6 +1393,8 @@ test('a land offered for a role still says its catch (Sun-Blessed Peak, War Room
       return x.why.join(' ');
     };
     assert.match(why('Sun-Blessed Peak'), /It enters tapped\./);
+    assert.match(why('Arena of Glory'), /"This land enters tapped unless you control a Mountain\."/);
+    assert.doesNotMatch(why('Arena of Glory'), /It enters tapped\./);
     assert.match(why('War Room'), /It makes only colourless mana\./);
     assert.doesNotMatch(why('Sun-Blessed Peak'), /only colourless/);
   } finally { for (const n of ['sun-blessed peak', 'war room', 'arena of glory']) CARD_MAP.delete(n); }
@@ -1415,7 +1417,17 @@ test('the count line names the add\'s own row first, and gives an ordinary cut i
   const r = { size: { target: 10, total: 12 }, after: 10, addQty: 0, cutQty: 2, adds: [],
     cuts: [{ name: 'Lightning Greaves', type: 'Artifacts', roles: [], dup: true }, { name: 'Mind Stone', type: 'Artifacts', roles: ['Ramp'] }],
     widened: [{ key: 'Artifacts', label: 'Artifacts', before: 4, after: 2, avg: 3 }] };
-  assert.equal(countLine(r), '2 out, none in: that brings you to 10 cards. Artifacts goes from 4 to 2 (average 3): the extra Lightning Greaves had to go, and Mind Stone went to get down to 10.');
+  assert.equal(countLine(r), '2 out, none in: that brings you to 10 cards. Artifacts 4 to 2 (average 3): the extra Lightning Greaves had to go, and Mind Stone went to get down to 10.');
+  // A cut filed under three widened rows is named once (strict 24: Mind Stone was named three times), and the add's
+  // own row still leads when a doubled card widens another (strict 24: 6 Dec with a second Mox Amber lost Lands).
+  const m = { size: { target: 99, total: 99 }, after: 99, addQty: 1, cutQty: 1, adds: [{ gap: 'Land' }],
+    cuts: [{ name: 'Mox Amber', type: 'Artifacts', roles: ['Ramp'], dup: true }, { name: 'Mind Stone', type: 'Artifacts', roles: ['Ramp', 'Card draw'] }],
+    narrowed: [{ key: 'Land', label: 'Lands', before: 32, after: 33, avg: 35 }],
+    widened: ['Ramp', 'Card draw', 'Artifacts'].map(k => ({ key: k, label: k, before: 10, after: 9, avg: 11 })) };
+  const ml = countLine(m);
+  assert.match(ml, /you stay at 99 cards\. Lands 32 to 33 \(average 35\)\. Ramp 10 to 9/, ml);
+  assert.equal(ml.split('Mind Stone').length - 1, 1, ml);
+  assert.equal(ml.split('Mox Amber').length - 1, 1, ml);
   const n = { size: { target: 10, total: 10 }, after: 10, addQty: 1, cutQty: 1, adds: [{ gap: 'Artifacts' }], cuts: [{ name: 'X', type: 'Creatures' }], widened: [],
     narrowed: ['Removal', 'Ramp', 'Card draw', 'Artifacts'].map(k => ({ key: k, label: k, before: 1, after: 2, avg: 3 })) };
   assert.match(countLine(n), /you stay at 10 cards\. Artifacts 1 to 2 \(average 3\), Removal/);

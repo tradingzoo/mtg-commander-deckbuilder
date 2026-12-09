@@ -517,9 +517,10 @@ function fitNames(root) {
     const room = s.clientWidth;
     const hyph = (w) => {
       if (cx.measureText(w).width <= room) return w;
-      let i = w.length - 2;
+      // At least three letters each side of the hyphen ("Master-work", never "Masterwo-rk").
+      let i = w.length - 3;
       while (i > 3 && cx.measureText(`${w.slice(0, i)}-`).width > room) i--;
-      return i > 3 ? `${w.slice(0, i)}\u00AD${hyph(w.slice(i))}` : w;
+      return i > 3 && w.length - i >= 3 ? `${w.slice(0, i)}\u00AD${hyph(w.slice(i))}` : w;
     };
     s.dataset.full = s.textContent;
     s.textContent = s.textContent.split(' ').map(hyph).join(' ');

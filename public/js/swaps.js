@@ -503,7 +503,9 @@ function suggestOnce(input) {
     const onlyC = addLines.length && addLines.every(l => /\{C\}/.test(l) && !/\{[WUBRG]\}|\bcolou?rs?\b|\bany type\b/i.test(l)) ? ' It makes only colourless mana.' : '';
     // A land that always enters tapped says so (Iron Hills, Pit of Offerings): it costs a turn's mana.
     const tapped = textOf(c).split('\n').some(l => /^(?:This land|[^.]*) enters tapped\.?$/.test(l.trim())) ? ' It enters tapped.' : '';
-    if (more) return `A land that does more than make mana: "${quoteOf(more)}"${onlyC}${tapped}`;
+    // A land that enters tapped only under a condition quotes it (Arena of Glory: "unless you control a Mountain").
+    const unless = !tapped ? textOf(c).split('\n').map(l => l.trim()).find(l => /\benters tapped unless\b/.test(l)) : '';
+    if (more) return `A land that does more than make mana: "${quoteOf(more)}"${onlyC}${tapped}${unless ? ` "${quoteOf(unless)}"` : ''}`;
     // A dual land: its colours, and when it comes in untapped, in its own words.
     const COLOUR = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colourless' };
     const cs = [...new Set((textOf(c).match(/\{[WUBRGC]\}/g) || []).map(x => COLOUR[x[1]]))];
@@ -1228,24 +1230,25 @@ export function countLine(r) {
   const lands = r.after === t ? (r.size.total === t ? `you stay at ${t} cards` : `that brings you to ${t} cards`)
     : r.after > t ? `that leaves you at ${r.after} cards, ${r.after - t} over` : `that leaves you at ${r.after} cards, ${t - r.after} under`;
   const w = r.widened || [];
-  if (w.length) {
-    // Each widened row says which cut did it: an extra copy goes because one copy stays; another cut goes to reach
-    // the size (first look 23: Basilisk Collar's cut was blamed on the extra Swiftfoot Boots).
-    const cause = (x) => {
-      const by = r.cuts.filter(c => c.type === x.key || (c.roles || []).includes(x.key));
-      const dup = by.filter(c => c.dup), other = by.filter(c => !c.dup);
-      const parts = [];
-      if (dup.length) parts.push(`the extra ${dup.map(c => frontFace(c.name)).join(' and ')} had to go`);
-      if (other.length) parts.push(`${other.map(c => frontFace(c.name)).join(' and ')} went ${r.size.total > t ? `to get down to ${t}` : 'in a swap'}`);
-      return parts.length ? parts.join(', and ') : (r.size.total > t ? `the list had to get down to ${t}` : 'a swap left it there');
-    };
-    return `${moves}: ${lands}. ${w.map(x => `${x.label} goes from ${x.before} to ${x.after} (average ${x.avg}): ${cause(x)}`).join('; ')}.`;
-  }
   // The rows the adds were picked for come first, so the gap an add fills is always named (first look 23, v8: the
-  // Sword's Artifacts row was the fourth and went unsaid).
+  // Sword's Artifacts row was the fourth and went unsaid; strict 24: also when a doubled card widens a row).
   const own = new Set(r.adds.map(a => a.gap));
   const all = r.narrowed || [];
-  const n = [...all.filter(x => own.has(x.key)), ...all.filter(x => !own.has(x.key))].slice(0, Math.max(3, all.filter(x => own.has(x.key)).length));
+  const ownMoves = all.filter(x => own.has(x.key));
+  if (w.length) {
+    // The rows that moved away from the average, then each cut that moved them, named once (strict 24: one cut
+    // filed under three rows was named three times): an extra copy goes because one copy stays; another goes to
+    // reach the size (first look 23: Basilisk Collar's cut was blamed on the extra Swiftfoot Boots).
+    const by = r.cuts.filter(c => w.some(x => c.type === x.key || (c.roles || []).includes(x.key)));
+    const dup = by.filter(c => c.dup), other = by.filter(c => !c.dup);
+    const parts = [];
+    if (dup.length) parts.push(`the extra ${dup.map(c => frontFace(c.name)).join(' and ')} had to go`);
+    if (other.length) parts.push(`${other.map(c => frontFace(c.name)).join(' and ')} went ${r.size.total > t ? `to get down to ${t}` : 'in a swap'}`);
+    const cause = parts.length ? parts.join(', and ') : (r.size.total > t ? `the list had to get down to ${t}` : 'a swap left it there');
+    const lead = ownMoves.length ? ` ${ownMoves.map(x => `${x.label} ${x.before} to ${x.after} (average ${x.avg})`).join(', ')}.` : '';
+    return `${moves}: ${lands}.${lead} ${w.map(x => `${x.label} ${x.before} to ${x.after} (average ${x.avg})`).join(', ')}: ${cause}.`;
+  }
+  const n = [...ownMoves, ...all.filter(x => !own.has(x.key))].slice(0, Math.max(3, ownMoves.length));
   if (n.length) return `${moves}: ${lands}. ${n.map(x => `${x.label} ${x.before} to ${x.after} (average ${x.avg})`).join(', ')}. No swap opens a new gap or widens one.`;
   return `${moves}: ${lands}, and no swap opens a new gap or widens one.`;
 }
