@@ -154,15 +154,26 @@ export function gapSummary(result) {
   return out.length ? out.join(' ') : 'No role, card type or land count is 2 or more off the average.';
 }
 
-// A gem in a line: why it makes games more interactive (if it does), then its own words, first sentence, reminder text
-// left out ("Gimli's Reckless Might": what the card itself does, not only a tag every gem shares).
+// A gem in a line: why it makes games more interactive (if it does), then the line of its own text that does that job,
+// reminder text left out. A mode header ("Choose one —"), an "as it enters, choose" line or a bare keyword line is
+// never the quote (strict 2: "Choose one —" said nothing).
+const ANSWER = /\b(?:destroys? (?:target|each|all|up to|another)|exiles? (?:target|each|all|up to|another target)|deals? (?:\d+|X|that much) damage to (?:any|target|each)|counter target|fights? (?:up to one )?(?:target|another)|return (?:target|up to)[^.]* to (?:its|their) owner's hand|(?:each opponent|target (?:player|opponent)) sacrifices)\b/i;
+const TALK = /\b(?:vot(?:e|es|ing)|goad|monarch|initiative|each opponent may|each other player may|each player (?:draws|creates|may))\b/i;
+const EMPTY = /(?:—|:)\s*$|^choose (?:one|two|three|any|up to)\b|\benters, choose\b|^as [^,]+ enters, choose\b/i;
+const KEYWORDS = /^(?:[A-Z][a-z]+(?: [a-z]+)?(?:,\s*|$))+$/;
 export function gemLine(g) {
   const c = g.card || {};
-  const text = String(c.oracle_text || c.card_faces?.[0]?.oracle_text || '').replace(/\s*\([^)]*\)/g, '').split('\n').map(x => x.trim()).filter(Boolean);
-  let quote = text.length ? firstSentence(text[0]) : '';
+  const raw = String(c.oracle_text || c.card_faces?.[0]?.oracle_text || '');
+  const units = raw.replace(/\s*\([^)]*\)/g, '').split('\n')
+    .map(x => x.replace(/^•\s*/, '').replace(/^[A-Z][^—.]{0,40} — (?=[A-Z])/, '').trim())
+    .filter(x => x && !EMPTY.test(x) && !KEYWORDS.test(x));
+  const tags = g.tags || [];
+  const want = tags.includes('Answers threats') ? ANSWER : tags.includes('Table politics') ? TALK : null;
+  const unit = (want && units.find(u => want.test(u))) || units[0] || '';
+  let quote = unit ? firstSentence(unit) : '';
   if (quote.length > 140) quote = `${quote.slice(0, 137).replace(/\s+\S*$/, '')}…`;
-  const tags = (g.tags || []).length ? `Makes games more interactive: ${g.tags.join(', ').toLowerCase()}.` : '';
-  return [tags, quote ? `"${quote.replace(/^"|"$/g, '')}"` : (c.type_line || '')].filter(Boolean).join(' ');
+  const head = tags.length ? `Makes games more interactive: ${tags.join(', ').toLowerCase()}.` : '';
+  return [head, quote ? `"${quote.replace(/^"|"$/g, '')}"` : (c.type_line || '')].filter(Boolean).join(' ');
 }
 
 // The test plan for the first block: lock, what to watch, and the rule for the end of the block.

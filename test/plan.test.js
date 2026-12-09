@@ -232,3 +232,12 @@ test('gemLine: what the card itself does, reminder text left out, after its inte
   assert.equal(gemLine(g), 'Makes games more interactive: answers threats. "The owner of target permanent shuffles it into their library, then reveals the top card of their library."');
   assert.equal(gemLine({ tags: [], card: card('Thought Vessel') }), '"You have no maximum hand size."');
 });
+
+test('gemLine: the line that does the job, never a mode header or an "as it enters, choose" line', () => {
+  const siege = { tags: ['Answers threats'], card: { oracle_text: 'As this enchantment enters, choose Khans or Dragons.\n• Khans — At the beginning of your upkeep, exile the top card of your library. Until end of turn, you may play that card.\n• Dragons — Whenever a creature you control leaves the battlefield, this enchantment deals 1 damage to any target.' } };
+  assert.equal(gemLine(siege), 'Makes games more interactive: answers threats. "Whenever a creature you control leaves the battlefield, this enchantment deals 1 damage to any target."');
+  const modal = { tags: ['Answers threats'], card: { oracle_text: 'Choose one —\n• Exile target creature with power 4 or greater.\n• Exile target artifact or enchantment.' } };
+  assert.equal(gemLine(modal), 'Makes games more interactive: answers threats. "Exile target creature with power 4 or greater."');
+  const cost = { tags: ['Answers threats'], card: { oracle_text: 'As an additional cost to cast this spell, sacrifice any number of creatures.\nLast-Ditch Effort deals X damage to any target, where X is the number of creatures sacrificed this way.' } };
+  assert.match(gemLine(cost), /"Last-Ditch Effort deals X damage to any target/);
+});

@@ -9,6 +9,7 @@
 //   cdb:theme      app.js, after each search: { slug, value, count }
 //   deck:search-end app.js, after each search: { ok }
 import { deckToText } from './deck-import.js';
+import { slugFromInput } from './classify.js';
 import { swapKey, quietLine, leftoverLines } from './swaps.js';
 import { deckDirections, pickDirection, planGems, testPlan, newList, shortWhy, directionLine, planText, shareText, gemLine, gapSummary, MAX_SHOWN } from './plan.js';
 
@@ -100,7 +101,9 @@ function build(detail, note) {
     gems: gemList.map(g => ({ name: g.name, tags: g.tags, card: g.card, share: g.share, fromAll: g.fromAll, line: gemLine(g) })),
     gaps: gapSummary(result),
     test,
-    listText: deckToText({ commanders: cmdrs, main: list, side: deck.side || [] }),
+    // Commander and the main deck only: the list to lock for the test games. A site's sideboard can hold maybeboard
+    // cards and token rows (strict 2), which would paste into Moxgate as cards.
+    listText: deckToText({ commanders: cmdrs, main: list }),
     listCount: list.reduce((n, e) => n + e.qty, 0),
   };
 }
@@ -110,9 +113,14 @@ function pic(c) {
     ? `<img src="${esc(c.image)}" alt="" loading="lazy" decoding="async" width="146" height="204">`
     : `<span class="plan-tile" aria-hidden="true">${esc(c?.primary_type || 'Card')}</span>`;
 }
+// The card's whole rules text, folded away: the reason quotes one line, this shows the rest (+3/+0 on Gimli's Axe).
+function cardText(c) {
+  const t = String(c?.oracle_text || (c?.card_faces || []).map(f => f.oracle_text).filter(Boolean).join('\n//\n') || '').trim();
+  return t ? `<details class="plan-text"><summary>Card text</summary><p>${esc(t)}</p></details>` : '';
+}
 const nameOf = (x) => `${x.qty > 1 ? `${x.qty} × ` : ''}${esc(String(x.name).split(' // ')[0])}`;
 function rows(items, kind) {
-  return `<ul class="plan-rows ${kind}">${items.slice(0, MAX_SHOWN).map(x => `<li>${pic(x.card)}<div><b>${nameOf(x)}</b>${x.side ? '<span class="plan-flag">In your sideboard</span>' : ''}${x.lessPlayed ? '<span class="plan-flag">Less played</span>' : ''}<p>${esc(x.why)}</p></div></li>`).join('')}</ul>`
+  return `<ul class="plan-rows ${kind}">${items.slice(0, MAX_SHOWN).map(x => `<li>${pic(x.card)}<div><b>${nameOf(x)}</b>${x.side ? '<span class="plan-flag">In your sideboard</span>' : ''}${x.lessPlayed ? '<span class="plan-flag">Less played</span>' : ''}<p>${esc(x.why)}</p>${cardText(x.card)}</div></li>`).join('')}</ul>`
     + (items.length > MAX_SHOWN ? `<p class="note">And ${items.length - MAX_SHOWN} more in <a href="#swaps">Cut / add</a>.</p>` : '');
 }
 
@@ -152,7 +160,7 @@ function draw(p) {
       </section>
       <section class="plan-part plan-gems" aria-labelledby="planGemsH">
         <h3 id="planGemsH"><span class="plan-n" aria-hidden="true">3</span>Hidden gems to try</h3>
-        ${p.gems.length ? `<ul class="plan-rows gem">${p.gems.map(g => `<li>${pic(g.card)}<div><b>${esc(g.name)}</b><p>${esc(g.line)} In ${shareText(g.share)} of ${esc(p.theme && !g.fromAll ? `${p.theme.value} ` : '')}decks.</p></div></li>`).join('')}</ul>
+        ${p.gems.length ? `<ul class="plan-rows gem">${p.gems.map(g => `<li>${pic(g.card)}<div><b>${esc(g.name)}</b><p>${esc(g.line)} In ${shareText(g.share)} of ${esc(p.theme && !g.fromAll ? `${p.theme.value} ` : '')}decks.</p>${cardText(g.card)}</div></li>`).join('')}</ul>
           <p class="note">Not part of the swaps: try one in the next block in place of a card that did nothing.</p>`
           : '<p>No lesser-played card for this direction is left that your list does not run already.</p>'}
         <p class="plan-links"><a href="#gems">All hidden gems</a></p>
@@ -194,9 +202,10 @@ document.addEventListener('cdb:swaps', (e) => {
   const mine = armed ? sameDeck(armed.keys, keysOf(d.deck?.main)) : true;
   if (!mine) return;
   if (d.state === 'waiting') { if (armed) drawSteps(armed.switched ? 3 : 2); return; }
-  if (d.state === 'error') { if (armed || plan) { armed = null; drawMessage(d.message || 'The cuts and adds could not be worked out.'); } return; }
+  if (d.state === 'error') { if (armed || plan) { armed = null; window.cdbPlanRun = false; drawMessage(d.message || 'The cuts and adds could not be worked out.'); } return; }
   if (d.state === 'other') {
     armed = null;
+    window.cdbPlanRun = false;
     drawMessage(`This deck's commander is ${(d.pasted || []).join(' and ')}, but the page shows ${(d.searched || []).join(' and ')}. Search for its commander at the top, then Compare again.`);
     return;
   }
@@ -262,11 +271,20 @@ function cue() {
   if (!t || box.hidden) return;
   const r = box.getBoundingClientRect();
   if (r.bottom > 80 && r.top < innerHeight - 80) return;
+  // Above the phone's bottom bar, however tall it is (it grows a row when the deck tools add one).
+  const bar = document.querySelector('.mbar');
+  const h = bar && !bar.hidden && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().height : 0;
+  t.style.bottom = h ? `${Math.round(h + 12)}px` : '';
   t.hidden = false;
   clearTimeout(cueTimer);
   cueTimer = setTimeout(() => { t.hidden = true; }, 7000);
 }
-$('#planToast a')?.addEventListener('click', () => { $('#planToast').hidden = true; });
+$('#planToast a')?.addEventListener('click', () => {
+  $('#planToast').hidden = true;
+  // The cut and add block puts the page back on itself twice after its picker is used, unless the player has moved
+  // (wheel, touch or a key). Tapping "See the plan" is moving: say so the same way, so it lets go (strict 2).
+  dispatchEvent(new KeyboardEvent('keydown'));
+});
 
 // The direction switch this block asked for failed (EDHREC did not answer): the plan uses the result on screen.
 document.addEventListener('deck:search-end', (e) => {
@@ -276,12 +294,15 @@ document.addEventListener('deck:search-end', (e) => {
   else { armed = null; drawMessage('EDHREC did not answer. Try again in a minute.'); }
 });
 
-// A direction the player picks by hand (a chip, the cut and add picker) is theirs, and is remembered for the commander.
-const cmdrOnScreen = () => last?.data?.slug || '';
+// A direction the player picks by hand (a chip, the cut and add picker) is theirs, and is remembered for the commander
+// on screen: the one the page's last search was for (app.js saves it as 'last'), not the last deck this block drew.
+const cmdrOnScreen = () => { const l = store.get('last'); return l?.input ? slugFromInput(l.input) : last?.data?.slug || ''; };
+// In the capture phase: app.js's own chip handler turns every chip off as it starts the search, before a normal
+// listener would see the tap (strict 2).
 document.addEventListener('click', (e) => {
   const chip = e.target.closest?.('#dirChips button.chip');
   if (chip && !chip.disabled) remember(cmdrOnScreen(), chip.dataset.theme || '');
-});
+}, true);
 document.addEventListener('change', (e) => {
   if (e.target?.id === 'swapsTheme') remember(cmdrOnScreen(), e.target.value || '');
 });
@@ -305,6 +326,6 @@ box?.addEventListener('click', async (e) => {
   }
   const was = b.textContent;
   b.textContent = 'Copied';
-  $('#planSay').textContent = b.id === 'planCopy' ? 'The plan is copied.' : `The new list is copied: ${plan.listCount} cards and the commander, ready to paste into Moxfield or Moxgate.`;
+  $('#planSay').textContent = b.id === 'planCopy' ? 'The plan is copied.' : `The new list is copied: the commander and ${plan.listCount} cards (no sideboard), ready to paste into Moxfield or Moxgate.`;
   setTimeout(() => { if (b.isConnected) b.textContent = was; }, 1800);
 });

@@ -107,6 +107,38 @@ try {
         if (chip2 !== '') fails.push(`${tag} chip: the player's pick did not stay (chip "${chip2}")`);
         for (const b of await check(p, w)) fails.push(`${tag} chip: ${b}`);
 
+        // The player's pick of a chip is kept for the next import of the same list (strict 2: app.js turned the chips off
+        // before the plan saw the tap).
+        const before2 = themed.length;
+        await importLink(p, GOBLINS);
+        await p.waitForTimeout(600);
+        if (themed.length !== before2) fails.push(`${tag} chip: a new import switched back to Goblins after the player tapped All decks`);
+        if (!/leans on Goblins/.test(await p.textContent('#planBody'))) fails.push(`${tag} chip: after a new import the plan does not say the list leans on Goblins`);
+        // Back to Goblins by chip, from the bottom of the page: the plan redraws above, and a readable note says so.
+        await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; document.querySelector('#direction').scrollIntoView({ block: 'start' }); });
+        await p.click('#dirChips button[data-theme="goblins"]');
+        await p.waitForFunction(() => /You picked Goblins/.test(document.querySelector('#planBody')?.textContent || ''), null, { timeout: 8000 })
+          .catch(() => fails.push(`${tag} chip: picking Goblins did not redraw the plan as "You picked Goblins"`));
+        const toast = await p.evaluate(() => {
+          const t = document.querySelector('#planToast');
+          const plan = document.querySelector('#plan').getBoundingClientRect();
+          const off = plan.bottom < 80 || plan.top > innerHeight - 80;
+          if (!off) return '';
+          if (!t || t.hidden) return 'no note while the plan is out of view';
+          const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number).slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const cs = getComputedStyle(t);
+          const a = lum(cs.color), b = lum(cs.backgroundColor);
+          const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          if (ratio < 4.5) return `note contrast ${ratio.toFixed(1)}:1`;
+          const bar = document.querySelector('.mbar');
+          if (bar && !bar.hidden && getComputedStyle(bar).display !== 'none') {
+            const r = t.getBoundingClientRect(), m = bar.getBoundingClientRect();
+            if (m.height && r.bottom > m.top + 1) return 'note covers the bottom bar';
+          }
+          return '';
+        });
+        if (toast) fails.push(`${tag} chip: ${toast}`);
+
         // A list for another commander, pasted by hand: a plain message, no suggestions for the wrong deck.
         // The import folded the list box away behind "Show and edit the list".
         if (await p.locator('#editList').isVisible()) await p.click('#editList');
