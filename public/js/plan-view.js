@@ -115,7 +115,7 @@ function build(detail, note) {
 function engineNote(t, result) {
   const plan = result?.plan;
   if (!t || !plan || plan.plans?.some(x => x.slug === t.slug)) return '';
-  return `Cut and add reads this list as ${/^[aeiou]/i.test(plan.value) ? 'an' : 'a'} ${plan.value} deck, so the reasons below name that ${plan.word}.`;
+  return `Cut and add reads this list as ${/^[aeiou]/i.test(plan.value) ? 'an' : 'a'} ${plan.value} deck, so the reasons below name ${plan.plans?.length > 1 ? 'those plans' : 'that plan'}.`;
 }
 
 function pic(c) {

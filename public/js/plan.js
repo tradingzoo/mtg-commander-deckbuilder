@@ -157,10 +157,10 @@ export function gapSummary(result) {
 // A gem in a line: why it makes games more interactive (if it does), then the line of its own text that does that job,
 // reminder text left out. A mode header ("Choose one —"), an "as it enters, choose" line or a bare keyword line is
 // never the quote (strict 2: "Choose one —" said nothing).
-const ANSWER = /\b(?:destroys? (?:target|each|all|up to|another)|exiles? (?:target|each|all|up to|another target)|deals? (?:\d+|X|that much) damage to (?:any|target|each)|counter target|fights? (?:up to one )?(?:target|another)|return (?:target|up to)[^.]* to (?:its|their) owner's hand|(?:each opponent|target (?:player|opponent)) sacrifices)\b/i;
+const ANSWER = /\b(?:destroys? (?:target|each|all|up to|another)|exiles? (?:target|each|all|up to|another target)|deals? (?:(?:\d+|X|that much) )?damage to (?:any|target|each)|counter target|fights? (?:up to one )?(?:target|another)|return (?:target|up to)[^.]* to (?:its|their) owner's hand|(?:each opponent|target (?:player|opponent)) sacrifices)\b/i;
 const TALK = /\b(?:vot(?:e|es|ing)|goad|monarch|initiative|each opponent may|each other player may|each player (?:draws|creates|may))\b/i;
 const EMPTY = /(?:—|:)\s*$|^choose (?:one|two|three|any|up to)\b|\benters, choose\b|^as [^,]+ enters, choose\b/i;
-const KEYWORDS = /^[A-Z][a-z]+(?: [a-z]+)?(?:, [a-z]+(?: [a-z]+)?)*$/;   // "Haste", "Flying, trample"
+const KEYWORDS = /^[A-Z][a-z]+(?: [a-z]+)?(?: (?:\d+|X|(?:\{[^}]+\})+))?(?:, [a-z]+(?: [a-z]+)?(?: (?:\d+|X|(?:\{[^}]+\})+))?)*$/;   // "Haste", "Flying, trample", "Devour 1", "Ward {2}"
 const EMPTY_SENTENCE = /^choose (?:a|an|one|two|three|any|up to)\b|\benters, choose\b|^as an additional cost to cast this spell\b/i;
 // The sentences of one line of rules text, each whole (a quote inside one is never split).
 function sentences(line) {
@@ -177,18 +177,19 @@ const WIPE_WORDS = { 'Board wipes': 'a board wipe', Counterspells: 'a counterspe
 export function gemLine(g, { gaps } = {}) {
   const c = g.card || {};
   const raw = String(c.oracle_text || c.card_faces?.[0]?.oracle_text || '');
-  const units = raw.replace(/\s*\([^)]*\)/g, '').split('\n')
-    .map(x => x.replace(/^•\s*/, '').replace(/^[A-Z][^—.]{0,40} — (?=[A-Z])/, '').trim())
-    .filter(x => x && !EMPTY.test(x) && !KEYWORDS.test(x));
+  // Every line keeps its place, so a sentence can bring the one before it, even from the line above (Door of
+  // Destinies: "As it enters, choose a creature type." then "Whenever you cast a spell of the chosen type …").
+  const lines = raw.replace(/\s*\([^)]*\)/g, '').split('\n')
+    .map(x => x.replace(/^•\s*/, '').replace(/^[A-Z][^—.]{0,40} — (?=[A-Z])/, '').trim()).filter(Boolean);
   const tags = g.tags || [];
   const want = tags.includes('Answers threats') ? ANSWER : tags.includes('Table politics') ? TALK : null;
   // The sentence that does the job the tag names (Kindred Judgment: "Destroy all creatures that aren't of the chosen
   // type."); else the first sentence that says something. Never a lone "Choose a …" or extra-cost sentence.
-  const all = units.flatMap(u => sentences(u).map((s, i, arr) => ({ s, prev: i ? arr[i - 1] : '' })));
-  const usable = all.filter(x => !EMPTY_SENTENCE.test(x.s));
+  const all = lines.flatMap(l => sentences(l).map(s => ({ s, line: l }))).map((x, i, arr) => ({ ...x, prev: i ? arr[i - 1].s : '' }));
+  const usable = all.filter(x => !EMPTY.test(x.line) && !KEYWORDS.test(x.line) && !EMPTY_SENTENCE.test(x.s));
   const hit = (want && usable.find(x => want.test(x.s))) || usable[0] || null;
-  let quote = hit ? (hit.prev && POINTS_BACK.test(hit.s) ? `${hit.prev} ${hit.s}` : hit.s) : '';
-  if (quote.length > 160) quote = `${quote.slice(0, 157).replace(/\s+\S*$/, '')}…`;
+  let quote = hit ? (hit.prev && !/(?:—|:)\s*$/.test(hit.prev) && POINTS_BACK.test(hit.s) ? `${hit.prev} ${hit.s}` : hit.s) : '';
+  if (quote.length > 220) quote = `${quote.slice(0, 217).replace(/\s+\S*$/, '')}…`;
   let roles = new Set();
   try { roles = rolesOf(c); } catch { /* a card without rules text */ }
   const kind = Object.keys(WIPE_WORDS).find(k => roles.has(k));

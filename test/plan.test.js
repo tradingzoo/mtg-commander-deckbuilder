@@ -239,7 +239,7 @@ test('gemLine: the line that does the job, never a mode header or an "as it ente
   const modal = { tags: ['Answers threats'], card: { oracle_text: 'Choose one —\n• Exile target creature with power 4 or greater.\n• Exile target artifact or enchantment.' } };
   assert.equal(gemLine(modal), 'Makes games more interactive: answers threats. "Exile target creature with power 4 or greater."');
   const cost = { tags: ['Answers threats'], card: { oracle_text: 'As an additional cost to cast this spell, sacrifice any number of creatures.\nLast-Ditch Effort deals X damage to any target, where X is the number of creatures sacrificed this way.' } };
-  assert.match(gemLine(cost), /"Last-Ditch Effort deals X damage to any target/);
+  assert.match(gemLine(cost), /Last-Ditch Effort deals X damage to any target/);
 });
 
 test('gemLine: the sentence that does the job, inside a line (real Scryfall text, strict 3 and first look 3)', () => {
@@ -269,18 +269,38 @@ test('shortWhy: a quoted mode drops its bullet and mode name (You See a Pair of 
 test('suggestSwaps: a picked direction that is the commander\'s own creature type is the plan (Krenko: Goblins)', () => {
   const commander = 'Krenko, Mob Boss';
   const avgL = parse(['9 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Skullclamp', '1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Bombardment',
-    '1 Impact Tremors', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Goblin Matron', '1 Siege-Gang Commander']);
+    '1 Impact Tremors', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Goblin Matron', '1 Siege-Gang Commander', "1 Krenko's Command"]);
   const main = parse(['9 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Skullclamp', '1 Loxodon Warhammer', '1 Bonesplitter',
     '1 Goblin Warchief', '1 Goblin Chieftain', '1 Goblin Matron', '1 Siege-Gang Commander', '1 Impact Tremors', '1 Shared Animosity']);
   const mine = summarize(main, CARD_MAP, commander);
   mine.signals = bracketSignals([{ qty: 1, name: commander }, ...main], CARD_MAP, lookup);
-  const run = (theme) => suggestSwaps({ avg: summarize(avgL, CARD_MAP, commander), mine, main, side: [], commanders: [commander], pool: [], cards: CARD_MAP,
-    identity: ['R'], target: 20, theme, themes: [{ slug: 'goblins', value: 'Goblins', count: 3444 }, { slug: 'tokens', value: 'Tokens', count: 900 }] });
+  // Krenko's Command (real Scryfall text): not a Goblin itself, so its reason names the plan.
+  const KMAP = new Map(CARD_MAP);
+  KMAP.set("krenko's command", slim({ name: "Krenko's Command", type_line: 'Sorcery', cmc: 2, mana_cost: '{1}{R}', color_identity: ['R'], colors: ['R'],
+    oracle_text: 'Create two 1/1 red Goblin creature tokens.', legalities: { commander: 'legal' } }));
+  let lastInput = null;
+  const run = (theme) => suggestSwaps(lastInput = { avg: summarize(avgL, KMAP, commander), mine, main, side: parse(['1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Bombardment', "1 Krenko's Command"]), commanders: [commander], pool: [], cards: KMAP,
+    identity: ['R'], target: 22, theme, themes: [{ slug: 'goblins', value: 'Goblins', count: 3444 }, { slug: 'tokens', value: 'Tokens', count: 900 }] });
   const r = run({ slug: 'goblins', value: 'Goblins' });
   assert.equal(r.plan.plans[0].value, 'Goblins');
+  const words = (x) => JSON.stringify([...x.cuts, ...x.adds].map(c => c.why));
+  assert.ok(!/built around/.test(words(r)) && !r.plan.auto);
+  // Chosen by the deck plan (auto), never "you picked" (strict 5); a Goblin says it once ("Krenko counts it").
+  const ra = suggestSwaps({ ...lastInput, auto: true });
+  assert.ok(!/you picked/.test(words(ra)), words(ra));
+  assert.ok(ra.plan.auto && ra.tribePlan);
   assert.ok(r.plan.picked);
   for (const c of r.cuts) assert.ok(!/Goblin/.test(card(c.name)?.type_line || ''), `${c.name} is no Goblin`);
   // A direction that is not the commander's type gets no words this way.
   const v = run({ slug: 'voltron', value: 'Voltron' });
   assert.ok(!v.plan || !v.plan.plans.some(p => p.value === 'Voltron'));
+});
+
+test('gemLine: a keyword with a number is no quote; "deals damage to any target" answers; a sentence brings the line it points back to', () => {
+  // Voracious Dragon (real Scryfall text, reminder text left out by gemLine).
+  const vd = { tags: ['Answers threats'], card: { oracle_text: 'Flying\nDevour 1 (As this creature enters, you may sacrifice any number of creatures. It enters with that many +1/+1 counters on it.)\nWhen this creature enters, it deals damage to any target equal to twice the number of Goblins it devoured.' } };
+  assert.equal(gemLine(vd), 'Makes games more interactive: answers threats. "When this creature enters, it deals damage to any target equal to twice the number of Goblins it devoured."');
+  // Door of Destinies (real Scryfall text): "the chosen type" brings the line above it.
+  const dd = { tags: [], card: { oracle_text: 'As this artifact enters, choose a creature type.\nWhenever you cast a spell of the chosen type, put a charge counter on this artifact.\nCreatures you control of the chosen type get +1/+1 for each charge counter on this artifact.' } };
+  assert.equal(gemLine(dd), '"As this artifact enters, choose a creature type. Whenever you cast a spell of the chosen type, put a charge counter on this artifact."');
 });

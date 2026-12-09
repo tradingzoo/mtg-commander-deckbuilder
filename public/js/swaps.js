@@ -406,13 +406,16 @@ function suggestOnce(input) {
   let plans = leaders;
   if (input.theme?.slug && wordsOf(input.theme.slug)) {
     const rx = wordsOf(input.theme.slug);
-    const picked = { slug: input.theme.slug, value: input.theme.value || input.theme.slug, cards: planCount(input.theme.slug), picked: true, rx };
+    // auto: the deck plan block switched to this direction because the list is built around it; the player did not
+    // pick it, so the words never say "you picked" (deck plan strict 5).
+    const picked = { slug: input.theme.slug, value: input.theme.value || input.theme.slug, cards: planCount(input.theme.slug), picked: true, auto: !!input.auto, rx };
     plans = [picked, ...leaders.filter(p => String(p.rx) !== String(rx))];
   } else if (input.theme?.slug) plans = leaders;
   const plan = plans.length ? {
-    slug: plans[0].slug, value: plans.map(p => p.value).reduce((t, v, i, a) => (i === 0 ? v : `${t}${i === a.length - 1 ? ' and ' : ', '}${v}`), ''), picked: plans.some(p => p.picked), mixed: plans.some(p => p.picked) && plans.some(p => !p.picked),
+    slug: plans[0].slug, value: plans.map(p => p.value).reduce((t, v, i, a) => (i === 0 ? v : `${t}${i === a.length - 1 ? ' and ' : ', '}${v}`), ''), picked: plans.some(p => p.picked), auto: plans.some(p => p.picked && p.auto), mixed: plans.some(p => p.picked) && plans.some(p => !p.picked),
     cards: plans[0].cards, plans, word: plans.length > 1 ? 'plans' : 'plan',
   } : null;
+  const pickedWords = (p) => (p.picked ? (p.auto ? ' (the direction your list is built around)' : ' (the direction you picked)') : '');
   const planOf = (c) => (c.card ? plans.find(p => usesPlan(c.card, p.slug, p.rx)) : null) || null;
   const onPlan = (c) => !!planOf(c);
   // The plan line quotes the card's own sentence that uses the plan, so each card says what it does for it.
@@ -421,7 +424,7 @@ function suggestOnce(input) {
     const said = c?.card ? planSentence(c.card, p.slug, p.rx) : '';
     // A card whose reason already quotes its own text is not quoted twice.
     const quote = said && !saidAlready.length ? ` Its text: "${said.length > 140 ? said.slice(0, 137).replace(/\s+\S*$/, '') + '…' : said}"` : '';
-    return `It fits your ${p.value} plan, like ${p.cards} card${p.cards === 1 ? '' : 's'} in your list${p.picked ? ' (the direction you picked)' : ''}.${quote}`;
+    return `It fits your ${p.value} plan, like ${p.cards} card${p.cards === 1 ? '' : 's'} in your list${pickedWords(p)}.${quote}`;
   };
   // A card of that type, or one that works for it ("choose a creature type": Urza's Incubator, Herald's Horn).
   const CHOSEN_TYPE = /\bchoose a creature type\b|\bof the chosen (?:creature )?type\b/i;
@@ -536,8 +539,10 @@ function suggestOnce(input) {
     if (spare) ties.push(spare);
     else if (tribe && CHOSEN_TYPE.test(textOf(c))) ties.push(`Name ${tribe} for your ${tribePlural}.`);
     const p = planOf(c);
-    if (p) ties.push(`It fits your ${p.value} plan${p.picked ? ' (the direction you picked)' : ''}.`);
-    if (tribe && c.card && new RegExp(`\\b${tribe}\\b`).test(c.card.type_line || '')) ties.push(`${cmdrShort} counts it as a ${tribe}.`);
+    const ofType = tribe && c.card && new RegExp(`\\b${tribe}\\b`).test(c.card.type_line || '');
+    // A card of the commander's type under a plan that IS that type says it once ("Krenko counts it as a Goblin").
+    if (p && !(ofType && p.rx === tribeWords)) ties.push(`It fits your ${p.value} plan${pickedWords(p)}.`);
+    if (ofType) ties.push(`${cmdrShort} counts it as a ${tribe}.`);
     if (isEngine(c)) ties.push(`It gives ${cmdrShort} more attacks or more from each.`);
     const lead = [does, ...ties].filter(Boolean).join(' ');
     return lead ? [lead] : [];
@@ -1188,7 +1193,7 @@ function suggestOnce(input) {
     gaps, size, adds, cuts, addQty, cutQty, unmet, stop, recount, couldGo, couldGoSoft, widened, narrowed, lastResort,
     cutsShort: Math.max(0, total() - target), slotsLeft: Math.max(0, target - total()),
     after: total(), sample, listed: stats.size, rough: sample > 0 && sample < SMALL_SAMPLE,
-    quiet, tribe, tribePlural, cmdrShort, kept: keep.size, skipped: skip.size, overLeft, blocked, unforced, plan, ideas, options,
+    quiet, tribe, tribePlural, tribePlan: !!tribeWords && plans.some(p => p.rx === tribeWords), cmdrShort, kept: keep.size, skipped: skip.size, overLeft, blocked, unforced, plan, ideas, options,
   };
 }
 
