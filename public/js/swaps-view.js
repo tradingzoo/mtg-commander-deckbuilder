@@ -298,6 +298,9 @@ function hiddenButton(r) {
   return `${said ? `<span class="note swap-kept">${esc(said)}</span>` : ''}<button type="button" class="btn small line" id="swapsBack">${one ? `Undo ${m.keep.length ? 'Keep' : 'Skip'} on ${esc(one.split(' // ')[0])}` : `Undo ${plural(n, 'Keep or Skip', 'Keeps and Skips')}`}</button>`;
 }
 
+// A notice for the deck plan block (plan-view.js) each time this block draws: it only listens, nothing waits for it.
+const notify = (state, extra = {}) => document.dispatchEvent(new CustomEvent('cdb:swaps', { detail: { state, ...extra } }));
+
 const NOTE = '<p class="note swap-note">Roles come from rules text, so read a card before you swap it. EDHREC\'s numbers set the averages and the order; they are never the reason on their own.</p>';
 
 function draw() {
@@ -349,6 +352,7 @@ function draw() {
     // With no swap at all, the cards that could come in lead (on a phone they would sit below the bars otherwise).
     + (nums || lists || ideas || options || couldGo ? `<div class="swap-grid">${lists ? `${nums}${lists}${couldGo}${options}` : `${couldGo}${options}${nums}`}${ideas}</div>` : '')
     + NOTE;
+  notify('ready', { result: r, data: ctx.data, deck: ctx.deck, cards: ctx.cards, allCards: ctx.allCards || [], commanders: searchedNames() });
   fitNames(body);
   // A picture that cannot load becomes a card-shaped tile with the card's type on it: never an empty box.
   for (const img of body.querySelectorAll('img.swap-big, img.swap-pic')) {
@@ -372,6 +376,7 @@ function drawWaiting(message, isError) {
     + (isError ? '<div class="swap-acts"><button type="button" class="btn small dark" id="swapsRetry">Try again</button></div>' : '')
     + themePicker()
     + `</div><div class="swap-grid">${barsCard(gaps, [], gaps.mv)}</div>`;
+  notify(isError ? 'error' : 'waiting', { message, deck: ctx.deck });
 }
 
 // Row changes after Keep or Skip slide into place where the browser can do it and motion is allowed.
@@ -421,7 +426,7 @@ export async function showSwaps(next) {
   $('#swaps').hidden = !on;
   $('#swapsLink').hidden = !on;
   $('#swapsJump').hidden = !on;
-  if (!on) return;
+  if (!on) { notify('hidden'); return; }
   lede();
   const other = otherCommander();
   if (other) {
@@ -431,6 +436,7 @@ export async function showSwaps(next) {
       <p class="swap-count">Your paste names ${esc(other.pasted.join(' and '))} as its commander, but these averages are for ${esc(other.searched.join(' and '))}. Suggestions for another commander would not fit your deck.</p>
       <div class="swap-acts"><button type="button" class="btn small dark" id="swapsSearch" data-q="${esc(names)}">Get averages for ${esc(names)}</button></div>
     </div></div>`;
+    notify('other', { deck: ctx.deck, pasted: other.pasted, searched: other.searched });
     return;
   }
   const { data } = ctx;

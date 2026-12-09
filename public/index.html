@@ -24,6 +24,7 @@
         Commander Deckbuilder
       </a>
       <nav class="links" id="sectionLinks" aria-label="Sections" hidden>
+        <a href="#plan" id="planLink" hidden>Plan</a>
         <a href="#direction">Directions</a>
         <a href="#love">Loved</a>
         <a href="#gems">Gems</a>
@@ -95,6 +96,16 @@
   </section>
 
   <div id="results" hidden>
+    <section id="plan" class="tight plansec" aria-labelledby="planTitle" hidden>
+      <div class="wrap">
+        <div class="card plancard">
+          <p class="eyebrow">Deck plan</p>
+          <h2 id="planTitle" tabindex="-1">Your deck in one look</h2>
+          <div id="planBody"></div>
+        </div>
+      </div>
+    </section>
+
     <section id="direction" class="tight dirsec" aria-labelledby="dirTitle">
       <div class="wrap">
         <div class="card dircard">
@@ -297,6 +308,7 @@
   <script type="module" src="/js/app.js"></script>
   <script type="module" src="/js/deck-tools.js"></script>
   <script type="module" src="/js/import-ui.js"></script>
+  <script type="module" src="/js/plan-view.js"></script>
   <div id="wishToast" class="wish-toast" role="status" hidden><span></span><a href="/wishlist.html">Open wishlist</a></div>
   <script type="module" src="/js/wish-marks.js"></script>
 </body>

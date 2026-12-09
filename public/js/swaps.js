@@ -827,6 +827,8 @@ function suggestOnce(input) {
       kind: 'cut', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
       // Listed under "To make room" or "To get down to 99 cards", never under a count heading.
       gap, gapText: extraRole ? gapLine(rows[gap]) : rowLine(c.type), group: 'room', tier, basic: c.basic,
+      // The add this cut makes room for (null for a cut for size): the deck plan locks swaps a pair at a time.
+      forAdd,
       share: c.share, decks: c.decks ?? null, of: c.of ?? null, synergy: c.synergy ?? null, why: why.filter(Boolean),
     };
   };
