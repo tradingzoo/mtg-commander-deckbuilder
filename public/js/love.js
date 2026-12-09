@@ -110,13 +110,16 @@ export const TIE_WORDS = {
     clause: '(o:dies or o:"sacrifice another" or o:"whenever you sacrifice")',
   },
   sacrifice: {
-    label: 'sacrificing permanents', noun: 'lands and artifacts that sacrifice themselves', a: 'a card that sacrifices itself',
-    // Korvold: "Whenever you sacrifice a permanent", "sacrifice another permanent". Only sacrifices of any permanent
-    // (not "sacrifice a creature") count, because a land or artifact sacrificing itself is what it rewards.
-    care: /\bwhenever you sacrifice (?:a|one or more|another) (?:nontoken )?(?:permanents?|artifacts?|lands?)\b|\bsacrifice (?:another|a|an) (?:nonland |nontoken )?(?:permanent|artifact|land)\b/i,
+    label: 'sacrificing permanents', noun: 'noncreature cards that sacrifice themselves', a: 'a card that sacrifices itself',
+    // Only YOUR sacrifices of ANY permanent: Korvold ("sacrifice another permanent", "Whenever you sacrifice a
+    // permanent"), Mazirek and Carmen ("Whenever a player sacrifices a permanent"). Not opponents' sacrifices
+    // (Tergrid), and not land-only or artifact-only outlets (Gitrog, Krark-Clan Ironworks, Zuran Orb), which a
+    // land or an artifact sacrificing itself does not feed.
+    care: /\bwhenever (?:you|a player) sacrifices? (?:a|another|one or more) (?:other )?(?:nontoken )?permanents?\b|(?<!\b(?:they|player|opponent|opponents|they may|player may) )\bsacrifice (?:another|a) (?:nontoken )?permanent\b/i,
     isCard: (t, card) => !/\bCreature\b/.test(card?.type_line || '') && /\bsacrifice CARDNAME\b/i.test(t),
-    has: (c) => !/\bCreature\b/.test(c.type_line || '') && /\bsacrifice this (?:artifact|land|enchantment|permanent)\b/i.test(c.oracle_text || ''),
-    clause: '(o:"whenever you sacrifice" or o:"sacrifice another permanent" or o:"sacrifice a permanent" or o:"sacrifice an artifact")',
+    // Its OWN text only: Rain of Filth gives lands a quoted "Sacrifice this land" and sacrifices nothing itself.
+    has: (c) => !/\bCreature\b/.test(c.type_line || '') && /\bsacrifice (?:CARDNAME|this (?:artifact|land|enchantment|permanent))\b/i.test(ownText(c)),
+    clause: '(o:"whenever you sacrifice a permanent" or o:"whenever a player sacrifices" or o:"sacrifice another permanent" or o:"sacrifice a permanent")',
   },
   graveyard: {
     label: 'your graveyard', noun: 'cards that fill or use your graveyard', a: 'a card that fills or uses your graveyard',
@@ -400,6 +403,8 @@ export function pickReason(pick, loved, commander) {
   // A blink card doesn't "reward" blinking: it does the blinking, and the loved card's "enters" effect is the prize.
   if (w2 === 'blink') return `Blinks ${lshort} to use its "enters" effect again`;
   if (w2 === 'graveyard') return `Uses your graveyard, like ${lshort}`;
+  // "Rewards" only for a trigger on each sacrifice (Korvold, Carmen); a card that just sacrifices one does not.
+  if (w2 === 'sacrifice') return /\bwhenever (?:you|a player) sacrifices?\b/i.test(text(pick)) ? `Triggers each time you sacrifice ${lshort}` : `Sacrifices permanents, as ${lshort} does`;
   if (w2) return `Rewards ${TIE_WORDS[w2].label} like ${lshort}`;
   const w4 = pIs.find(w => !TYPES[w] && w !== 'artifact' && isWords(loved).includes(w));
   if (w4) return `${cap(aWord(w4))}, like ${lshort}`;

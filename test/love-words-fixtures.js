@@ -1012,3 +1012,115 @@ export const POLISH3_CARDS = {
   ]
  }
 };
+
+// Real Scryfall rules text (fetched 9 Dec 2026): strict check round 3 of PR 32 (which sacrifice cards a
+// land or artifact sacrificing itself really feeds).
+export const SACRIFICE_CARDS = {
+ "Tergrid, God of Fright // Tergrid's Lantern": {
+  "name": "Tergrid, God of Fright // Tergrid's Lantern",
+  "type_line": "Legendary Creature — God // Legendary Artifact",
+  "oracle_text": "Menace\nWhenever an opponent sacrifices a nontoken permanent or discards a permanent card, you may put that card from a graveyard onto the battlefield under your control.\n{T}: Target player loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card.\n{3}{B}: Untap Tergrid's Lantern.",
+  "mana_cost": "{3}{B}{B}",
+  "cmc": 5,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "The Gitrog Monster": {
+  "name": "The Gitrog Monster",
+  "type_line": "Legendary Creature — Frog Horror",
+  "oracle_text": "Deathtouch\nAt the beginning of your upkeep, sacrifice The Gitrog Monster unless you sacrifice a land.\nYou may play an additional land on each of your turns.\nWhenever one or more land cards are put into your graveyard from anywhere, draw a card.",
+  "mana_cost": "{3}{B}{G}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "G"
+  ]
+ },
+ "Slobad, Goblin Tinkerer": {
+  "name": "Slobad, Goblin Tinkerer",
+  "type_line": "Legendary Creature — Goblin Artificer",
+  "oracle_text": "Sacrifice an artifact: Target artifact gains indestructible until end of turn.",
+  "mana_cost": "{1}{R}",
+  "cmc": 2,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Krark-Clan Ironworks": {
+  "name": "Krark-Clan Ironworks",
+  "type_line": "Artifact",
+  "oracle_text": "Sacrifice an artifact: Add {C}{C}.",
+  "mana_cost": "{4}",
+  "cmc": 4,
+  "color_identity": []
+ },
+ "Zuran Orb": {
+  "name": "Zuran Orb",
+  "type_line": "Artifact",
+  "oracle_text": "Sacrifice a land: You gain 2 life.",
+  "mana_cost": "{0}",
+  "cmc": 0,
+  "color_identity": []
+ },
+ "Entish Restoration": {
+  "name": "Entish Restoration",
+  "type_line": "Instant",
+  "oracle_text": "Sacrifice a land. Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle. If you control a creature with power 4 or greater, instead search your library for up to three basic land cards, put them onto the battlefield tapped, then shuffle.",
+  "mana_cost": "{2}{G}",
+  "cmc": 3,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Mazirek, Kraul Death Priest": {
+  "name": "Mazirek, Kraul Death Priest",
+  "type_line": "Legendary Creature — Insect Shaman",
+  "oracle_text": "Flying\nWhenever a player sacrifices another permanent, put a +1/+1 counter on each creature you control.",
+  "mana_cost": "{3}{B}{G}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "G"
+  ]
+ },
+ "Carmen, Cruel Skymarcher": {
+  "name": "Carmen, Cruel Skymarcher",
+  "type_line": "Legendary Creature — Vampire Soldier",
+  "oracle_text": "Flying\nWhenever a player sacrifices a permanent, put a +1/+1 counter on Carmen and you gain 1 life.\nWhenever Carmen attacks, return up to one target permanent card with mana value less than or equal to Carmen's power from your graveyard to the battlefield.",
+  "mana_cost": "{3}{W}{B}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "W"
+  ]
+ },
+ "Rain of Filth": {
+  "name": "Rain of Filth",
+  "type_line": "Instant",
+  "oracle_text": "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Damping Engine": {
+  "name": "Damping Engine",
+  "type_line": "Artifact",
+  "oracle_text": "A player who controls more permanents than each other player can't play lands or cast artifact, creature, or enchantment spells. That player may sacrifice a permanent of their choice for that player to ignore this effect until end of turn.",
+  "mana_cost": "{4}",
+  "cmc": 4,
+  "color_identity": []
+ },
+ "Underworld Breach": {
+  "name": "Underworld Breach",
+  "type_line": "Enchantment",
+  "oracle_text": "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard. (You may cast cards from your graveyard for their escape cost.)\nAt the beginning of the end step, sacrifice this enchantment.",
+  "mana_cost": "{1}{R}",
+  "cmc": 2,
+  "color_identity": [
+   "R"
+  ]
+ }
+};

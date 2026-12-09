@@ -6,7 +6,7 @@ import {
   playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS, POLISH_CARDS, POLISH2_CARDS, DIED_CARDS, POLISH3_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS, POLISH_CARDS, POLISH2_CARDS, DIED_CARDS, POLISH3_CARDS, SACRIFICE_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -257,7 +257,7 @@ test('love: famous commander + card pairs get a true link from the rules text', 
     'Azusa, Lost but Seeking': /cares about lands/,
     'Spore Frog': /Spore Frog is a card with its own death or sacrifice effect, and Meren cares about creatures dying/,
     'Ponder': /Ponder is an instant or sorcery, and Talrand cares about instants and sorceries/,
-    'Mayhem Devil': /Like Korvold, it cares about creatures dying and sacrifice/,
+    'Mayhem Devil': /Like Korvold, it cares about sacrificing permanents/,
     'Blood Artist': /cares about creatures dying and sacrifice/,
     'Crucible of Worlds': /cares about lands/,
     'Basalt Monolith': /Basalt Monolith is a nonland mana source, and Kinnan cares about nonland mana sources/,
@@ -502,4 +502,29 @@ test('love: a land or artifact sacrificing itself feeds Korvold, not cards that 
   // "As long as equipped/enchanted creature is a X" checks for X, like "If".
   assert.equal(caresAbout(R['Bladed Bracers']).includes('angel'), true);
   assert.equal(caresAbout(R["Lavamancer's Skill"]).includes('wizard'), true);
+});
+
+test('love: "sacrificing permanents" is only YOUR sacrifices of any permanent (Korvold, Mazirek, Carmen)', () => {
+  const S = SACRIFICE_CARDS, P = POLISH_CARDS, Q = POLISH2_CARDS;
+  for (const n of ['Mazirek, Kraul Death Priest', 'Carmen, Cruel Skymarcher']) assert.equal(caresAbout(S[n]).includes('sacrifice'), true, n);
+  assert.equal(caresAbout(P['Korvold, Fae-Cursed King']).includes('sacrifice'), true);
+  // Opponents sacrificing (Tergrid), land-only or artifact-only outlets: a self-sacrificing land or artifact is not "for" them.
+  for (const n of ['Tergrid, God of Fright // Tergrid\'s Lantern', 'The Gitrog Monster', 'Slobad, Goblin Tinkerer', 'Krark-Clan Ironworks', 'Zuran Orb', 'Entish Restoration']) {
+    assert.equal(caresAbout(S[n]).includes('sacrifice'), false, `${n} is not a "sacrificing permanents" card`);
+    for (const m of ['Mind Stone', 'Evolving Wilds']) {
+      assert.doesNotMatch(reasonLine(Q[m], S[n]), /sacrificing permanents/, `${m} vs ${n}`);
+      assert.doesNotMatch(pairLinks([S[n], Q[m]]).flatMap(l => l.why).join(' '), /wants sacrificing permanents/, `${n} + ${m}`);
+    }
+  }
+  // "Rewards" only for a trigger on each sacrifice.
+  assert.equal(pickReason(S['Carmen, Cruel Skymarcher'], Q['Evolving Wilds'], P['Korvold, Fae-Cursed King']), 'Triggers each time you sacrifice Evolving Wilds');
+  assert.doesNotMatch(pickReason(S['Entish Restoration'], Q['Evolving Wilds'], P['Korvold, Fae-Cursed King']), /Rewards/);
+});
+
+test('love: "sacrifices itself" reads only the card\'s own text; "may sacrifice" to dodge a lock is not caring', () => {
+  const S = SACRIFICE_CARDS;
+  assert.equal(TIE_WORDS.sacrifice.has(S['Rain of Filth']), false); // gives lands a quoted ability
+  assert.equal(TIE_WORDS.sacrifice.has(S['Underworld Breach']), true); // "sacrifice this enchantment"
+  assert.equal(TIE_WORDS.sacrifice.has(POLISH2_CARDS['Mind Stone']), true);
+  assert.equal(caresAbout(S['Damping Engine']).includes('sacrifice'), false);
 });
