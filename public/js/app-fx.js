@@ -41,8 +41,9 @@ function start() {
 const esc = s => String(s == null ? '' : s);
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* /normal/ pictures for every tunnel card; the tunnel swaps in /large/ only for the 3 nearest (biggest) cards */
-const big = src => String(src || '').replace(/\/(small|normal|png)\//, '/large/').replace(/\.png(\?|$)/, '.jpg$1');
+/* /normal/ pictures for every tunnel card; the tunnel swaps in the biggest file Scryfall has (png, 745 x 1040) for the
+   nearest cards (zac, 9 Dec 2026: "the cards on the app are shit quailty and not 4k") */
+const big = src => String(src || '').replace(/\/(small|normal|large)\//, '/png/').replace(/\.jpg(\?|$)/, '.png$1');
 const norm = src => String(src || '').replace(/\/(small|large|png)\//, '/normal/').replace(/\.png(\?|$)/, '.jpg$1');
 
 /* the hero background stays the page's own land photo (Ryan, 5 Dec: mountains, snow-topped peaks, green, rivers, lakes):
@@ -171,7 +172,7 @@ async function cardTunnel() {
       if (!pic || pic === shown) return;
       shown = pic;
       nameEl.textContent = esc(pic.name);
-      artEl.textContent = (pic.artist ? 'Art: ' + pic.artist + ' · ' : '') + '© Wizards via Scryfall';
+      artEl.textContent = pic.artist ? 'Art: ' + pic.artist : '';
       try { requestAnimationFrame(fadeNearHeader); } catch (e) { /* not set up yet */ }
     },
     onPick(pic) {
@@ -311,8 +312,7 @@ function scrollDeck() {
     section.setAttribute('aria-label', label + ': ' + list.map(c => c.name).join(', '));
     section.innerHTML = `
       <div class="afx-dk-head"><p class="eyebrow">${label}</p><p class="afx-dk-sub">${cmd ? 'Your commander and ' + (list.length - 1) + ' of its cards' : list.length + ' of its cards'}</p></div>
-      <div class="afx-dk-stage" aria-hidden="true"><div class="afx-dk-table"></div></div>
-      <p class="afx-dk-credit">Card art © Wizards of the Coast, via Scryfall</p>`;
+      <div class="afx-dk-stage" aria-hidden="true"><div class="afx-dk-table"></div></div>`;
     stage = section.querySelector('.afx-dk-stage');
     const table = section.querySelector('.afx-dk-table');
     // fan slots: the commander in the middle, the rest alternating left and right
@@ -544,7 +544,7 @@ async function finderRing() {
     closeUp: true,
     closeVfov: 36,                         // the close-up ring, with the side cards whole inside the sky strip
     onReady() { if (stage.hasAttribute('data-ready')) box.classList.add('afx-on'); },
-    onFocus(pic) { if (!pic) return; nameEl.textContent = pic.name; artEl.textContent = (pic.artist ? 'Art: ' + pic.artist + ' · ' : '') + '© Wizards via Scryfall'; },
+    onFocus(pic) { if (!pic) return; nameEl.textContent = pic.name; artEl.textContent = pic.artist ? 'Art: ' + pic.artist : ''; },
     onPick(pic) {
       if (!pic) return;
       input.value = pic.name;
@@ -684,7 +684,7 @@ function panelArt() {
       const el = document.createElement('div');
       el.className = 'afx-panelart'; el.setAttribute('aria-hidden', 'true');
       el.style.backgroundImage = `url("${art.src}")`;
-      el.innerHTML = art.artist ? `<span class="afx-panelart-credit">Art: ${esc(art.artist)} · © Wizards</span>` : '';
+      el.innerHTML = art.artist ? `<span class="afx-panelart-credit">Art: ${esc(art.artist)}</span>` : '';
       inner.prepend(el);
       panel.classList.add('afx-has-art');
       placeCredit(panel);

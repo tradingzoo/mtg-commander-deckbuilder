@@ -220,7 +220,7 @@ export function createCardTunnel(stage, opts = {}) {
     }));
     pendingTimer = setTimeout(() => { if (next.filter(p => p.ok).length >= Math.min(6, next.length)) swap(); }, 6000);
   }
-  // the 3 nearest (biggest) cards get the sharper /large/ picture; it is dropped again once a card moves away
+  // the nearest (biggest) cards get the sharpest picture (png); it is dropped again once a card moves away
   function wantBig(pic, now) {
     pic.bigWant = now;
     if (pic.big || pic.bigLoading || !pic.large || pic.large === pic.src) return;
@@ -253,7 +253,7 @@ export function createCardTunnel(stage, opts = {}) {
 
   let W = 1, H = 1, shiftY = 0, proj = new Float32Array(16);
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);   // iPhones draw at 3 real pixels per point: full sharpness
     W = Math.max(1, stage.clientWidth); H = Math.max(1, stage.clientHeight);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     const cam = cameraFor(W, H, opts.closeUp, opts.closeVfov);
@@ -316,7 +316,7 @@ export function createCardTunnel(stage, opts = {}) {
       list.push({ card, lx, lz, rx, rz, bob, dist: dist / sc, centre, sc });
     }
     list.sort((a, b) => b.dist - a.dist);              // far first
-    for (const it of list.slice(-5)) wantBig(pictures[it.card.pic], now);     // the front 5 get the sharp /large/ picture
+    for (const it of list.slice(-5)) wantBig(pictures[it.card.pic], now);     // the front 5 get the sharpest picture
     dropBig(now);
     hits = [];
     let best = Infinity; focus = -1;

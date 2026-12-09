@@ -306,7 +306,21 @@
   try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
   if (!state || typeof state !== 'object' || Array.isArray(state)) state = {};
   /* the background in use: the saved one, else the app's Mythic default (Twilight Fjord) or the website's bright Milford Sound */
+  /* zac, 9 Dec 2026: "when you go deck builder to find card to sealed and deals all background need to be completely
+     different and all magic theme". In the app look each of these pages has its own Magic land art (blue ruins, red forge,
+     green heartwood, gold plains); a background picked in the Theme panel on one of them is kept for that page only. */
+  var PAGE_BG = { deck: 'mtg-swamp-ruins', find: 'mtg-mountain-forge', sealed: 'mtg-forest-heart', deals: 'mtg-plains-sunvale' };
+  function pageKey() {
+    var p = location.pathname;
+    if (p === '/' || /\/index\.html$/.test(p)) return 'deck';
+    if (/\/find-sealed(\.html)?$/.test(p)) return 'sealed';
+    if (/\/find-deals(\.html)?$/.test(p)) return 'deals';
+    if (/\/find(\.html)?$/.test(p)) return 'find';
+    return '';
+  }
+  function pageBgOn() { return !!pageKey() && root.classList.contains('in-app'); }
   function eff() {
+    if (pageBgOn()) return (state.pageBg && state.pageBg[pageKey()]) || PAGE_BG[pageKey()];
     if (state.bg) return state.bg;
     if (!root.classList.contains('in-app')) return 'island';
     return state.cmdr && state.cmdr.length ? mythicFor(state.cmdr) : 'm-twilight';
@@ -343,6 +357,10 @@
     if (state.own && !(isHex(state.own.p) && isHex(state.own.a) && isHex(state.own.t))) delete state.own;
     if (state.cmdr && !(Array.isArray(state.cmdr) && state.cmdr.every(function (c) { return /^[WUBRGC]$/.test(c); }))) delete state.cmdr;
     if (state.blend != null && state.blend !== 'commander' && !(state.blend === 'own' ? state.own : BLEND[state.blend])) delete state.blend;
+    if (state.pageBg) {
+      if (typeof state.pageBg !== 'object' || Array.isArray(state.pageBg)) delete state.pageBg;
+      else Object.keys(state.pageBg).forEach(function (k) { if (!PAGE_BG[k] || !BGS.some(function (o) { return o[0] === state.pageBg[k]; })) delete state.pageBg[k]; });
+    }
   })();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* private mode: the look lasts this visit */ } }
 
@@ -368,7 +386,9 @@
   function apply() {
     Object.keys(ATTRS).forEach(function (k) { if (state[k]) root.setAttribute('data-' + k, state[k]); else root.removeAttribute('data-' + k); });
     root.setAttribute('data-style', 'glass');
-    var rb = resolved(), isDark = eff() === 'mtg-commander' || DARK_BG.indexOf(rb) >= 0;
+    /* Magic land art always sits in dark glass in the app look: a light artwork gets a dusk grade */
+    var rb = resolved(), duskArt = eff() === 'mtg-commander' || (root.classList.contains('in-app') && /^mtg-/.test(rb));
+    var isDark = duskArt || DARK_BG.indexOf(rb) >= 0;
     root.setAttribute('data-bg', rb);
     if (isDark) root.setAttribute('data-dark', ''); else root.removeAttribute('data-dark');
     /* hand-off for the app's living background (builder 2 reads only these) */
@@ -377,7 +397,7 @@
     if (dep) root.setAttribute('data-bg-depth', dep); else root.removeAttribute('data-bg-depth');
     root.setAttribute('data-bg-tone', isDark ? 'dark' : 'light');
     /* the commander's lands always sit in dark glass: a light artwork gets a dusk grade */
-    if (eff() === 'mtg-commander' && DARK_BG.indexOf(rb) < 0) root.style.setProperty('--bg-grade', 'brightness(.62) contrast(1.06) saturate(.9)'); else root.style.removeProperty('--bg-grade');
+    if (duskArt && DARK_BG.indexOf(rb) < 0) root.style.setProperty('--bg-grade', 'brightness(.62) contrast(1.06) saturate(.9)'); else root.style.removeProperty('--bg-grade');
     credit(rb);
     root.setAttribute('data-blend', state.blend || 'photo');
     var cv = colours();
@@ -394,16 +414,11 @@
     map['--on-brand'] = '#11151a';
     return map;
   }
-  /* the art credit for the land in view: a small line at the end of the page (never over a card) */
-  function credit(rb) {
-    if (!document.body) { document.addEventListener('DOMContentLoaded', function () { credit(rb); }, { once: true }); return; }
-    var m = /^mtg-(.+)$/.exec(rb), c = document.getElementById('bgCredit');
-    if (!m || !MTG[m[1]]) { if (c) c.remove(); return; }
-    var host = document.querySelector('footer .wrap') || document.querySelector('main.page:not([hidden]) > .wrap') || document.body;
-    if (!c) { c = el('p', { id: 'bgCredit', 'class': 'bg-credit' }); }
-    if (c.parentNode !== host) host.appendChild(c);
-    var a = MTG[m[1]];
-    c.textContent = 'Background: ' + a[1] + ' art by ' + a[3] + ', ' + a[2] + ' (\u00a9 Wizards of the Coast, via Scryfall).';
+  /* no art credit line at the bottom of the page (zac, 9 Dec: "take out any disclaimers at the buttom this is a private
+     app"); a line left by an older version is removed */
+  function credit() {
+    var c = document.getElementById('bgCredit');
+    if (c) c.remove();
   }
   /* the app's status bar (and the browser's) takes the blend's highlight colour */
   function barColour() {
@@ -565,7 +580,10 @@
     [].forEach.call(panel.querySelectorAll('[data-blend]'), function (b) { b.setAttribute('aria-pressed', String((state.blend || '') === b.getAttribute('data-blend'))); });
   }
   function set(k, v) {
-    if (v) state[k] = v; else delete state[k];
+    if (k === 'bg' && pageBgOn()) {                 /* a page with its own Magic background keeps the pick for itself */
+      state.pageBg = state.pageBg || {};
+      if (v) state.pageBg[pageKey()] = v; else delete state.pageBg[pageKey()];
+    } else if (v) state[k] = v; else delete state[k];
     save(); apply(); refresh();
     if (k === 'bg' && panel) { var old = document.getElementById('lkPhoto'); if (old) old.replaceWith(photoCard()); refresh(); }
   }
