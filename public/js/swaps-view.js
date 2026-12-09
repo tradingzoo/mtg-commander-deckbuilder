@@ -502,12 +502,38 @@ $('#swaps').addEventListener('click', async (e) => {
 // A word wider than the picture makes the name's type smaller, down to 9 px; only a word that still does not fit
 // may break inside.
 function fitNames(root) {
-  for (const s of root.querySelectorAll('.swap-strip .swap-card > span')) {
+  const cx = document.createElement('canvas').getContext('2d');
+  const fontOf = (el) => { const cs = getComputedStyle(el); return `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; };
+  for (const s of root.querySelectorAll('.swap-strip .swap-card > span:not(.swap-tile)')) {
+    if (s.dataset.full) s.textContent = s.dataset.full;
     s.style.fontSize = '';
     s.classList.add('swap-fit');
     let size = parseFloat(getComputedStyle(s).fontSize);
     while (s.scrollWidth > s.clientWidth + 0.5 && size - 0.5 >= 9) { size -= 0.5; s.style.fontSize = `${size}px`; }
-    if (s.scrollWidth > s.clientWidth + 0.5) s.classList.remove('swap-fit');
+    if (s.scrollWidth <= s.clientWidth + 0.5) continue;
+    // Still too wide at 9 px (320 px phones: "Devastating" in a 50 px label): the long word breaks with a hyphen
+    // at the last place that fits ("Devastat-ing"), never mid-word without one (strict 23).
+    cx.font = fontOf(s);
+    const room = s.clientWidth;
+    const hyph = (w) => {
+      if (cx.measureText(w).width <= room) return w;
+      let i = w.length - 2;
+      while (i > 3 && cx.measureText(`${w.slice(0, i)}-`).width > room) i--;
+      return i > 3 ? `${w.slice(0, i)}\u00AD${hyph(w.slice(i))}` : w;
+    };
+    s.dataset.full = s.textContent;
+    s.textContent = s.textContent.split(' ').map(hyph).join(' ');
+  }
+  // The direction picker drops its "Against" when its longest choice would be cut off (strict 23: the quiet card
+  // at 320 px showed "Against Equipment dec").
+  for (const sel of root.querySelectorAll('#swapsTheme')) {
+    for (const o of sel.options) { if (!o.dataset.full) o.dataset.full = o.textContent; o.textContent = o.dataset.full; }
+    cx.font = fontOf(sel);
+    const cs = getComputedStyle(sel);
+    const room = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+    if ([...sel.options].some(o => cx.measureText(o.textContent).width > room)) {
+      for (const o of sel.options) o.textContent = o.dataset.full.replace(/^Against (all decks|.+ decks)/, (m, x) => x.charAt(0).toUpperCase() + x.slice(1));
+    }
   }
 }
 let fitTimer = 0;

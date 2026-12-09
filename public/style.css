@@ -1579,7 +1579,7 @@ html[data-dark] { --hero-tint: rgb(255 255 255 / .1); }
    so the links pad less there (layout bot, 800 px, after a deck is compared). */
 @media (min-width: 701px) and (max-width: 1099px) { #sectionLinks:has(#swapsLink:not([hidden])) a { padding-inline: .45rem; } #sectionLinks:has(#swapsLink:not([hidden])) { gap: .15rem; } }
 /* fitNames() in swaps-view.js: names break only between words; the type shrinks until each word fits. */
-#swaps .swap-strip .swap-card > span.swap-fit { overflow-wrap: normal; word-break: normal; }
+#swaps .swap-strip .swap-card > span.swap-fit:not(.swap-tile) { overflow-wrap: normal; word-break: normal; hyphens: manual; }
 /* The "More, and card text" and "Why nothing else can go" toggles read in light and dark looks (first look 22: 2:1 on
    the dark look): the page's own text colour, underlined so they still look tappable. */
 #swaps .swap-text > summary { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
