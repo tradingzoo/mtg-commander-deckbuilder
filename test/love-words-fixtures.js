@@ -646,3 +646,551 @@ export const SELF_TYPE_CARDS = {
   ]
  }
 };
+
+// Real Scryfall rules text (fetched 9 Dec 2026): blink engines that were missed, Sagas that only return themselves,
+// a card's own death, and cards that make other creatures a type.
+export const POLISH_CARDS = {
+ "Deadeye Navigator": {
+  "name": "Deadeye Navigator",
+  "type_line": "Creature — Spirit",
+  "oracle_text": "Soulbond (You may pair this creature with another unpaired creature when either enters. They remain paired for as long as you control both of them.)\nAs long as Deadeye Navigator is paired with another creature, each of those creatures has \"{1}{U}: Exile this creature, then return it to the battlefield under your control.\"",
+  "mana_cost": "{4}{U}{U}",
+  "cmc": 6,
+  "color_identity": [
+   "U"
+  ]
+ },
+ "Long River Lurker": {
+  "name": "Long River Lurker",
+  "type_line": "Creature — Frog Scout",
+  "oracle_text": "Ward {1}\nOther Frogs you control have ward {1}.\nWhen this creature enters, target creature you control can't be blocked this turn. Whenever that creature deals combat damage this turn, you may exile it. If you do, return it to the battlefield under its owner's control.",
+  "mana_cost": "{2}{U}",
+  "cmc": 3,
+  "color_identity": [
+   "U"
+  ]
+ },
+ "Gossip's Talent": {
+  "name": "Gossip's Talent",
+  "type_line": "Enchantment — Class",
+  "oracle_text": "(Gain the next level as a sorcery to add its ability.)\nWhenever a creature you control enters, surveil 1.\n{1}{U}: Level 2\nWhenever you attack, target attacking creature with power 3 or less can't be blocked this turn.\n{3}{U}: Level 3\nWhenever a creature you control deals combat damage to a player, you may exile it, then return it to the battlefield under its owner's control.",
+  "mana_cost": "{1}{U}",
+  "cmc": 2,
+  "color_identity": [
+   "U"
+  ]
+ },
+ "Minsc, Beloved Ranger": {
+  "name": "Minsc, Beloved Ranger",
+  "type_line": "Legendary Creature — Human Ranger",
+  "oracle_text": "When Minsc enters, create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n{X}: Until end of turn, target creature you control has base power and toughness X/X and becomes a Giant in addition to its other types. Activate only as a sorcery.",
+  "mana_cost": "{R}{G}{W}",
+  "cmc": 3,
+  "color_identity": [
+   "G",
+   "R",
+   "W"
+  ]
+ },
+ "Sensei Golden-Tail": {
+  "name": "Sensei Golden-Tail",
+  "type_line": "Legendary Creature — Fox Samurai",
+  "oracle_text": "Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)\n{1}{W}, {T}: Put a training counter on target creature. That creature gains bushido 1 and becomes a Samurai in addition to its other creature types. Activate only as a sorcery.",
+  "mana_cost": "{1}{W}",
+  "cmc": 2,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Allosaurus Shepherd": {
+  "name": "Allosaurus Shepherd",
+  "type_line": "Creature — Elf Shaman",
+  "oracle_text": "This spell can't be countered.\nGreen spells you control can't be countered.\n{4}{G}{G}: Until end of turn, each Elf creature you control has base power and toughness 5/5 and becomes a Dinosaur in addition to its other creature types.",
+  "mana_cost": "{G}",
+  "cmc": 1,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Nim Deathmantle": {
+  "name": "Nim Deathmantle",
+  "type_line": "Artifact — Equipment",
+  "oracle_text": "Equipped creature gets +2/+2, has intimidate, and is a black Zombie. (A creature with intimidate can't be blocked except by artifact creatures and/or creatures that share a color with it.)\nWhenever a nontoken creature is put into your graveyard from the battlefield, you may pay {4}. If you do, return that card to the battlefield and attach this Equipment to it.\nEquip {4}",
+  "mana_cost": "{2}",
+  "cmc": 2,
+  "color_identity": []
+ },
+ "Lignify": {
+  "name": "Lignify",
+  "type_line": "Kindred Enchantment — Treefolk Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature is a Treefolk with base power and toughness 0/4 and loses all abilities.",
+  "mana_cost": "{1}{G}",
+  "cmc": 2,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Command Beacon": {
+  "name": "Command Beacon",
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Put your commander into your hand from the command zone.",
+  "mana_cost": "",
+  "cmc": 0,
+  "color_identity": []
+ },
+ "Enduring Innocence": {
+  "name": "Enduring Innocence",
+  "type_line": "Enchantment Creature — Sheep Glimmer",
+  "oracle_text": "Lifelink\nWhenever one or more other creatures you control with power 2 or less enter, draw a card. This ability triggers only once each turn.\nWhen Enduring Innocence dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)",
+  "mana_cost": "{1}{W}{W}",
+  "cmc": 3,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Ao, the Dawn Sky": {
+  "name": "Ao, the Dawn Sky",
+  "type_line": "Legendary Creature — Dragon Spirit",
+  "oracle_text": "Flying, vigilance\nWhen Ao dies, choose one —\n• Look at the top seven cards of your library. Put any number of nonland permanent cards with total mana value 4 or less from among them onto the battlefield. Put the rest on the bottom of your library in a random order.\n• Put two +1/+1 counters on each permanent you control that's a creature or Vehicle.",
+  "mana_cost": "{3}{W}{W}",
+  "cmc": 5,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Sakura-Tribe Elder": {
+  "name": "Sakura-Tribe Elder",
+  "type_line": "Creature — Snake Shaman",
+  "oracle_text": "Sacrifice this creature: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+  "mana_cost": "{1}{G}",
+  "cmc": 2,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Korvold, Fae-Cursed King": {
+  "name": "Korvold, Fae-Cursed King",
+  "type_line": "Legendary Creature — Dragon Noble",
+  "oracle_text": "Flying\nWhenever Korvold enters or attacks, sacrifice another permanent.\nWhenever you sacrifice a permanent, put a +1/+1 counter on Korvold and draw a card.",
+  "mana_cost": "{2}{B}{R}{G}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "G",
+   "R"
+  ]
+ },
+ "Blood Artist": {
+  "name": "Blood Artist",
+  "type_line": "Creature — Vampire",
+  "oracle_text": "Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life.",
+  "mana_cost": "{1}{B}",
+  "cmc": 2,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Urabrask // The Great Work": {
+  "name": "Urabrask // The Great Work",
+  "type_line": "Legendary Creature — Phyrexian Praetor // Enchantment — Saga",
+  "oracle_text": "First strike\nWhenever you cast an instant or sorcery spell, Urabrask deals 1 damage to target opponent. Add {R}.\n{R}: Exile Urabrask, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery and only if you've cast three or more instant and/or sorcery spells this turn.\n(As this Saga enters and after your draw step, add a lore counter.)\nI — This Saga deals 3 damage to target opponent and each creature they control.\nII — Create three Treasure tokens.\nIII — Until end of turn, you may cast instant and sorcery spells from any graveyard. If a spell cast this way would be put into a graveyard, exile it instead. Exile this Saga, then return it to the battlefield (front face up).",
+  "mana_cost": "{2}{R}{R}",
+  "cmc": 4,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno": {
+  "name": "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno",
+  "type_line": "Legendary Creature — Human Noble Warrior // Legendary Enchantment Creature — Saga Demon",
+  "oracle_text": "When Clive enters, you may discard your hand, then draw cards equal to your devotion to red. (Each {R} in the mana costs of permanents you control counts toward your devotion to red.)\n{4}{R}{R}, {T}: Exile Clive, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\n(As this Saga enters and after your draw step, add a lore counter.)\nI — Lunge — Ifrit fights up to one other target creature.\nII, III — Brimstone — Add {R}{R}{R}{R}. If Ifrit has three or more lore counters on it, exile it, then return it to the battlefield (front face up).",
+  "mana_cost": "{4}{R}{R}",
+  "cmc": 6,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Fortune, Loyal Steed": {
+  "name": "Fortune, Loyal Steed",
+  "type_line": "Legendary Creature — Beast Mount",
+  "oracle_text": "When Fortune enters, scry 2.\nWhenever Fortune attacks while saddled, at end of combat, exile it and up to one creature that saddled it this turn, then return those cards to the battlefield under their owner's control.\nSaddle 1",
+  "mana_cost": "{2}{W}",
+  "cmc": 3,
+  "color_identity": [
+   "W"
+  ]
+ },
+ "Hangarback Walker": {
+  "name": "Hangarback Walker",
+  "type_line": "Artifact Creature — Construct",
+  "oracle_text": "This creature enters with X +1/+1 counters on it.\nWhen this creature dies, create a 1/1 colorless Thopter artifact creature token with flying for each +1/+1 counter on this creature.\n{1}, {T}: Put a +1/+1 counter on this creature.",
+  "mana_cost": "{X}{X}",
+  "cmc": 0,
+  "color_identity": []
+ },
+ "Blade of the Bloodchief": {
+  "name": "Blade of the Bloodchief",
+  "type_line": "Artifact — Equipment",
+  "oracle_text": "Whenever a creature dies, put a +1/+1 counter on equipped creature. If equipped creature is a Vampire, put two +1/+1 counters on it instead.\nEquip {1}",
+  "mana_cost": "{1}",
+  "cmc": 1,
+  "color_identity": []
+ },
+ "Kaya, Intangible Slayer": {
+  "name": "Kaya, Intangible Slayer",
+  "type_line": "Legendary Planeswalker — Kaya",
+  "oracle_text": "Hexproof\n+2: Each opponent loses 3 life and you gain 3 life.\n0: You draw two cards. Then each opponent may scry 1.\n−3: Exile target creature or enchantment. If it wasn't an Aura, create a token that's a copy of it, except it's a 1/1 white Spirit creature with flying in addition to its other types.",
+  "mana_cost": "{3}{W}{W}{B}{B}",
+  "cmc": 7,
+  "color_identity": [
+   "B",
+   "W"
+  ]
+ }
+};
+
+// Real Scryfall rules text (fetched 9 Dec 2026): strict check round 1 of PR 32 (a Phoenix that returns itself,
+// granted death triggers, noncreature self-sacrifice for Korvold, Rakdos sparing Demons, Veko's perpetual Spirit).
+export const POLISH2_CARDS = {
+ "Veko, Death's Doorkeeper": {
+  "name": "Veko, Death's Doorkeeper",
+  "type_line": "Legendary Creature — Spirit Cleric",
+  "oracle_text": "Extort\n{T}, Sacrifice a non-Spirit creature: Return target creature card from your graveyard to your hand. It perpetually becomes a Spirit, has base power and toughness 1/1, and gains \"You may pay {W/B} rather than pay this spell's mana cost.\" Activate only as a sorcery.",
+  "mana_cost": "{W}{B}",
+  "cmc": 2,
+  "color_identity": [
+   "B",
+   "W"
+  ]
+ },
+ "Bogardan Phoenix": {
+  "name": "Bogardan Phoenix",
+  "type_line": "Creature — Phoenix",
+  "oracle_text": "Flying\nWhen this creature dies, exile it if it had a death counter on it. Otherwise, return it to the battlefield under your control and put a death counter on it.",
+  "mana_cost": "{2}{R}{R}{R}",
+  "cmc": 5,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Meandering Towershell": {
+  "name": "Meandering Towershell",
+  "type_line": "Creature — Turtle",
+  "oracle_text": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever this creature attacks, exile it. Return it to the battlefield under your control tapped and attacking at the beginning of the declare attackers step on your next turn.",
+  "mana_cost": "{3}{G}{G}",
+  "cmc": 5,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Undying Malice": {
+  "name": "Undying Malice",
+  "type_line": "Instant",
+  "oracle_text": "Until end of turn, target creature gains \"When this creature dies, return it to the battlefield tapped under its owner's control with a +1/+1 counter on it.\"",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Mind Stone": {
+  "name": "Mind Stone",
+  "type_line": "Artifact",
+  "oracle_text": "{T}: Add {C}.\n{1}, {T}, Sacrifice this artifact: Draw a card.",
+  "mana_cost": "{2}",
+  "cmc": 2,
+  "color_identity": []
+ },
+ "Evolving Wilds": {
+  "name": "Evolving Wilds",
+  "type_line": "Land",
+  "oracle_text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+  "mana_cost": "",
+  "cmc": 0,
+  "color_identity": []
+ },
+ "Rakdos, the Showstopper": {
+  "name": "Rakdos, the Showstopper",
+  "type_line": "Legendary Creature — Demon",
+  "oracle_text": "Flying, trample\nWhen Rakdos enters, flip a coin for each creature that isn't a Demon, Devil, or Imp. Destroy each creature whose coin comes up tails.",
+  "mana_cost": "{4}{B}{R}",
+  "cmc": 6,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ },
+ "Not Dead After All": {
+  "name": "Not Dead After All",
+  "type_line": "Instant",
+  "oracle_text": "Until end of turn, target creature you control gains \"When this creature dies, return it to the battlefield tapped under its owner's control, then create a Wicked Role token attached to it.\" (Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "color_identity": [
+   "B"
+  ]
+ }
+};
+
+// Real Scryfall rules text (fetched 9 Dec 2026): "if creatures died this turn" cares about creatures dying.
+export const DIED_CARDS = {
+ "Inga Rune-Eyes": {
+  "name": "Inga Rune-Eyes",
+  "type_line": "Legendary Creature — Human Wizard",
+  "oracle_text": "When Inga Rune-Eyes enters, scry 3.\nWhen Inga Rune-Eyes dies, draw three cards if three or more creatures died this turn.",
+  "mana_cost": "{3}{U}",
+  "cmc": 4,
+  "color_identity": [
+   "U"
+  ]
+ },
+ "Mahadi, Emporium Master": {
+  "name": "Mahadi, Emporium Master",
+  "type_line": "Legendary Creature — Devil",
+  "oracle_text": "At the beginning of your end step, create a Treasure token for each creature that died this turn. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+  "mana_cost": "{1}{B}{R}",
+  "cmc": 3,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ }
+};
+
+// Real Scryfall rules text (fetched 9 Dec 2026): strict check round 2 of PR 32 (creature-only sacrifice and death payoffs,
+// Rivaz's drawback, "As long as equipped/enchanted creature is a X" checks).
+export const POLISH3_CARDS = {
+ "Rivaz of the Claw": {
+  "name": "Rivaz of the Claw",
+  "type_line": "Legendary Creature — Lizard Warlock",
+  "oracle_text": "Menace\n{T}: Add two mana in any combination of colors. Spend this mana only to cast Dragon creature spells.\nOnce during each of your turns, you may cast a Dragon creature spell from your graveyard.\nWhenever you cast a Dragon creature spell from your graveyard, it gains \"When this creature dies, exile it.\"",
+  "mana_cost": "{1}{B}{R}",
+  "cmc": 3,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ },
+ "Bladed Bracers": {
+  "name": "Bladed Bracers",
+  "type_line": "Artifact — Equipment",
+  "oracle_text": "Equipped creature gets +1/+1.\nAs long as equipped creature is a Human or an Angel, it has vigilance.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+  "mana_cost": "{1}",
+  "cmc": 1,
+  "color_identity": []
+ },
+ "Lavamancer's Skill": {
+  "name": "Lavamancer's Skill",
+  "type_line": "Enchantment — Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature has \"{T}: This creature deals 1 damage to target creature.\"\nAs long as enchanted creature is a Wizard, it has \"{T}: This creature deals 2 damage to target creature.\"",
+  "mana_cost": "{1}{R}",
+  "cmc": 2,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Grave Pact": {
+  "name": "Grave Pact",
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever a creature you control dies, each other player sacrifices a creature of their choice.",
+  "mana_cost": "{1}{B}{B}{B}",
+  "cmc": 4,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Prossh, Skyraider of Kher": {
+  "name": "Prossh, Skyraider of Kher",
+  "type_line": "Legendary Creature — Dragon",
+  "oracle_text": "When you cast this spell, create X 0/1 red Kobold creature tokens named Kobolds of Kher Keep, where X is the amount of mana spent to cast it.\nFlying\nSacrifice another creature: Prossh gets +1/+0 until end of turn.",
+  "mana_cost": "{3}{B}{R}{G}",
+  "cmc": 6,
+  "color_identity": [
+   "B",
+   "G",
+   "R"
+  ]
+ }
+};
+
+// Real Scryfall rules text (fetched 9 Dec 2026): strict check round 3 of PR 32 (which sacrifice cards a
+// land or artifact sacrificing itself really feeds).
+export const SACRIFICE_CARDS = {
+ "Tergrid, God of Fright // Tergrid's Lantern": {
+  "name": "Tergrid, God of Fright // Tergrid's Lantern",
+  "type_line": "Legendary Creature — God // Legendary Artifact",
+  "oracle_text": "Menace\nWhenever an opponent sacrifices a nontoken permanent or discards a permanent card, you may put that card from a graveyard onto the battlefield under your control.\n{T}: Target player loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card.\n{3}{B}: Untap Tergrid's Lantern.",
+  "mana_cost": "{3}{B}{B}",
+  "cmc": 5,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "The Gitrog Monster": {
+  "name": "The Gitrog Monster",
+  "type_line": "Legendary Creature — Frog Horror",
+  "oracle_text": "Deathtouch\nAt the beginning of your upkeep, sacrifice The Gitrog Monster unless you sacrifice a land.\nYou may play an additional land on each of your turns.\nWhenever one or more land cards are put into your graveyard from anywhere, draw a card.",
+  "mana_cost": "{3}{B}{G}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "G"
+  ]
+ },
+ "Slobad, Goblin Tinkerer": {
+  "name": "Slobad, Goblin Tinkerer",
+  "type_line": "Legendary Creature — Goblin Artificer",
+  "oracle_text": "Sacrifice an artifact: Target artifact gains indestructible until end of turn.",
+  "mana_cost": "{1}{R}",
+  "cmc": 2,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Krark-Clan Ironworks": {
+  "name": "Krark-Clan Ironworks",
+  "type_line": "Artifact",
+  "oracle_text": "Sacrifice an artifact: Add {C}{C}.",
+  "mana_cost": "{4}",
+  "cmc": 4,
+  "color_identity": []
+ },
+ "Zuran Orb": {
+  "name": "Zuran Orb",
+  "type_line": "Artifact",
+  "oracle_text": "Sacrifice a land: You gain 2 life.",
+  "mana_cost": "{0}",
+  "cmc": 0,
+  "color_identity": []
+ },
+ "Entish Restoration": {
+  "name": "Entish Restoration",
+  "type_line": "Instant",
+  "oracle_text": "Sacrifice a land. Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle. If you control a creature with power 4 or greater, instead search your library for up to three basic land cards, put them onto the battlefield tapped, then shuffle.",
+  "mana_cost": "{2}{G}",
+  "cmc": 3,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Mazirek, Kraul Death Priest": {
+  "name": "Mazirek, Kraul Death Priest",
+  "type_line": "Legendary Creature — Insect Shaman",
+  "oracle_text": "Flying\nWhenever a player sacrifices another permanent, put a +1/+1 counter on each creature you control.",
+  "mana_cost": "{3}{B}{G}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "G"
+  ]
+ },
+ "Carmen, Cruel Skymarcher": {
+  "name": "Carmen, Cruel Skymarcher",
+  "type_line": "Legendary Creature — Vampire Soldier",
+  "oracle_text": "Flying\nWhenever a player sacrifices a permanent, put a +1/+1 counter on Carmen and you gain 1 life.\nWhenever Carmen attacks, return up to one target permanent card with mana value less than or equal to Carmen's power from your graveyard to the battlefield.",
+  "mana_cost": "{3}{W}{B}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "W"
+  ]
+ },
+ "Rain of Filth": {
+  "name": "Rain of Filth",
+  "type_line": "Instant",
+  "oracle_text": "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Damping Engine": {
+  "name": "Damping Engine",
+  "type_line": "Artifact",
+  "oracle_text": "A player who controls more permanents than each other player can't play lands or cast artifact, creature, or enchantment spells. That player may sacrifice a permanent of their choice for that player to ignore this effect until end of turn.",
+  "mana_cost": "{4}",
+  "cmc": 4,
+  "color_identity": []
+ },
+ "Underworld Breach": {
+  "name": "Underworld Breach",
+  "type_line": "Enchantment",
+  "oracle_text": "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard. (You may cast cards from your graveyard for their escape cost.)\nAt the beginning of the end step, sacrifice this enchantment.",
+  "mana_cost": "{1}{R}",
+  "cmc": 2,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Ulamog's Dreadsire": {
+  "name": "Ulamog's Dreadsire",
+  "type_line": "Creature — Eldrazi",
+  "oracle_text": "Vigilance\nWard—Sacrifice a permanent with mana value 1 or greater.\n{T}: Create a 10/10 colorless Eldrazi creature token.",
+  "mana_cost": "{10}",
+  "cmc": 10,
+  "color_identity": []
+ },
+ "Mishra, Tamer of Mak Fawa": {
+  "name": "Mishra, Tamer of Mak Fawa",
+  "type_line": "Legendary Creature — Human Artificer",
+  "oracle_text": "Permanents you control have \"Ward—Sacrifice a permanent.\"\nEach artifact card in your graveyard has unearth {1}{B}{R}. ({1}{B}{R}: Return the card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)",
+  "mana_cost": "{3}{B}{R}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ },
+ "Zoyowa Lava-Tongue": {
+  "name": "Zoyowa Lava-Tongue",
+  "type_line": "Legendary Creature — Goblin Warlock",
+  "oracle_text": "Deathtouch\nAt the beginning of your end step, if you descended this turn, each opponent may discard a card or sacrifice a permanent of their choice. Zoyowa deals 3 damage to each opponent who didn't. (You descended if a permanent card was put into your graveyard from anywhere.)",
+  "mana_cost": "{B}{R}",
+  "cmc": 2,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ },
+ "Braids, Arisen Nightmare": {
+  "name": "Braids, Arisen Nightmare",
+  "type_line": "Legendary Creature — Nightmare",
+  "oracle_text": "At the beginning of your end step, you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent of their choice that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.",
+  "mana_cost": "{1}{B}{B}",
+  "cmc": 3,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Tecton, Malignant Ruin": {
+  "name": "Tecton, Malignant Ruin",
+  "type_line": "Legendary Creature — Elemental Kraken",
+  "oracle_text": "Fathomless descent — This spell costs {1} less to cast for each permanent card in your graveyard.\nMenace, deathtouch\nWhenever you sacrifice another permanent, draw a card.",
+  "mana_cost": "{6}{B}{B}",
+  "cmc": 8,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Barrin, Master Wizard": {
+  "name": "Barrin, Master Wizard",
+  "type_line": "Legendary Creature — Human Wizard",
+  "oracle_text": "{2}, Sacrifice a permanent: Return target creature to its owner's hand.",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3,
+  "color_identity": [
+   "U"
+  ]
+ },
+ "Volrath's Curse": {
+  "name": "Volrath's Curse",
+  "type_line": "Enchantment — Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature can't attack or block, and its activated abilities can't be activated. That creature's controller may sacrifice a permanent of their choice for that player to ignore this effect until end of turn.\n{1}{U}: Return this Aura to its owner's hand.",
+  "mana_cost": "{1}{U}",
+  "cmc": 2,
+  "color_identity": [
+   "U"
+  ]
+ }
+};

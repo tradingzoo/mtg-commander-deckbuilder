@@ -6,7 +6,7 @@ import {
   playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS, POLISH_CARDS, POLISH2_CARDS, DIED_CARDS, POLISH3_CARDS, SACRIFICE_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -88,7 +88,7 @@ test('love: reasonLine reads both cards and backs it with the average deck', () 
   // No rules-text link: falls back to what the deck already runs, then to a plain line.
   assert.equal(reasonLine(C['Esper Sentinel'], DAIN, opts), 'The average Equipment deck already runs 19 artifacts like it.');
   assert.match(reasonLine(C['Orthion, Hero of Lavabrink'], DAIN, opts), /^The app can't read a link to Dáin from the rules text alone/);
-  assert.equal(whyLine(KRENKO, DAIN, { commanderShort: 'Dáin' }), "It cares about Goblins, a different angle from Dáin's Dwarves.");
+  assert.equal(whyLine(KRENKO, DAIN, { commanderShort: 'Dáin' }), "It cares about Goblins; Dáin cares about Dwarves.");
   assert.deepEqual(doesWhat(C['Goldspan Dragon']).map(d => d.phrase), ['triggers when it attacks', 'makes Treasure']);
 });
 
@@ -257,7 +257,7 @@ test('love: famous commander + card pairs get a true link from the rules text', 
     'Azusa, Lost but Seeking': /cares about lands/,
     'Spore Frog': /Spore Frog is a card with its own death or sacrifice effect, and Meren cares about creatures dying/,
     'Ponder': /Ponder is an instant or sorcery, and Talrand cares about instants and sorceries/,
-    'Mayhem Devil': /Like Korvold, it cares about creatures dying and sacrifice/,
+    'Mayhem Devil': /Like Korvold, it cares about sacrificing permanents/,
     'Blood Artist': /cares about creatures dying and sacrifice/,
     'Crucible of Worlds': /cares about lands/,
     'Basalt Monolith': /Basalt Monolith is a nonland mana source, and Kinnan cares about nonland mana sources/,
@@ -410,13 +410,15 @@ test('love: turning itself into a type ("becomes a Dinosaur", "It\'s an Aura") i
     'Kellan, Planar Trailblazer': [],
     'The Irencrag': [],
     'Necromancy': ['graveyard'],
-    'Harold and Bob, First Numens': ['death'],
+    // "When Harold and Bob dies" is its own death: an effect it has, not caring about creatures dying.
+    'Harold and Bob, First Numens': [],
     'Weatherlight Compleated': ['death'],
     'Kytheon, Hero of Akros // Gideon, Battle-Forged': ['attack'],
     'Drana, the Last Bloodchief': ['graveyard', 'counters', 'attack'],
     // Still caring: Emmara makes Soldier tokens, Hidetsugu casts an instant or sorcery, Lazav copies a graveyard card.
+    // ("When Hidetsugu and Kairi dies" is its own death, not caring about creatures dying.)
     'Emmara, Soul of the Accord': ['soldier', 'token'],
-    'Hidetsugu and Kairi': ['spells', 'death'],
+    'Hidetsugu and Kairi': ['spells'],
   };
   for (const [n, cares] of Object.entries(expect)) assert.deepEqual(caresAbout(S[n]), cares, `${n} cares about`);
   assert.equal(caresWord(S['Lazav, the Multifarious'], 'graveyard'), true);
@@ -425,4 +427,112 @@ test('love: turning itself into a type ("becomes a Dinosaur", "It\'s an Aura") i
   assert.doesNotMatch(reasonLine(ghalta, S['Reptil, Dinomorpher']) || '', /cares about Dinosaurs/);
   assert.equal(tieLabel(S['The Irencrag'], ['equipment', 'artifact']), '');
   assert.equal(tieLabel(S.Necromancy, ['aura', 'enchantment']), '');
+});
+
+test('love: missed blink engines, Sagas returning themselves, own death, and making OTHER creatures a type', () => {
+  const P = POLISH_CARDS;
+  const blinks = (n) => caresAbout(P[n]).includes('blink');
+  // Real blinks: another creature is exiled and returned (Deadeye's is in the ability it grants its pair).
+  for (const n of ['Deadeye Navigator', 'Long River Lurker', "Gossip's Talent", 'Fortune, Loyal Steed']) {
+    assert.equal(blinks(n), true, `${n} blinks`);
+    assert.equal(caresWord(P[n], 'blink'), true, `${n} blinks (caresWord)`);
+  }
+  assert.deepEqual(doesWhat(P['Deadeye Navigator']).map(d => d.phrase), ['exiles and returns permanents (blink)']);
+  // A Saga that exiles itself and returns "(front face up)" is not a blink, nor is "exile it instead".
+  for (const n of ['Urabrask // The Great Work', "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno"]) assert.equal(blinks(n), false, `${n} is not a blink`);
+  // Its own death is its own effect, not caring about creatures dying; other creatures dying is.
+  for (const n of ['Ao, the Dawn Sky', 'Hangarback Walker', 'Enduring Innocence']) assert.equal(caresAbout(P[n]).includes('death'), false, `${n}: own death only`);
+  assert.equal(isWords(P['Hangarback Walker']).includes('death'), true, 'a creature with its own death effect');
+  assert.equal(caresAbout(P['Blood Artist']).includes('death'), true);
+  assert.equal(caresAbout(P['Korvold, Fae-Cursed King']).includes('death'), true, 'whenever you sacrifice a permanent');
+  assert.equal(isWords(P['Sakura-Tribe Elder']).includes('death'), true, 'sacrifices itself');
+  // A land sacrificing itself is a sacrifice, but not one Meren (creatures dying) cares about.
+  const meren = NOT_BLINK_CARDS['Meren of Clan Nel Toth'];
+  assert.doesNotMatch(pickReason(P['Command Beacon'], P['Sakura-Tribe Elder'], meren), /for Meren/);
+  assert.doesNotMatch(reasonLine(P['Command Beacon'], meren), /Meren cares about creatures dying/);
+  // Making another creature a type is not caring about that type; checking for it is.
+  const expectNot = { 'Minsc, Beloved Ranger': 'giant', 'Sensei Golden-Tail': 'samurai', 'Allosaurus Shepherd': 'dinosaur', Lignify: 'treefolk', 'Nim Deathmantle': 'zombie', 'Kaya, Intangible Slayer': 'aura' };
+  for (const [n, w] of Object.entries(expectNot)) assert.equal(caresAbout(P[n]).includes(w), false, `${n} does not care about ${w}`);
+  assert.equal(caresAbout(P['Blade of the Bloodchief']).includes('vampire'), true, '"If equipped creature is a Vampire" is a check');
+});
+
+test('love: a Phoenix returning itself is not blink; granted death triggers still count; Korvold wants any sacrifice', () => {
+  const Q = POLISH2_CARDS, P = POLISH_CARDS;
+  // "When this creature dies, exile it ... return it" and "Whenever this creature attacks, exile it": the card itself.
+  for (const n of ['Bogardan Phoenix', 'Meandering Towershell']) {
+    assert.equal(caresAbout(Q[n]).includes('blink'), false, `${n} is not a blink`);
+    assert.equal(doesWhat(Q[n]).map(d => d.phrase).includes('exiles and returns permanents (blink)'), false, `${n}: no blink line`);
+  }
+  // A death trigger given to another creature is about creatures dying, not the card's own death.
+  for (const n of ['Undying Malice', 'Not Dead After All']) assert.equal(caresAbout(Q[n]).includes('death'), true, `${n} cares about dying`);
+  // Mind Stone and Evolving Wilds sacrifice themselves: Korvold rewards that.
+  for (const n of ['Mind Stone', 'Evolving Wilds']) {
+    assert.match(reasonLine(Q[n], P['Korvold, Fae-Cursed King']), new RegExp(`^${n} is a card that sacrifices itself, and Korvold cares about sacrificing permanents`), `${n} for Korvold`);
+  }
+  // "flip a coin for each creature that isn't a Demon": Rakdos spares Demons, so it still cares about them.
+  assert.equal(caresAbout(Q['Rakdos, the Showstopper']).includes('demon'), true);
+  // "It perpetually becomes a Spirit" is about the returned card; "non-Spirit" is not about Spirits.
+  assert.equal(caresAbout(Q["Veko, Death's Doorkeeper"]).includes('spirit'), false);
+});
+
+test('love: "creatures died this turn" cares about creatures dying, even when the card also has its own death trigger', () => {
+  for (const c of Object.values(DIED_CARDS)) assert.equal(caresAbout(c).includes('death'), true, c.name);
+});
+
+test('love: a land or artifact sacrificing itself feeds Korvold, not cards that need creatures to die', () => {
+  const R = POLISH3_CARDS, P = POLISH_CARDS, Q = POLISH2_CARDS;
+  const meren = NOT_BLINK_CARDS['Meren of Clan Nel Toth'];
+  for (const n of ['Mind Stone', 'Evolving Wilds']) {
+    assert.deepEqual(isWords(Q[n]).filter(w => w === 'death' || w === 'sacrifice'), ['sacrifice'], `${n} sacrifices itself, it is not a death card`);
+    for (const holder of [meren, P['Blood Artist'], R['Grave Pact'], R['Prossh, Skyraider of Kher']]) {
+      assert.doesNotMatch(reasonLine(Q[n], holder), /cares about creatures dying/, `${n} vs ${holder.name}`);
+      assert.doesNotMatch(pickReason(Q[n], holder, meren), /dying|sacrific/i, `${n} pick vs ${holder.name}`);
+    }
+  }
+  assert.equal(caresAbout(P['Korvold, Fae-Cursed King']).includes('sacrifice'), true);
+  for (const n of ['Grave Pact', 'Prossh, Skyraider of Kher']) assert.equal(caresAbout(R[n]).includes('sacrifice'), false, `${n} only sacrifices creatures`);
+  assert.equal(isWords(P['Sakura-Tribe Elder']).includes('death'), true, 'a creature sacrificing itself is a death card');
+  // Links between two loved cards (the reviewer saw "Blood Artist wants creatures dying and sacrifice, and Command Beacon is one").
+  const why = (a, b) => pairLinks([a, b]).flatMap(l => l.why).join(' | ');
+  assert.doesNotMatch(why(P['Blood Artist'], P['Command Beacon']), /Command Beacon is/);
+  assert.doesNotMatch(why(R['Grave Pact'], Q['Evolving Wilds']), /Evolving Wilds is/);
+  assert.match(why(P['Korvold, Fae-Cursed King'], Q['Mind Stone']), /Korvold wants sacrificing permanents, and Mind Stone is a card that sacrifices itself/);
+  // Rivaz gives its Dragons "When this creature dies, exile it.": a drawback, not caring about dying.
+  assert.equal(caresAbout(R['Rivaz of the Claw']).includes('death'), false);
+  // "As long as equipped/enchanted creature is a X" checks for X, like "If".
+  assert.equal(caresAbout(R['Bladed Bracers']).includes('angel'), true);
+  assert.equal(caresAbout(R["Lavamancer's Skill"]).includes('wizard'), true);
+});
+
+test('love: "sacrificing permanents" is only YOUR sacrifices of any permanent (Korvold, Mazirek, Carmen)', () => {
+  const S = SACRIFICE_CARDS, P = POLISH_CARDS, Q = POLISH2_CARDS;
+  for (const n of ['Mazirek, Kraul Death Priest', 'Carmen, Cruel Skymarcher']) assert.equal(caresAbout(S[n]).includes('sacrifice'), true, n);
+  assert.equal(caresAbout(P['Korvold, Fae-Cursed King']).includes('sacrifice'), true);
+  // Opponents sacrificing (Tergrid), land-only or artifact-only outlets: a self-sacrificing land or artifact is not "for" them.
+  for (const n of ['Tergrid, God of Fright // Tergrid\'s Lantern', 'The Gitrog Monster', 'Slobad, Goblin Tinkerer', 'Krark-Clan Ironworks', 'Zuran Orb', 'Entish Restoration']) {
+    assert.equal(caresAbout(S[n]).includes('sacrifice'), false, `${n} is not a "sacrificing permanents" card`);
+    for (const m of ['Mind Stone', 'Evolving Wilds']) {
+      assert.doesNotMatch(reasonLine(Q[m], S[n]), /sacrificing permanents/, `${m} vs ${n}`);
+      assert.doesNotMatch(pairLinks([S[n], Q[m]]).flatMap(l => l.why).join(' '), /wants sacrificing permanents/, `${n} + ${m}`);
+    }
+  }
+  // "Rewards" only for a trigger on each sacrifice.
+  assert.equal(pickReason(S['Carmen, Cruel Skymarcher'], Q['Evolving Wilds'], P['Korvold, Fae-Cursed King']), 'Triggers each time you sacrifice Evolving Wilds');
+  assert.doesNotMatch(pickReason(S['Entish Restoration'], Q['Evolving Wilds'], P['Korvold, Fae-Cursed King']), /Rewards/);
+});
+
+test('love: "sacrifices itself" reads only the card\'s own text; "may sacrifice" to dodge a lock is not caring', () => {
+  const S = SACRIFICE_CARDS;
+  assert.equal(TIE_WORDS.sacrifice.has(S['Rain of Filth']), false); // gives lands a quoted ability
+  assert.equal(TIE_WORDS.sacrifice.has(S['Underworld Breach']), true); // "sacrifice this enchantment"
+  assert.equal(TIE_WORDS.sacrifice.has(POLISH2_CARDS['Mind Stone']), true);
+  assert.equal(caresAbout(S['Damping Engine']).includes('sacrifice'), false);
+});
+
+test('love: a sacrifice paid by opponents or for a ward is not "sacrificing permanents"; your own outlets are', () => {
+  const S = SACRIFICE_CARDS;
+  for (const n of ["Ulamog's Dreadsire", 'Mishra, Tamer of Mak Fawa', 'Zoyowa Lava-Tongue', 'Braids, Arisen Nightmare', "Volrath's Curse"]) {
+    assert.equal(caresAbout(S[n]).includes('sacrifice'), false, n);
+  }
+  for (const n of ['Tecton, Malignant Ruin', 'Barrin, Master Wizard']) assert.equal(caresAbout(S[n]).includes('sacrifice'), true, n);
 });
