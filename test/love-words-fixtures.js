@@ -1122,5 +1122,65 @@ export const SACRIFICE_CARDS = {
   "color_identity": [
    "R"
   ]
+ },
+ "Ulamog's Dreadsire": {
+  "name": "Ulamog's Dreadsire",
+  "type_line": "Creature — Eldrazi",
+  "oracle_text": "Vigilance\nWard—Sacrifice a permanent with mana value 1 or greater.\n{T}: Create a 10/10 colorless Eldrazi creature token.",
+  "mana_cost": "{10}",
+  "cmc": 10,
+  "color_identity": []
+ },
+ "Mishra, Tamer of Mak Fawa": {
+  "name": "Mishra, Tamer of Mak Fawa",
+  "type_line": "Legendary Creature — Human Artificer",
+  "oracle_text": "Permanents you control have \"Ward—Sacrifice a permanent.\"\nEach artifact card in your graveyard has unearth {1}{B}{R}. ({1}{B}{R}: Return the card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)",
+  "mana_cost": "{3}{B}{R}",
+  "cmc": 5,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ },
+ "Zoyowa Lava-Tongue": {
+  "name": "Zoyowa Lava-Tongue",
+  "type_line": "Legendary Creature — Goblin Warlock",
+  "oracle_text": "Deathtouch\nAt the beginning of your end step, if you descended this turn, each opponent may discard a card or sacrifice a permanent of their choice. Zoyowa deals 3 damage to each opponent who didn't. (You descended if a permanent card was put into your graveyard from anywhere.)",
+  "mana_cost": "{B}{R}",
+  "cmc": 2,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ },
+ "Braids, Arisen Nightmare": {
+  "name": "Braids, Arisen Nightmare",
+  "type_line": "Legendary Creature — Nightmare",
+  "oracle_text": "At the beginning of your end step, you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent of their choice that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.",
+  "mana_cost": "{1}{B}{B}",
+  "cmc": 3,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Tecton, Malignant Ruin": {
+  "name": "Tecton, Malignant Ruin",
+  "type_line": "Legendary Creature — Elemental Kraken",
+  "oracle_text": "Fathomless descent — This spell costs {1} less to cast for each permanent card in your graveyard.\nMenace, deathtouch\nWhenever you sacrifice another permanent, draw a card.",
+  "mana_cost": "{6}{B}{B}",
+  "cmc": 8,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Barrin, Master Wizard": {
+  "name": "Barrin, Master Wizard",
+  "type_line": "Legendary Creature — Human Wizard",
+  "oracle_text": "{2}, Sacrifice a permanent: Return target creature to its owner's hand.",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3,
+  "color_identity": [
+   "U"
+  ]
  }
 };

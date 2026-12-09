@@ -237,6 +237,10 @@ const selfIt = (t) => t.replace(/(\b(?:when|whenever)\b[^,.]*\bCARDNAME\b[^,.]*,
 function careTest(card, w, t, own) {
   if (w === 'blink') return BLINK.test(selfIt(own)) || GRANTED_BLINK.test(card?.oracle_text || '');
   // Rivaz gives its Dragons "When this creature dies, exile it.": a drawback, not caring about dying.
+  // Sacrifice, sentence by sentence: a sentence where an opponent, a player or a ward cost does the sacrificing
+  // (Braids, Zoyowa, Ulamog's Dreadsire, Mishra's granted ward) is not YOUR sacrificing; a "whenever ... sacrifices" trigger is.
+  if (w === 'sacrifice') return t.split(/(?<=[.\n])/).some((s) => TIE_WORDS.sacrifice.care.test(s)
+    && (/\bwhenever (?:you|a player) sacrifices?\b/i.test(s) || !/\b(?:opponents?|players?|they|ward)\b[^.]*\bsacrifice (?:another|a) (?:nontoken )?permanent\b/i.test(s)));
   if (w === 'death') return TIE_WORDS.death.care.test(t.replace(/"When CARDNAME dies, exile it\."/gi, ' ').replace(/"[^"]*"|\bCARDNAME dies\b/g, (m) => (m[0] === '"' ? m : ' ')));
   return TIE_WORDS[w].care.test(t);
 }

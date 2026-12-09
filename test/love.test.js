@@ -528,3 +528,11 @@ test('love: "sacrifices itself" reads only the card\'s own text; "may sacrifice"
   assert.equal(TIE_WORDS.sacrifice.has(POLISH2_CARDS['Mind Stone']), true);
   assert.equal(caresAbout(S['Damping Engine']).includes('sacrifice'), false);
 });
+
+test('love: a sacrifice paid by opponents or for a ward is not "sacrificing permanents"; your own outlets are', () => {
+  const S = SACRIFICE_CARDS;
+  for (const n of ["Ulamog's Dreadsire", 'Mishra, Tamer of Mak Fawa', 'Zoyowa Lava-Tongue', 'Braids, Arisen Nightmare']) {
+    assert.equal(caresAbout(S[n]).includes('sacrifice'), false, n);
+  }
+  for (const n of ['Tecton, Malignant Ruin', 'Barrin, Master Wizard']) assert.equal(caresAbout(S[n]).includes('sacrifice'), true, n);
+});
