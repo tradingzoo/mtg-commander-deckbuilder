@@ -84,10 +84,14 @@ function turn(host) {
   let release;
   const mine = new Promise(r => { release = r; });
   lanes.set(host, prev.then(() => mine));
-  return prev.then(() => underBudget(host)).then(() => ({ done: () => setTimeout(release, PACE.gapMs) }));
+  // A caller can ask for longer gaps: paced.run({ gapMs }, ...). The Sealed list does, since it reads whole pages.
+  const gap = paced.getStore()?.gapMs ?? PACE.gapMs;
+  return prev.then(() => underBudget(host)).then(() => ({ done: () => setTimeout(release, gap) }));
 }
 
 // Each request a store reader makes; a lost one (error, timeout, still busy) is counted in `lost` for the caller.
+// The Sealed list uses it too (as storeGet), so both share one queue per shop site.
+export async function storeGet(url, accept) { return get(url, accept); }
 async function get(url, accept) {
   if (paced.getStore()) {
     const t = await turn(new URL(url).hostname);

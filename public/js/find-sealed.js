@@ -29,7 +29,8 @@ export function matches(o, q) {
 // (not out yet), since a deal is something you can buy and take home today.
 export function pick(offers, { q = '', kind = '', sort = 'price', within = 0, mode = 'sealed' } = {}) {
   let list = offers.filter(o => (!q || matches(o, q)) && (!kind || kindGroup(o.kind) === kind));
-  if (mode === 'deals') list = list.filter(o => !o.preorder && o.discountPct != null && o.discountPct >= -within);
+  // Nor one whose stock the shop's search couldn't confirm (see stockCheck in api/_sealed.js).
+  if (mode === 'deals') list = list.filter(o => !o.preorder && !o.stockUnconfirmed && o.discountPct != null && o.discountPct >= -within);
   const by = mode === 'deals' || sort === 'discount'
     ? (a, b) => (b.discountPct ?? -1e9) - (a.discountPct ?? -1e9) || a.price - b.price
     : sort === 'name' ? (a, b) => a.title.localeCompare(b.title) || a.price - b.price : (a, b) => a.price - b.price;
@@ -80,14 +81,98 @@ function offerHtml(o) {
   return `<li>
     <div><a href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener">${esc(o.title)}</a>
       <small>${esc(o.store)}${o.area && o.area !== 'Bangkok' && o.area !== 'Brisbane' ? ` · ${esc(o.area)}` : ''} · ${esc(single ? (o.detail || 'Single') : o.kindLabel)}</small>
-      ${ref}${preorderTag(o)}${badge(o)}${bigGap(o) ? '<small class="check">Big gap: open the US price to check it before you buy.</small>' : ''}</div>
+      ${ref}${preorderTag(o)}${badge(o)}${o.savedAt ? `<small>From the shop's last list, ${esc(agoText(o.savedAt))}</small>` : ''}${o.stockUnconfirmed ? '<small class="check">Stock not confirmed: check the shop before you go.</small>' : ''}${bigGap(o) ? '<small class="check">Big gap: open the US price to check it before you buy.</small>' : ''}</div>
     <div class="price">${esc(price(o.price))}${left}</div>
   </li>`;
 }
 
+// "3 h ago" for a time in the past.
+export function agoText(iso, now = Date.now()) {
+  const min = Math.max(0, Math.round((now - Date.parse(iso)) / 60000));
+  if (!Number.isFinite(min)) return '';
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+// One shop in the Stores checked list. A shop that didn't answer but has a last good list shows that list's count
+// and when it was read, with the reason under its name.
+export function storeText(s, now = Date.now()) {
+  if (s.linkOnly) return { right: 'Blocks checks · tap to browse', note: '' };
+  const count = `${s.count} in stock${s.preorders ? ` + ${s.preorders} pre-order${s.preorders === 1 ? '' : 's'}` : ''}`;
+  if (s.ok) {
+    const notes = [s.partial === 'pages' ? 'Only its first 40 pages were read' : s.partial ? 'Only part of its list could be read in time' : '',
+      s.unconfirmed ? `${s.unconfirmed} of them not confirmed in stock` : ''].filter(Boolean);
+    return { right: count, note: notes.join(' · ') };
+  }
+  if (s.savedAt) return { right: count, note: `List from ${agoText(s.savedAt, now)}: ${(s.error || "didn't answer").replace(/^./, c => c.toLowerCase())} just now` };
+  return { right: s.error || "Couldn't check", note: '' };
+}
+
 function storesHtml(stores) {
-  return stores.map(s => `<li><div><a href="${esc(safeUrl(s.page))}" target="_blank" rel="noopener">${esc(s.name)}</a><small>${esc(s.area)}</small></div>
-    <div class="price"><small>${s.linkOnly ? 'Blocks checks · tap to browse' : s.ok ? `${s.count} in stock${s.preorders ? ` + ${s.preorders} pre-order${s.preorders === 1 ? '' : 's'}` : ''}` : esc(s.error || "Couldn't check")}</small></div></li>`).join('');
+  return stores.map(s => { const t = storeText(s); return `<li><div><a href="${esc(safeUrl(s.page))}" target="_blank" rel="noopener">${esc(s.name)}</a><small>${esc(s.area)}</small>${t.note ? `<small>${esc(t.note)}</small>` : ''}</div>
+    <div class="price"><small>${esc(t.right)}</small></div></li>`; }).join('');
+}
+
+// The status line's word on shops that didn't answer: shown from their last list, or not shown at all.
+export function shopsNote(stores) {
+  const old = stores.filter(s => !s.ok && !s.linkOnly && s.savedAt).length;
+  const none = stores.filter(s => !s.ok && !s.linkOnly && !s.savedAt).length;
+  return (old ? ` ${old === 1 ? "1 shop didn't" : `${old} shops didn't`} answer just now, so ${old === 1 ? 'its' : 'their'} last list is shown.` : '')
+    + (none ? ` ${none === 1 ? "1 shop couldn't" : `${none} shops couldn't`} be checked (see Stores checked).` : '');
+}
+
+// The browser keeps each shop's last good Sealed list too, for when the server is fresh and has none: a shop that
+// didn't answer and that the server has no list for gets this browser's copy (up to SAVED_DAYS old), marked with
+// its time. Fresh lists (and newer server copies) replace the saved ones. Returns the data to show and what to save.
+export const SAVED_KEY = 'cdb.sealed.v1';
+export const SAVED_DAYS = 3;
+export function mergeSaved(data, saved = {}, now = Date.now()) {
+  const region = data.region === 'au' ? 'au' : 'th';
+  const mine = { ...(saved[region] || {}) };
+  const offers = [...data.offers];
+  const stores = data.stores.map(s => {
+    if (s.linkOnly) return s;
+    const own = data.offers.filter(o => o.storeId === s.id);
+    const at = s.ok ? data.checked : s.savedAt;
+    // A list read only in part doesn't replace a whole one.
+    const partial = !!(s.ok && s.partial);
+    if (at && (!mine[s.id] || (Date.parse(at) >= Date.parse(mine[s.id].at) && (!partial || mine[s.id].partial)))) {
+      const { id, name, site, area, page } = s;
+      mine[s.id] = { at, count: s.count, preorders: s.preorders || 0, partial, store: { id, name, site, area, page }, offers: own.map(({ savedAt, ...o }) => o) };
+      return s;
+    }
+    // Here the shop didn't answer and this browser's copy is newer than anything the server sent (or the server
+    // sent nothing): show the browser's copy instead of the server's older one.
+    const keep = mine[s.id];
+    if (s.ok || !keep || now - Date.parse(keep.at) > SAVED_DAYS * 864e5) return s;
+    for (let i = offers.length - 1; i >= 0; i--) if (offers[i].storeId === s.id) offers.splice(i, 1);
+    offers.push(...keep.offers.map(o => ({ ...o, savedAt: keep.at })));
+    const { preorders, ...rest } = s;
+    return { ...rest, savedAt: keep.at, count: keep.count, ...(keep.preorders ? { preorders: keep.preorders } : {}) };
+  });
+  for (const [id, v] of Object.entries(mine)) if (now - Date.parse(v.at) > SAVED_DAYS * 864e5) delete mine[id];
+  return { data: { ...data, offers, stores }, saved: { ...saved, [region]: mine, [`${region}Fx`]: data.fx || saved[`${region}Fx`] } };
+}
+
+// The whole request failed (the server took too long, or the phone is offline): the page is built from this
+// browser's saved lists alone, each shop marked with its time. Null when there is nothing saved.
+export function fromSaved(region, saved = {}, now = Date.now(), why = 'Not checked') {
+  const mine = Object.values(saved[region] || {}).filter(v => v.store && now - Date.parse(v.at) <= SAVED_DAYS * 864e5);
+  if (!mine.length) return null;
+  return {
+    region, currency: region === 'au' ? 'AUD' : 'THB', fx: saved[`${region}Fx`] || {}, checked: new Date(now).toISOString(), fromBrowser: true,
+    stores: mine.map(v => ({ ...v.store, ok: false, savedAt: v.at, count: v.count, ...(v.preorders ? { preorders: v.preorders } : {}), error: why })),
+    offers: mine.flatMap(v => v.offers.map(o => ({ ...o, savedAt: v.at }))),
+  };
+}
+function withSaved(d) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(SAVED_KEY) || '{}') || {}; } catch { saved = {}; }
+  const r = mergeSaved(d, saved);
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify(r.saved)); } catch { /* full or private mode: show it anyway */ }
+  return r.data;
 }
 
 // Singles, one store in the Stores checked list: a short right-hand line (it never wraps) and a note under the name.
@@ -163,9 +248,10 @@ function start() {
     const priced = data.offers.filter(o => o.ref && !o.preorder).length;
     const usd = data.fx.usdToLocal ?? data.fx.usdToThb;
     const rate = usd ? ` US$1 = ${cur === 'au' ? 'A$' : '฿'}${usd.toFixed(2)}.` : ' No exchange rate right now, so no US comparison.';
+    const oldNote = data.fromBrowser ? " Couldn't reach the shops just now, so this is the last list this browser saw. Try again in a minute." : shopsNote(data.stores);
     $('#status').textContent = MODE === 'deals'
-      ? `${statusText(MODE, list, data.offers)} (${priced} with a US price).${rate}`
-      : `${statusText(MODE, list, data.offers)}.${rate}`;
+      ? `${statusText(MODE, list, data.offers)} (${priced} with a US price).${rate}${oldNote}`
+      : `${statusText(MODE, list, data.offers)}.${rate}${oldNote}`;
   }
 
   function renderSingles() {
@@ -238,11 +324,16 @@ function start() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`);
       if (want !== region()) return; // switched region while this was loading (that load clears the flag)
-      data = d;
+      data = withSaved(d);
       sealedLoading = false;
       if (what() === 'sealed') render();
     } catch (e) {
       if (want === region()) sealedLoading = false;
+      // Nothing from the server: show this browser's saved lists, if it has any.
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(SAVED_KEY) || '{}') || {}; } catch { saved = {}; }
+      const old = want === region() ? fromSaved(want, saved, Date.now(), "Couldn't check") : null;
+      if (old) { data = old; if (what() === 'sealed') render(); return; }
       if (what() !== 'sealed') return;
       $('#status').textContent = `${e.message}. Try again in a minute.`;
       $('#status').classList.add('error');

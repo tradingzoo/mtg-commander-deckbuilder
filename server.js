@@ -10,11 +10,14 @@ const pub = join(root, 'public');
 const PORT = Number(process.env.PORT) || 3000;
 
 if (process.env.MOCK === '1' || process.argv.includes('--mock')) {
-  const { installMockFetch, mockSingles } = await import('./test/mock-fetch.js');
+  const { installMockFetch, mockSingles, mockStores } = await import('./test/mock-fetch.js');
   installMockFetch();
   mockSingles.findRealPrints = true;  // Gimli's printings carry prices and numbers, so the Cards page shows its "% vs US" tags
   // Test data answers at once, so the per-store gap that protects real shops is not needed here.
   (await import('./api/_stores.js')).PACE.gapMs = 0;
+  (await import('./api/_sealed.js')).SEALED_PACE.gapMs = 0;
+  // MOCK_SHOPIFY=pages: Shopify shops refuse their product lists (as Vercel's servers see them); =down: their web pages too.
+  if (process.env.MOCK_SHOPIFY) Object.assign(mockStores, { shopifyListRefused: true, shopifyPagesRefused: process.env.MOCK_SHOPIFY === 'down' });
   console.log('Mock mode: EDHREC/Scryfall replaced with test data');
 }
 

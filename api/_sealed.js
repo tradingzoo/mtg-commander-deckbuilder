@@ -3,7 +3,7 @@
 // product on TCGplayer (prices via tcgcsv.com, a free daily mirror) for a reference price in US dollars.
 // Parsers and matchers are pure functions so tests can feed them saved page shapes.
 import { USER_AGENT } from './_lib.js';
-import { norm, decodeEntities } from './_stores.js';
+import { norm, decodeEntities, storeGet, paced } from './_stores.js';
 import { MSRP } from './_msrp.js';
 
 const TIMEOUT_MS = 9000;
@@ -326,13 +326,19 @@ export function referenceFor(product) {
 const ACCESSORY = /sleeve|deck ?box|playmat|binder|dice|token set|storage|card case|puzzle|apparel|t-shirt|figure/i;
 // A seat at a store's draft or league is sold like a product: "Chaos Draft @ Vault Games Brisbane City", "Sealed League Entry".
 const EVENT = /\s@\s|\bleague\b|\b(?:entry|tickets?)\b/i;
+// A single card's title: a collector number ("Badlands 282/306 (Revised Edition) (DMG)") or a condition at the end
+// ("Lake of the Dead 185 (Alliances) (NM)"). Shops that file everything as "Trading Card Games" mark their singles
+// with a tag, which a collection web page doesn't show, so the title has to tell.
+// Or a condition as the option name ("Lake of the Dead 185 (Alliances)" with option "NM").
+const CONDITION = /^(?:near mint|lightly played|moderately played|heavily played|damaged|nm|lp|mp|hp|dmg)\b/i;
+const SINGLE_TITLE = /\b\d{1,4}\/\d{2,4}\b|\((?:DMG|NM|LP|MP|HP|EX|VG|PL|SP|NM-M|LP-NM)\)\s*$/;
 export function parseShopifyCollection(json, base, { anyType = false } = {}) {
   const out = [];
   for (const p of json?.products || []) {
     const type = p.product_type || '';
     const tags = Array.isArray(p.tags) ? p.tags.join(' ') : String(p.tags || '');
     if (/single/i.test(type) || NOT_MTG.test(`${type} ${p.title}`) || EVENT.test(p.title)) continue;
-    if (anyType ? (/accessor/i.test(type) || ACCESSORY.test(p.title) || /inventory type: singles|mtg singles/i.test(tags))
+    if (anyType ? (/accessor/i.test(type) || ACCESSORY.test(p.title) || /inventory type: singles|mtg singles/i.test(tags) || SINGLE_TITLE.test(p.title) || (p.variants || []).some(v => CONDITION.test(v.title || '')))
       : (type && !/mtg|magic|sealed/i.test(type))) continue;
     const v = (p.variants || []).filter(x => x.available).sort((a, b) => money(a.price) - money(b.price))[0];
     if (!v) continue;
@@ -346,16 +352,80 @@ export function parseShopifyCollection(json, base, { anyType = false } = {}) {
   return out;
 }
 
-const shopify = (base, handles, opts = {}) => async () => {
-  const seen = new Map();
-  await pool(handles, 3, async (h) => {
-    for (let page = 1; page <= 4; page++) {
-      const json = await get(`${base}/collections/${h}/products.json?limit=250&page=${page}`);
-      for (const o of parseShopifyCollection(json, base, opts)) seen.set(o.key, o);
-      if ((json?.products || []).length < 250) break;
-    }
+// Shopify collection web page: Shopify itself (not the shop's theme) puts `var meta = {"products":[...]}` in every
+// collection page, with each product's handle, type and variants (price in cents, name "Title - Variant"). It has no
+// stock flag, so the page is asked with Shopify's standard "in stock only" filter (filter.v.availability=1).
+// Returns the products in the shape of products.json, so parseShopifyCollection reads both the same way.
+export function parseShopifyMeta(html) {
+  const h = String(html);
+  const at = h.indexOf('var meta = {');
+  if (at < 0) throw new Error('no product data on the page');
+  const start = at + 'var meta = '.length;
+  // The object ends at a "};" — try each one until the text parses (a title could hold "};").
+  let meta = null;
+  for (let end = h.indexOf('};', start); end > 0 && end - start < 2e6; end = h.indexOf('};', end + 2)) {
+    try { meta = JSON.parse(h.slice(start, end + 1)); break; } catch { /* keep looking */ }
+  }
+  if (!meta) throw new Error('product data did not parse');
+  const products = (meta.products || []).map(p => {
+    const vs = p.variants || [];
+    const first = vs[0] || {};
+    const title = first.public_title && String(first.name || '').endsWith(` - ${first.public_title}`)
+      ? first.name.slice(0, -(` - ${first.public_title}`.length)) : (first.name || p.handle);
+    return { title, handle: p.handle, product_type: p.type || '', tags: [],
+      // In stock as a product (the filter says so); which variant is unknown, so each counts as buyable.
+      variants: vs.map(v => ({ title: v.public_title || 'Default Title', price: String((Number(v.price) || 0) / 100), available: true })) };
   });
-  return [...seen.values()];
+  return { products };
+}
+
+// Shopify shops: the collection's products.json first (250 a page). Vercel's servers have been refused it (and the
+// product .js pages) since 8 Dec 2026, while the shop's web pages still answer, so on a refusal the same
+// collections are read from their web pages instead. One request at a time per shop (see PACE in _stores.js).
+export const PAGE_LIMIT = { json: 4, html: 12, htmlTotal: 40 };
+const shopify = (base, handles, opts = {}) => async ({ stopAt = Infinity } = {}) => {
+  const seen = new Map();
+  try {
+    for (const h of handles) {
+      for (let page = 1; page <= PAGE_LIMIT.json; page++) {
+        const json = await storeGet(`${base}/collections/${h}/products.json?limit=250&page=${page}`, 'application/json');
+        for (const o of parseShopifyCollection(json, base, opts)) seen.set(o.key, o);
+        if ((json?.products || []).length < 250) break;
+      }
+    }
+    return Object.assign([...seen.values()], { via: 'list' });
+  } catch (first) {
+    // "Slow down" is not a refusal: reading up to 40 web pages instead would be the opposite of slowing down.
+    if (/HTTP 429/.test(first.message) || first.name === 'AbortError') throw first;
+    seen.clear();
+    let pages = 0, partial = null; // why only part was read: 'time' or 'pages'
+    try {
+      for (const h of handles) {
+        let size = 0, last = '';
+        for (let page = 1; page <= PAGE_LIMIT.html; page++) {
+          // Out of time or out of pages for this shop: keep what was read, marked as part of the list.
+          if (pages >= PAGE_LIMIT.htmlTotal) { partial = 'pages'; break; }
+          if (Date.now() > stopAt) { partial = 'time'; break; }
+          pages++;
+          const { products } = parseShopifyMeta(await storeGet(`${base}/collections/${h}?filter.v.availability=1&page=${page}`, 'text/html'));
+          for (const o of parseShopifyCollection({ products }, base, opts)) if (!seen.has(o.key)) seen.set(o.key, o);
+          const now = products.map(p => p.handle).join(' ');
+          size = size || products.length;
+          // A short page is the last; a page the same as the one before means the shop repeats its last page.
+          if (!products.length || products.length < size || now === last) break;
+          last = now;
+        }
+        if (partial) break;
+      }
+    } catch (e) {
+      // Both ways failed. Name the web pages' answer first (that is the way that was tried last), and keep
+      // "Timed out" when both timed out.
+      const err = new Error(`pages: ${e.message}; list: ${first.message}`);
+      if (e.name === 'AbortError') err.name = 'AbortError';
+      throw err;
+    }
+    return Object.assign([...seen.values()], { via: 'pages', ...(partial ? { partial } : {}) });
+  }
 };
 
 // Nox TCG: a JSON product API. sell_price in baht, stock_qty on hand.
@@ -499,31 +569,127 @@ export const KIND_LABEL = {
   'theme-deck': 'Theme deck', 'theme-booster-box': 'Theme booster box', 'theme-booster-pack': 'Theme booster', 'deck-set': 'Deck set', 'secret-lair': 'Secret Lair', 'sample-pack': 'Sample pack', 'omega-pack': 'Omega pack',
 };
 
+// Each shop's last good list, kept while this server stays warm (Vercel reuses a server for many requests). The
+// page also keeps its own copy in the browser for when a fresh server has none (public/js/find-sealed.js).
+const lastGood = new Map(); // 'th:firstpick' -> { items, at }
+export const clearLastGood = () => lastGood.clear();
+export const SAVED_MAX_MS = 3 * 24 * 3600 * 1000;
+// One request at a time per shop with this gap. (Tests turn the gap down.)
+// readMs: a shop stops turning pages after this and keeps what it read; deadlineMs: the backstop for a shop that
+// hangs; totalMs: the whole answer, under Vercel's 120 s (vercel.json), so the page never gets a 504.
+export const SEALED_PACE = { gapMs: 600, readMs: 55 * 1000, deadlineMs: 65 * 1000, totalMs: 105 * 1000 };
+function withDeadline(promise, ms) {
+  let t;
+  return Promise.race([promise, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('deadline'), { name: 'AbortError' })), ms); })])
+    .finally(() => clearTimeout(t));
+}
+// What the page says when a shop didn't answer. The shop's own answer code is kept: "Shop refused (430)".
+export function failText(e) {
+  if (e?.name === 'AbortError') return 'Timed out';
+  const code = (String(e?.message || '').match(/HTTP (\d{3})/) || [])[1];
+  if (code === '429') return 'Shop busy (429)';
+  if (code?.startsWith('5')) return `Shop error (${code})`;
+  return code ? `Shop refused (${code})` : 'Could not read the store page';
+}
+
+// The Deals page's widest choice is "Up to 25% over" the US price (public/find-deals.html).
+export const DEAL_WITHIN_PCT = 25;
+// The "in stock only" filter on a shop's web pages is Shopify's search index, which some shops let fall behind:
+// on 9 Dec 2026 Good Games listed most of its sold-out stock, Vault Games and Wonderland a few products. The shop's
+// quick search (search/suggest.json, which Vercel's servers are let in to) says per product whether it is available.
+// So for each shop read from its web pages: first ask about every offer that could show on Deals and a spread
+// sample of the rest. If none of those is sold out, the shop's filter is trusted. If one is, every other offer is
+// asked about too, as far as time allows (STOCK_CHECK.perShop at most); one the search can't confirm is marked
+// "stock not confirmed" and kept off Deals. One request at a time per shop; the search lists sold-out products too.
+export const STOCK_CHECK = { sample: 6, perShop: 90 };
+// Fills `checks` ({ sold, unconfirmed } sets) as each answer comes, so when time runs out the answers so far
+// stand. Deals candidates start as unconfirmed and are cleared one by one (Deals fails closed); in a shop whose
+// filter was caught out, everything not yet confirmed is unconfirmed.
+async function stockCheck(offers, stopAt, checks) {
+  const { sold, unconfirmed } = checks;
+  const byShop = new Map();
+  for (const o of offers) { const base = new URL(o.url).origin; if (!byShop.has(base)) byShop.set(base, []); byShop.get(base).push(o); }
+  // Pre-orders aren't on Deals, but are checked like the rest: a sold-out pre-order is still sold out.
+  const deal = (o) => !o.preorder && o.discountPct != null && o.discountPct >= -DEAL_WITHIN_PCT;
+  await Promise.all([...byShop].map(([base, list]) => paced.run({ gapMs: SEALED_PACE.gapMs }, async () => {
+    const ask = async (o) => {
+      const q = o.title.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+      try {
+        const json = await storeGet(`${base}/search/suggest.json?q=${encodeURIComponent(q)}&resources%5Btype%5D=product&resources%5Blimit%5D=10`
+          + '&resources%5Boptions%5D%5Bunavailable_products%5D=show', 'application/json');
+        const hit = (json?.resources?.results?.products || []).find(p => p.handle === o._check);
+        return hit ? (hit.available === false ? 'sold' : 'ok') : 'unknown';
+      } catch { return 'unknown'; }
+    };
+    const deals = list.filter(deal).sort((a, b) => b.discountPct - a.discountPct);
+    const rest = list.filter(o => !deal(o)).sort((a, b) => b.price - a.price);
+    const step = rest.length / STOCK_CHECK.sample;
+    const sample = rest.length <= STOCK_CHECK.sample ? rest : Array.from({ length: STOCK_CHECK.sample }, (_, i) => rest[Math.floor(i * step)]);
+    const status = new Map();
+    let trusted = true;
+    for (const o of deals) unconfirmed.add(o);
+    const note = (o, r) => {
+      status.set(o, r);
+      if (r === 'sold') { sold.add(o); unconfirmed.delete(o); }
+      else if (r === 'ok' || trusted) unconfirmed.delete(o);
+      if (r === 'sold' && trusted) { trusted = false; for (const x of list) if (status.get(x) !== 'ok' && !sold.has(x)) unconfirmed.add(x); }
+    };
+    for (const o of [...deals, ...sample]) {
+      if (Date.now() > stopAt || status.size >= STOCK_CHECK.perShop) break;
+      note(o, await ask(o));
+    }
+    if (!trusted) {
+      for (const o of rest) {
+        if (status.has(o)) continue;
+        if (Date.now() > stopAt || status.size >= STOCK_CHECK.perShop) break;
+        note(o, await ask(o));
+      }
+    }
+  })));
+}
+
 // The whole catalogue: every store's in-stock sealed MTG with a reference price where we can find one.
 // region 'th' prices in baht, 'au' in Australian dollars; `rate` is US dollars to that currency.
 export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') {
   const au = region === 'au';
   const rate = au ? usdToAud : usdToThb;
   const defaultArea = au ? 'Brisbane' : 'Bangkok';
+  const now = Date.now(), start = now;
   const storeResults = await Promise.all((au ? SEALED_STORES_AU : SEALED_STORES).map(async (s) => {
     if (s.linkOnly) return { s, ok: true, items: [] };
-    try { return { s, ok: true, items: await s.run() }; }
-    catch (e) { return { s, ok: false, items: [], error: e.name === 'AbortError' ? 'Timed out' : 'Could not read the store page' }; }
+    const key = `${region}:${s.id}`;
+    try {
+      // A shop reader stops turning pages at stopAt and keeps what it has; the deadline is the backstop.
+      const stopAt = Date.now() + SEALED_PACE.readMs;
+      const items = await withDeadline(paced.run({ gapMs: SEALED_PACE.gapMs }, () => s.run({ stopAt })), SEALED_PACE.deadlineMs);
+      // A list read only in part doesn't replace a whole one read before.
+      const prev = lastGood.get(key);
+      if (!items.partial || !prev || prev.partial) lastGood.set(key, { items, at: now, partial: items.partial || null });
+      return { s, ok: true, items, via: items.via, partial: items.partial || null };
+    } catch (e) {
+      const error = failText(e);
+      const saved = lastGood.get(key);
+      // The shop didn't answer this time: show its last good list (up to SAVED_MAX_MS old), marked with when it was read.
+      if (saved && now - saved.at <= SAVED_MAX_MS) return { s, ok: false, items: saved.items, savedAt: new Date(saved.at).toISOString(), error };
+      return { s, ok: false, items: [], error };
+    }
   }));
 
   let index = [];
   try { index = setIndex(await groupsList()); } catch { index = []; }
 
-  const all = storeResults.flatMap(({ s, items }) => items.filter(i => i.price).map(i => ({ ...i, store: s })));
+  const all = storeResults.flatMap(({ s, items, savedAt, via }) => items.filter(i => i.price).map(i => ({ ...i, store: s, savedAt, via })));
   const sets = new Map();
   for (const o of all) { o.set = findSet(o.title, index); if (o.set) sets.set(o.set.key, o.set); }
 
   // Each set's sealed products from TCGplayer, recent sets first if we have to stop early.
   const setProducts = new Map();
-  await pool([...sets.values()], 6, async (set) => {
+  // At most 20 s (tcgcsv is cached for 6 hours, so this is only slow on a cold server): a set not read by then is
+  // compared with nothing rather than making the whole answer late.
+  await withDeadline(pool([...sets.values()], 6, async (set) => {
     const lists = await Promise.all(set.groups.map(g => groupSealed(g.groupId).catch(() => [])));
     setProducts.set(set.key, lists.flat());
-  });
+  }), 20000).catch(() => {});
 
   const today = localDay(au ? 'Australia/Brisbane' : 'Asia/Bangkok');
   const offers = all.map(o => {
@@ -547,16 +713,45 @@ export async function sealedCatalog({ usdToThb, usdToAud } = {}, region = 'th') 
       discountPct: refLocal ? Math.round(((refLocal - o.price) / refLocal) * 1000) / 10 : null,
       ...(rel.preorder ? { preorder: true, ...(rel.releases ? { releases: rel.releases } : {}) } : {}),
       ...(far ? { far: { usd: far.usd, local: toLocal(far.usd), source: far.source, name: far.name, url: far.url } } : {}),
+      ...(o.savedAt ? { savedAt: o.savedAt } : {}),
+      _check: o.via === 'pages' && !o.savedAt ? o.key : null, _key: o.key, _wasUnconfirmed: !!(o.savedAt && o.unconfirmed),
     };
   });
 
+  // Offers read from web pages: check their stock with the shop's search (see stockCheck), within the time left.
+  // The check fills its sets as it goes, so when time runs out the answers so far are used.
+  const checks = { sold: new Set(), unconfirmed: new Set() };
+  const checkEnd = start + SEALED_PACE.totalMs - 5000;
+  await withDeadline(stockCheck(offers.filter(o => o._check), checkEnd, checks), Math.max(0, checkEnd - Date.now() + 2000)).catch(() => {});
+  // A shop shown from its last list keeps the marks that list had.
+  for (const o of offers) if (o._wasUnconfirmed) checks.unconfirmed.add(o);
+  // Frozen here: a check still running after the time limit can't change what is sent.
+  const sold = new Set(checks.sold), unconfirmed = new Set(checks.unconfirmed);
+  const shown = offers.filter(o => !sold.has(o)).map(o => { const { _check, _key, _wasUnconfirmed, ...rest } = o; return unconfirmed.has(o) ? { ...rest, stockUnconfirmed: true } : rest; });
+  // The saved lists drop what the check found sold out and remember what it couldn't confirm.
+  for (const { s, savedAt } of storeResults) {
+    const saved = lastGood.get(`${region}:${s.id}`);
+    if (!saved || savedAt) continue;
+    const mine = offers.filter(o => o.storeId === s.id);
+    const gone = new Set(mine.filter(o => sold.has(o)).map(o => o._key));
+    const unsure = new Set(mine.filter(o => unconfirmed.has(o)).map(o => o._key));
+    saved.items = Object.assign(saved.items.filter(i => !gone.has(i.key)).map(i => ({ ...i, unconfirmed: unsure.has(i.key) || undefined })),
+      { via: saved.items.via, partial: saved.items.partial });
+  }
+
   return {
-    offers,
+    offers: shown,
     // count: on the shelf now; preorders: listed by the store but not out yet.
-    stores: storeResults.map(({ s, ok, items, error }) => {
+    // savedAt: the shop didn't answer, so these are its last good results, read at that time. via: how the shop was read
+    // ('list' = its product list, 'pages' = its web pages), so a change in what a shop allows shows up in the data.
+    // partial: the shop ran out of time or pages, so only part of its list was read.
+    stores: storeResults.map(({ s, ok, items, error, savedAt, via, partial }) => {
       const pre = offers.filter(o => o.storeId === s.id && o.preorder).length;
+      const gone = offers.filter(o => o.storeId === s.id && sold.has(o)).length;
+      const unsure = offers.filter(o => o.storeId === s.id && unconfirmed.has(o)).length;
       return { id: s.id, name: s.name, site: s.site, area: s.area || defaultArea, page: s.page, ok,
-        linkOnly: !!s.linkOnly, count: s.linkOnly ? null : items.length - pre, ...(pre ? { preorders: pre } : {}), error };
+        linkOnly: !!s.linkOnly, count: s.linkOnly ? null : items.length - pre - gone, ...(pre ? { preorders: pre } : {}),
+        ...(savedAt ? { savedAt } : {}), ...(via ? { via } : {}), ...(partial ? { partial } : {}), ...(unsure ? { unconfirmed: unsure } : {}), ...(error ? { error } : {}) };
     }),
   };
 }
