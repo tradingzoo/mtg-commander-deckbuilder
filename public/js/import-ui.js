@@ -236,6 +236,8 @@ async function importFlow(text, { then = 'compare', statusEl }) {
     setStatus($('#deckLinkStatus'), `Imported ${countCards(deck.main)} cards from ${label}.`);
     foldList(true);
     const btn = $(then === 'combos' ? '#combosGo' : '#compare');
+    // The deck plan block (plan-view.js) builds its plan from the Compare that follows, for this deck only.
+    if (then === 'compare') document.dispatchEvent(new CustomEvent('deck:imported', { detail: { main: deck.main, title: deckTitle(deck), site: label, url: SITES[link.site].page(link.id) } }));
     btn.click();
     // Compare (or Find combos) turns its button off while it works. Once it is done, show the differences,
     // then fetch the pictures: one card lookup at a time, so Scryfall is not asked for the same deck twice at once.
@@ -243,8 +245,11 @@ async function importFlow(text, { then = 'compare', statusEl }) {
     await whenEnabled(btn);
     if (then === 'compare' && !$('#compareStatus').classList.contains('error')) {
       showDiffs();
-      // Lead with the summary: the deck card and its biggest differences. The full table is one tap away.
-      $('#deckCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Lead with the summary: the deck plan when the page has one (it scrolls there itself once it is ready),
+      // else the deck card and its biggest differences. The full table is one tap away.
+      if (!$('#plan')) $('#deckCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (then === 'compare') {
+      document.dispatchEvent(new CustomEvent('deck:plan-fail', { detail: { message: $('#compareStatus').textContent } }));
     }
     showPictures(deck);
   } finally {

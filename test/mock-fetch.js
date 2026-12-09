@@ -1,6 +1,7 @@
 // Replaces global fetch with canned EDHREC/Scryfall answers (for tests and `npm run mock`).
 import { CARDS, EDHREC, COMBOS, LOVE_TIES } from './fixtures.js';
 import { SWAP_CARDS, WIPE_RULE_CARDS } from './swaps-fixtures.js';
+import { PLAN_CARDS } from './plan-fixtures.js';
 import { ARCHIDEKT_JESKA, ARCHIDEKT_TNT } from './deck-fixtures.js';
 import { cardKey } from '../public/js/combos.js';
 import { MOCK_PRICES, MOCK_PRINTS } from './price-fixtures.js';
@@ -19,7 +20,7 @@ function scryfallCard(c) {
 
 function findCard(name) {
   const n = name.toLowerCase();
-  return [...CARDS, ...SWAP_CARDS, ...WIPE_RULE_CARDS].find(c => c.name.toLowerCase() === n || c.name.split(' // ')[0].toLowerCase() === n);
+  return [...CARDS, ...SWAP_CARDS, ...WIPE_RULE_CARDS, ...PLAN_CARDS].find(c => c.name.toLowerCase() === n || c.name.split(' // ')[0].toLowerCase() === n);
 }
 
 export const calls = [];
@@ -225,6 +226,12 @@ export function installMockFetch() {
       if (link.endsWith('/mockKrenko1')) {
         return json(200, { commanders: [{ card: 'Krenko, Mob Boss', quantity: 1 }],
           main: CARDS.filter(c => !/Krenko|Thrasios|Tymna|Mountain/.test(c.name)).map(c => ({ card: c.name, quantity: 1 })).concat([{ card: 'Mountain', quantity: 30 }]) });
+      }
+      // A Goblins list for the deck plan bot: it leans clearly on EDHREC's Goblins direction for Krenko.
+      if (link.endsWith('/mockGoblins1')) {
+        const gob = ['Goblin Chieftain', 'Goblin Matron', 'Goblin Warchief', 'Siege-Gang Commander', 'Goblin Instigator', 'Skirk Prospector',
+          'Goblin Ringleader', 'Mogg War Marshal', 'Sol Ring', 'Arcane Signet', 'Skullclamp', 'Impact Tremors', 'Shared Animosity', 'Bonesplitter'];
+        return json(200, { commanders: [{ card: 'Krenko, Mob Boss', quantity: 1 }], main: gob.map(n => ({ card: n, quantity: 1 })).concat([{ card: 'Mountain', quantity: 85 }]) });
       }
       if (link.endsWith('/mockBusy01')) return json(429, { detail: 'Too many requests' });
       return json(400, { detail: 'Decklist not available' });
