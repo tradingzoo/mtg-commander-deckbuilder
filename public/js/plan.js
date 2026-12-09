@@ -1,7 +1,7 @@
 // Deck in, plan out: the logic behind the "Your deck plan" block (plan-view.js draws it). No page code here, so
 // every rule is unit tested (test/plan.test.js). It reads what the page already worked out: EDHREC's directions for
 // the commander, the cut and add result (swaps.js) and the hidden gems rule (directions.js). It invents nothing.
-import { frontFace } from './classify.js';
+import { frontFace, rolesOf } from './classify.js';
 import { PLAN_WORDS, usesPlan, swapKey, LABELS } from './swaps.js';
 import { gems, gemSource, interactiveTags, themeWord, mentions } from './directions.js';
 
@@ -137,7 +137,7 @@ export function watchLine(add, { plan = null, theme = null } = {}) {
   const uses = theme && add.card ? counter(theme) : null;
   if (uses && uses(add.card)) return `${name}: did it work with your ${theme.value} cards, or sit waiting for them?`;
   // Only the plan the card itself uses (Gimli's Axe: Equipment, not "Dwarves and Equipment").
-  const own = plan && add.card ? (plan.plans || []).find(p => usesPlan(add.card, p.slug)) : null;
+  const own = plan && add.card ? (plan.plans || []).find(p => usesPlan(add.card, p.slug, p.rx)) : null;
   if (own) return `${name}: did it work with your ${own.value} cards, or sit waiting for them?`;
   if (add.type === 'Creature') return `${name}: did it stick on the board and do its job before it died?`;
   return `${name}: did it do something on its own the turn you played it?`;
@@ -169,7 +169,12 @@ function sentences(line) {
   while (rest) { const s = firstSentence(rest); out.push(s); rest = rest.slice(s.length).trim(); }
   return out;
 }
-export function gemLine(g) {
+// A sentence that points back to the one before it ("deals that much damage", "of the chosen type") is quoted
+// with it, so it says something alone (first look 4: Last-Ditch Effort).
+const POINTS_BACK = /\b(?:that much|the chosen|this way|those (?:cards|creatures|permanents)|the sacrificed)\b/i;
+// A gem's role line: a board wipe says so, with the list's count when it runs short of them (first look 4).
+const WIPE_WORDS = { 'Board wipes': 'a board wipe', Counterspells: 'a counterspell' };
+export function gemLine(g, { gaps } = {}) {
   const c = g.card || {};
   const raw = String(c.oracle_text || c.card_faces?.[0]?.oracle_text || '');
   const units = raw.replace(/\s*\([^)]*\)/g, '').split('\n')
@@ -178,12 +183,19 @@ export function gemLine(g) {
   const tags = g.tags || [];
   const want = tags.includes('Answers threats') ? ANSWER : tags.includes('Table politics') ? TALK : null;
   // The sentence that does the job the tag names (Kindred Judgment: "Destroy all creatures that aren't of the chosen
-  // type.", never "Choose a creature type."); else the first sentence that says something.
-  const all = units.flatMap(sentences).filter(x => !EMPTY_SENTENCE.test(x));
-  let quote = (want && all.find(x => want.test(x))) || all[0] || '';
-  if (quote.length > 140) quote = `${quote.slice(0, 137).replace(/\s+\S*$/, '')}…`;
-  const head = tags.length ? `Makes games more interactive: ${tags.join(', ').toLowerCase()}.` : '';
-  return [head, quote ? `"${quote.replace(/["\u201c\u201d]/g, "'")}"` : (c.type_line || '')].filter(Boolean).join(' ');
+  // type."); else the first sentence that says something. Never a lone "Choose a …" or extra-cost sentence.
+  const all = units.flatMap(u => sentences(u).map((s, i, arr) => ({ s, prev: i ? arr[i - 1] : '' })));
+  const usable = all.filter(x => !EMPTY_SENTENCE.test(x.s));
+  const hit = (want && usable.find(x => want.test(x.s))) || usable[0] || null;
+  let quote = hit ? (hit.prev && POINTS_BACK.test(hit.s) ? `${hit.prev} ${hit.s}` : hit.s) : '';
+  if (quote.length > 160) quote = `${quote.slice(0, 157).replace(/\s+\S*$/, '')}…`;
+  let roles = new Set();
+  try { roles = rolesOf(c); } catch { /* a card without rules text */ }
+  const kind = Object.keys(WIPE_WORDS).find(k => roles.has(k));
+  let head = tags.length ? `Makes games more interactive: ${[kind ? WIPE_WORDS[kind] : '', ...tags.map(t => t.toLowerCase())].filter(Boolean).join(', ')}.` : '';
+  const short = kind && (gaps?.short || []).find(r => r.key === kind);
+  if (short) head += ` Your list runs ${short.mine} ${short.mine === 1 ? LABELS[kind].toLowerCase().replace(/s$/, '') : LABELS[kind].toLowerCase()}, the average ${short.avg}.`;
+  return [head, quote ? `"${quote.replace(/["“”]/g, "'")}"` : (c.type_line || '')].filter(Boolean).join(' ');
 }
 
 // The test plan for the first block: lock, what to watch, and the rule for the end of the block.

@@ -244,11 +244,15 @@ test('gemLine: the line that does the job, never a mode header or an "as it ente
 
 test('gemLine: the sentence that does the job, inside a line (real Scryfall text, strict 3 and first look 3)', () => {
   const kj = { tags: ['Answers threats'], card: { oracle_text: "Choose a creature type. Destroy all creatures that aren't of the chosen type." } };
-  assert.equal(gemLine(kj), 'Makes games more interactive: answers threats. "Destroy all creatures that aren\'t of the chosen type."');
+  // It points back ("the chosen type"), so the sentence before it comes too; a wipe says it is one.
+  assert.equal(gemLine(kj), 'Makes games more interactive: a board wipe, answers threats. "Choose a creature type. Destroy all creatures that aren\'t of the chosen type."');
+  // A list short of wipes hears its own count (first look 4: Dáin runs 1, the average 4).
+  assert.equal(gemLine(kj, { gaps: { short: [{ key: 'Board wipes', mine: 1, avg: 4 }] } }),
+    'Makes games more interactive: a board wipe, answers threats. Your list runs 1 board wipe, the average 4. "Choose a creature type. Destroy all creatures that aren\'t of the chosen type."');
   const lde = { tags: ['Answers threats'], card: { oracle_text: 'Sacrifice any number of creatures. Last-Ditch Effort deals that much damage to any target.' } };
-  assert.equal(gemLine(lde), 'Makes games more interactive: answers threats. "Last-Ditch Effort deals that much damage to any target."');
+  assert.equal(gemLine(lde), 'Makes games more interactive: answers threats. "Sacrifice any number of creatures. Last-Ditch Effort deals that much damage to any target."');
   const ac = { tags: ['Answers threats'], card: { oracle_text: 'Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater.' } };
-  assert.equal(gemLine(ac), 'Makes games more interactive: answers threats. "Destroy all artifacts."');
+  assert.equal(gemLine(ac), 'Makes games more interactive: a board wipe, answers threats. "Destroy all artifacts."');
   // A bare keyword line is never the quote; with no tag the first sentence that says something is.
   const kw = { tags: [], card: { oracle_text: 'Flying, trample\nWhenever this creature deals combat damage to a player, draw a card.' } };
   assert.equal(gemLine(kw), '"Whenever this creature deals combat damage to a player, draw a card."');
@@ -260,4 +264,23 @@ test('gemLine: the sentence that does the job, inside a line (real Scryfall text
 test('shortWhy: a quoted mode drops its bullet and mode name (You See a Pair of Goblins)', () => {
   const why = ['An instant: "• Befriend Them — Create two 1/1 red Goblin creature tokens." It fits your Tokens plan.'];
   assert.equal(shortWhy({ why }), 'An instant: "Create two 1/1 red Goblin creature tokens." It fits your Tokens plan.');
+});
+
+test('suggestSwaps: a picked direction that is the commander\'s own creature type is the plan (Krenko: Goblins)', () => {
+  const commander = 'Krenko, Mob Boss';
+  const avgL = parse(['9 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Skullclamp', '1 Lightning Bolt', '1 Chaos Warp', '1 Goblin Bombardment',
+    '1 Impact Tremors', '1 Goblin Warchief', '1 Goblin Chieftain', '1 Goblin Matron', '1 Siege-Gang Commander']);
+  const main = parse(['9 Mountain', '1 Sol Ring', '1 Thought Vessel', '1 Skullclamp', '1 Loxodon Warhammer', '1 Bonesplitter',
+    '1 Goblin Warchief', '1 Goblin Chieftain', '1 Goblin Matron', '1 Siege-Gang Commander', '1 Impact Tremors', '1 Shared Animosity']);
+  const mine = summarize(main, CARD_MAP, commander);
+  mine.signals = bracketSignals([{ qty: 1, name: commander }, ...main], CARD_MAP, lookup);
+  const run = (theme) => suggestSwaps({ avg: summarize(avgL, CARD_MAP, commander), mine, main, side: [], commanders: [commander], pool: [], cards: CARD_MAP,
+    identity: ['R'], target: 20, theme, themes: [{ slug: 'goblins', value: 'Goblins', count: 3444 }, { slug: 'tokens', value: 'Tokens', count: 900 }] });
+  const r = run({ slug: 'goblins', value: 'Goblins' });
+  assert.equal(r.plan.plans[0].value, 'Goblins');
+  assert.ok(r.plan.picked);
+  for (const c of r.cuts) assert.ok(!/Goblin/.test(card(c.name)?.type_line || ''), `${c.name} is no Goblin`);
+  // A direction that is not the commander's type gets no words this way.
+  const v = run({ slug: 'voltron', value: 'Voltron' });
+  assert.ok(!v.plan || !v.plan.plans.some(p => p.value === 'Voltron'));
 });

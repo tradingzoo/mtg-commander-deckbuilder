@@ -98,7 +98,7 @@ function build(detail, note) {
     total: { cuts: result.cutQty, adds: result.addQty },
     // With no swap, the cut and add block's own words for why (never a line of this block's making).
     quiet: !result.cuts.length && !result.adds.length ? (quietLine(result) || leftoverLines(result)[0] || '') : '',
-    gems: gemList.map(g => ({ name: g.name, tags: g.tags, card: g.card, share: g.share, fromAll: g.fromAll, line: gemLine(g) })),
+    gems: gemList.map(g => ({ name: g.name, tags: g.tags, card: g.card, share: g.share, fromAll: g.fromAll, line: gemLine(g, { gaps: result.gaps }) })),
     gaps: gapSummary(result),
     engineNote: engineNote(t, result),
     test,
@@ -109,16 +109,13 @@ function build(detail, note) {
   };
 }
 
-// The cut and add check reads a list's plan by its own words (Equipment, Dwarves, Tokens ...). When the direction on
-// screen is one it has no words for (Goblins), its reasons name the plans it does read: say so, so "built around
-// Goblins" above and "your Tokens plan" below do not read as a contradiction (first look 3).
+// The cut and add check reads a list's plan by its own words (Equipment, Dwarves, Tokens ...) and the commander's own
+// creature type (Krenko: Goblins). For a direction it has no words for (Voltron), its reasons name the plan it reads
+// instead: say so in plain words, so the two sections never seem to disagree (first look 3 and 4).
 function engineNote(t, result) {
   const plan = result?.plan;
   if (!t || !plan || plan.plans?.some(x => x.slug === t.slug)) return '';
-  // "Kept as well" only when it is true: the check never cuts the commander's own creature type (Krenko's Goblins).
-  const tribe = [result.tribe, result.tribePlural].filter(Boolean).map(x => String(x).toLowerCase());
-  const kept = tribe.includes(String(t.value || '').toLowerCase()) || tribe.includes(String(t.slug || '').toLowerCase());
-  return `The reasons below come from the cut and add check, which reads your list by its ${plan.value} cards${kept ? `; it never cuts your ${t.value} either` : ''}.`;
+  return `Cut and add reads this list as ${/^[aeiou]/i.test(plan.value) ? 'an' : 'a'} ${plan.value} deck, so the reasons below name that ${plan.word}.`;
 }
 
 function pic(c) {
