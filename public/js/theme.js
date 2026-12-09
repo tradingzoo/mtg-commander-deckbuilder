@@ -311,6 +311,9 @@
      green cut-paper wildwood, gold plains); a background picked in the Theme panel on one of them is kept for that page only. */
   var PAGE_BG = { deck: 'mtg-swamp-ruins', find: 'mtg-mountain-forge', sealed: 'mtg-forest-heart', deals: 'mtg-plains-sunvale' };
   var PAGE_DIM = { 'mtg-swamp-ruins': .8, 'mtg-mountain-forge': .8, 'mtg-forest-heart': .6, 'mtg-plains-sunvale': .5 };
+  /* the deck page's blue ruins would take their ember accent, which paints the big buttons orange-red (zac: red only for
+     small marks); on the deck page it takes a jade accent instead. The Theme panel's Ruins blends are unchanged. */
+  var PAGE_ACCENT = { 'mtg-swamp-ruins': '#4fd1a5' };
   var HD_ART = { 'mtg-swamp-ruins': 1, 'mtg-mountain-forge': 1, 'mtg-forest-heart': 1, 'mtg-plains-sunvale': 1 };
   function pageKey() {
     var p = location.pathname;
@@ -385,7 +388,7 @@
       if (!state.bright && !state.strength) return null;
       var m = manaPair(pips());
       b = m ? [m.P, m.A, m.T] : GOLD;
-    } else b = [pal[0], pal[2], pal[1]];               /* Match the photo (the default) */
+    } else b = [pal[0], (pageBgOn() && PAGE_ACCENT[resolved()]) || pal[2], pal[1]];   /* Match the photo (the default) */
     return derive(b[0], b[1], b[2], state.bright, state.strength);
   }
   function apply() {
