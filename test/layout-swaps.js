@@ -35,6 +35,23 @@ const check = (p, w) => p.evaluate((w) => {
   const spill = [...box.querySelectorAll('*')].filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < -1); });
   if (spill.length) bad.push('spills: ' + [...new Set(spill.slice(0, 5).map(label))].join(', '));
   if (document.documentElement.scrollWidth > w + 1) bad.push('page scrolls sideways');
+  // A card name under its picture breaks only between words, or at a hyphen it shows (strict 23: "Masterwor / k").
+  // A word with no soft hyphen in it must sit on one line.
+  for (const s of box.querySelectorAll('.swap-strip .swap-card > span:not(.swap-tile)')) {
+    const t = s.firstChild;
+    if (!t || t.nodeType !== 3) continue;
+    const r = document.createRange();
+    let at = 0;
+    for (const word of t.data.split(' ')) {
+      if (word && !word.includes('\u00AD')) {
+        r.setStart(t, at); r.setEnd(t, at + word.length);
+        const tops = new Set([...r.getClientRects()].filter(b => b.width).map(b => Math.round(b.top)));
+        if (tops.size > 1) { bad.push(`name split mid-word: "${t.data.replace(/\u00AD/g, '')}"`); break; }
+      }
+      at += word.length + 1;
+    }
+  }
+
   // Every card in the strip and the rows shows a picture or a card-shaped tile with its type, never nothing.
   const bare = [...box.querySelectorAll('.swap-card, .swap-row')].filter(el => !el.querySelector('img, .swap-tile'));
   if (bare.length) bad.push(`${bare.length} cards with no picture and no tile`);
@@ -110,6 +127,21 @@ try {
           await p.evaluate(() => document.querySelector('#swaps').scrollIntoView({ block: 'start' }));
           await p.locator('#swaps').screenshot({ path: `${out}swaps-${name}-${tag}.png` });
         }
+      }
+      // The longest words of real names zac's lists bring into the strip (strict 23: "Steelshaper's" is 58 px at 9 px
+      // type, the label at 320 px is 50 px): each word stays whole or breaks at a hyphen it shows.
+      if (w <= 412) {
+        await p.fill('#mydeck', STATES.batch.paste);
+        await p.click('#compare');
+        await p.waitForSelector('#swaps .swap-strip .swap-card > span:not(.swap-tile)', { timeout: 8000 });
+        await p.evaluate(() => {
+          const s = document.querySelector('#swaps .swap-strip .swap-card > span:not(.swap-tile)');
+          delete s.dataset.full;
+          s.textContent = "Steelshaper's Gift";
+          dispatchEvent(new Event('resize'));
+        });
+        await p.waitForTimeout(500);
+        for (const b of await check(p, w)) fails.push(`${tag} long strip name: ${b}`);
       }
       // Keep on a suggested card takes it off and the next one comes; the block still fits.
       await p.fill('#mydeck', STATES.batch.paste);

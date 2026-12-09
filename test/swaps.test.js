@@ -1030,7 +1030,7 @@ test('when the extra copy leaves a row further under the average, the count line
   assert.ok(r.cuts.some(c => c.dup), names(r.cuts).join(', '));
   const line = countLine(r);
   assert.ok(r.widened.length, JSON.stringify(r.recount));
-  assert.match(line, /goes from \d+ to \d+ \(average \d+\): the extra copy had to go\./);
+  assert.match(line, /Artifacts \d+ to \d+ \(average \d+\): the extra Lightning Greaves had to go\./);
   assert.ok(!(r.widened.length && /widens one/.test(line)), line);
 });
 
@@ -1364,7 +1364,7 @@ test('a land says when it always enters tapped, and "only colourless" only when 
     assert.match(pw, /It enters tapped\./, pw);
     // The strict review's two more (Scryfall text, 8 Dec 2026): a colour is chosen or any combination is added.
     mk('Nykthos, Shrine to Nyx', 'Land', '{T}: Add {C}.\n{2}, {T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color.');
-    mk('Great Hall of the Citadel', 'Land', '{T}: Add {C}.\n{1}, {T}: Add two mana in any combination of colors. Spend this mana only to cast legendary spells.\n{T}: Untap target legendary creature. Activate only as a sorcery.');
+    mk('Great Hall of the Citadel', 'Land', '{T}: Add {C}.\n{1}, {T}: Add two mana in any combination of colors. Spend this mana only to cast legendary spells.');
     for (const n of ['Nykthos, Shrine to Nyx', 'Great Hall of the Citadel']) {
       const x = run(n);
       assert.ok(x, `${n} offered`);
@@ -1375,4 +1375,60 @@ test('a land says when it always enters tapped, and "only colourless" only when 
     assert.match(cw, /It makes only colourless mana\./, cw);
     assert.doesNotMatch(cw, /enters tapped/, cw);
   } finally { for (const n of ['pit of offerings', "urza's cave", 'nykthos, shrine to nyx', 'great hall of the citadel']) CARD_MAP.delete(n); }
+});
+
+test('a land offered for a role still says its catch (Sun-Blessed Peak, War Room, Arena of Glory; Scryfall text 9 Dec 2026)', () => {
+  const mk = (n, o) => CARD_MAP.set(n.toLowerCase(), { ...CARD_MAP.get('command tower'), name: n, type_line: 'Land', mana_cost: '', cmc: 0, oracle_text: o });
+  mk('Sun-Blessed Peak', 'This land enters tapped.\n{T}: Add {R} or {W}.\n{4}, {T}, Sacrifice this land: Draw a card.');
+  mk('War Room', "{T}: Add {C}.\n{3}, {T}, Pay life equal to the number of colors in your commanders' color identity: Draw a card.");
+  mk('Arena of Glory', "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.\n{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn. (An exerted permanent won't untap during your next untap step.)");
+  try {
+    const why = (land) => {
+      const r = swaps({ identity: ['R', 'W'], target: 10,
+        avg: ['6 Mountain', `1 ${land}`, '1 Sol Ring', '1 Rhystic Study', '1 Phyrexian Arena'],
+        main: ['6 Mountain', '1 Sol Ring', '1 Lightning Bolt', '1 Chaos Warp'],
+        pool: [played(land, 0.1, 0.05)] });
+      const x = [...r.adds, ...(r.options || []).flatMap(o => o.items), ...(r.ideas || [])].find(a => a.name === land);
+      assert.ok(x, `${land} offered: ${JSON.stringify(r.gaps)}`);
+      return x.why.join(' ');
+    };
+    assert.match(why('Sun-Blessed Peak'), /It enters tapped\./);
+    assert.match(why('Arena of Glory'), /"This land enters tapped unless you control a Mountain\."/);
+    assert.doesNotMatch(why('Arena of Glory'), /It enters tapped\./);
+    assert.match(why('War Room'), /It makes only colourless mana\./);
+    assert.doesNotMatch(why('Sun-Blessed Peak'), /only colourless/);
+  } finally { for (const n of ['sun-blessed peak', 'war room', 'arena of glory']) CARD_MAP.delete(n); }
+});
+
+test('"Its catch" is only a line about the card itself, not what an Aura does to another creature (Claustrophobia)', () => {
+  CARD_MAP.set('claustrophobia', { ...CARD_MAP.get('sol ring'), name: 'Claustrophobia', type_line: 'Enchantment — Aura', mana_cost: '{1}{U}{U}', cmc: 3,
+    oracle_text: "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step." });
+  try {
+    const r = swaps({ identity: ['U'], target: 9, avg: ['6 Island', '1 Sol Ring', '1 Claustrophobia', '1 Mind Stone'],
+      main: ['6 Island', '1 Sol Ring', '1 Mind Stone'], pool: [played('Claustrophobia', 0.3, 0.2)] });
+    const x = [...r.adds, ...(r.options || []).flatMap(o => o.items), ...(r.ideas || [])].find(a => a.name === 'Claustrophobia');
+    assert.ok(x, JSON.stringify(r.gaps));
+    assert.doesNotMatch(x.why.join(' '), /Its catch/);
+  } finally { CARD_MAP.delete('claustrophobia'); }
+});
+
+test('the count line names the add\'s own row first, and gives an ordinary cut its own cause beside an extra copy', () => {
+  // Two Lightning Greaves and one card over: the extra Greaves goes, and Mind Stone goes to reach the size.
+  const r = { size: { target: 10, total: 12 }, after: 10, addQty: 0, cutQty: 2, adds: [],
+    cuts: [{ name: 'Lightning Greaves', type: 'Artifacts', roles: [], dup: true }, { name: 'Mind Stone', type: 'Artifacts', roles: ['Ramp'] }],
+    widened: [{ key: 'Artifacts', label: 'Artifacts', before: 4, after: 2, avg: 3 }] };
+  assert.equal(countLine(r), '2 out, none in: that brings you to 10 cards. Artifacts 4 to 2 (average 3): the extra Lightning Greaves had to go, and Mind Stone went to get down to 10.');
+  // A cut filed under three widened rows is named once (strict 24: Mind Stone was named three times), and the add's
+  // own row still leads when a doubled card widens another (strict 24: 6 Dec with a second Mox Amber lost Lands).
+  const m = { size: { target: 99, total: 99 }, after: 99, addQty: 1, cutQty: 1, adds: [{ gap: 'Land' }],
+    cuts: [{ name: 'Mox Amber', type: 'Artifacts', roles: ['Ramp'], dup: true }, { name: 'Mind Stone', type: 'Artifacts', roles: ['Ramp', 'Card draw'] }],
+    narrowed: [{ key: 'Land', label: 'Lands', before: 32, after: 33, avg: 35 }],
+    widened: ['Ramp', 'Card draw', 'Artifacts'].map(k => ({ key: k, label: k, before: 10, after: 9, avg: 11 })) };
+  const ml = countLine(m);
+  assert.match(ml, /you stay at 99 cards\. Lands 32 to 33 \(average 35\)\. Ramp 10 to 9/, ml);
+  assert.equal(ml.split('Mind Stone').length - 1, 1, ml);
+  assert.equal(ml.split('Mox Amber').length - 1, 1, ml);
+  const n = { size: { target: 10, total: 10 }, after: 10, addQty: 1, cutQty: 1, adds: [{ gap: 'Artifacts' }], cuts: [{ name: 'X', type: 'Creatures' }], widened: [],
+    narrowed: ['Removal', 'Ramp', 'Card draw', 'Artifacts'].map(k => ({ key: k, label: k, before: 1, after: 2, avg: 3 })) };
+  assert.match(countLine(n), /you stay at 10 cards\. Artifacts 1 to 2 \(average 3\), Removal/);
 });

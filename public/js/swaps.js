@@ -36,6 +36,13 @@ const TYPES = TYPE_ORDER.filter(t => t !== 'Other');
 const ROWS = [...ROLE_ORDER, ...TYPES];
 
 // One key per card: front face, no accents, lower case ("Dáin" and "Dain" are the same card).
+// A line about the card itself ("Bombur doesn't untap …", "This creature …"), not one it does to another card
+// (Claustrophobia: "Enchanted creature doesn't untap …").
+const selfLine = (c, line) => {
+  const name = frontFace(String(c.name || c.card?.name || ''));
+  const heads = [name, name.split(',')[0], 'This ', 'It '].filter(Boolean);
+  return heads.some(h => line.startsWith(h));
+};
 export const swapKey = (name) => frontFace(String(name || '')).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const key = swapKey;
 const pct = (x) => (x < 0.005 ? 'under 1%' : `${Math.round(x * 100)}%`);
@@ -474,6 +481,16 @@ function suggestOnce(input) {
     if (c.type === 'Land') return landLine(c);
     return '';
   };
+  // A land's catches: it always enters tapped, it enters tapped under a condition, or it makes only colourless mana.
+  const landCatch = (c, said = '') => {
+    const ls = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim());
+    const adds = ls.filter(l => /\bAdd\b/.test(l));
+    const out = [];
+    if (adds.length && adds.every(l => /\{C\}/.test(l) && !/\{[WUBRG]\}|\bcolou?rs?\b|\bany type\b/i.test(l))) out.push('It makes only colourless mana.');
+    if (ls.some(l => /^(?:This land|[^.]*) enters tapped\.?$/.test(l))) out.push('It enters tapped.');
+    else { const when = ls.find(l => /\benters tapped unless\b/.test(l)); if (when && !said.includes(quoteOf(when))) out.push(`"${quoteOf(when)}"`); }
+    return out.length ? ` ${out.join(' ')}` : '';
+  };
   // What a land does besides tap for mana, in its own words (Treasure Vault makes Treasure).
   const landLine = (c) => {
     const more = textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim())
@@ -494,7 +511,9 @@ function suggestOnce(input) {
     const onlyC = addLines.length && addLines.every(l => /\{C\}/.test(l) && !/\{[WUBRG]\}|\bcolou?rs?\b|\bany type\b/i.test(l)) ? ' It makes only colourless mana.' : '';
     // A land that always enters tapped says so (Iron Hills, Pit of Offerings): it costs a turn's mana.
     const tapped = textOf(c).split('\n').some(l => /^(?:This land|[^.]*) enters tapped\.?$/.test(l.trim())) ? ' It enters tapped.' : '';
-    if (more) return `A land that does more than make mana: "${quoteOf(more)}"${onlyC}${tapped}`;
+    // A land that enters tapped only under a condition quotes it (Arena of Glory: "unless you control a Mountain").
+    const unless = !tapped ? textOf(c).split('\n').map(l => l.trim()).find(l => /\benters tapped unless\b/.test(l)) : '';
+    if (more) return `A land that does more than make mana: "${quoteOf(more)}"${onlyC}${tapped}${unless ? ` "${quoteOf(unless)}"` : ''}`;
     // A dual land: its colours, and when it comes in untapped, in its own words.
     const COLOUR = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colourless' };
     const cs = [...new Set((textOf(c).match(/\{[WUBRGC]\}/g) || []).map(x => COLOUR[x[1]]))];
@@ -520,6 +539,9 @@ function suggestOnce(input) {
     else if (row && rows[row]?.kind === 'type' && other) does = `${cap(ONE[row])} that ${wipeVerb(other, roleSentence(c.card, other)).replace(/^It /, '')}: "${quoteRole(roleSentence(c.card, other), c.card, other)}"`;
     else if (!row && other) does = doesLine(c, other);
     if (!does && c.type === 'Land') does = landLine(c);
+    // A land offered for a role (Sun-Blessed Peak draws, War Room draws) still says how it comes in and what mana it
+    // makes, which landLine says for the rest (first look and strict 23).
+    else if (does && c.type === 'Land') does += landCatch(c, does);
     if (!does) {
       const first = firstAbility(c);
       // A creature says its body too (a 3-mana 5/3), so a keyword or a drawback is never all that is said of it.
@@ -532,7 +554,7 @@ function suggestOnce(input) {
     // A card that does not untap by itself says so (Bombur: "doesn't untap during your untap step unless …"):
     // it is the catch a player meets first (first look 22).
     const catchLine = c.type !== 'Land' && textOf(c).replace(/\s*\([^)]*\)/g, '').split('\n').map(l => l.trim())
-      .find(l => /\b(?:doesn't|does not) untap during\b/.test(l));
+      .find(l => /\b(?:doesn't|does not) untap during\b/.test(l) && selfLine(c, l));
     if (does && catchLine && !does.includes(quoteOf(catchLine))) does += ` Its catch: "${quoteOf(catchLine)}"`;
     // 2. Joined to it, in the same line: what it does for this deck (the type it spares, the plan, the tribe, the attacks).
     const ties = [];
@@ -1220,8 +1242,25 @@ export function countLine(r) {
   const lands = r.after === t ? (r.size.total === t ? `you stay at ${t} cards` : `that brings you to ${t} cards`)
     : r.after > t ? `that leaves you at ${r.after} cards, ${r.after - t} over` : `that leaves you at ${r.after} cards, ${t - r.after} under`;
   const w = r.widened || [];
-  if (w.length) return `${moves}: ${lands}. ${w.map(x => `${x.label} goes from ${x.before} to ${x.after} (average ${x.avg})`).join('; ')}: ${r.cuts.some(c => c.dup) ? 'the extra copy had to go' : r.size.total > t ? `the list had to get down to ${t}` : 'a swap left it there'}.`;
-  const n = (r.narrowed || []).slice(0, 3);
+  // The rows the adds were picked for come first, so the gap an add fills is always named (first look 23, v8: the
+  // Sword's Artifacts row was the fourth and went unsaid; strict 24: also when a doubled card widens a row).
+  const own = new Set(r.adds.map(a => a.gap));
+  const all = r.narrowed || [];
+  const ownMoves = all.filter(x => own.has(x.key));
+  if (w.length) {
+    // The rows that moved away from the average, then each cut that moved them, named once (strict 24: one cut
+    // filed under three rows was named three times): an extra copy goes because one copy stays; another goes to
+    // reach the size (first look 23: Basilisk Collar's cut was blamed on the extra Swiftfoot Boots).
+    const by = r.cuts.filter(c => w.some(x => c.type === x.key || (c.roles || []).includes(x.key)));
+    const dup = by.filter(c => c.dup), other = by.filter(c => !c.dup);
+    const parts = [];
+    if (dup.length) parts.push(`the extra ${dup.map(c => frontFace(c.name)).join(' and ')} had to go`);
+    if (other.length) parts.push(`${other.map(c => frontFace(c.name)).join(' and ')} went ${r.size.total > t ? `to get down to ${t}` : 'in a swap'}`);
+    const cause = parts.length ? parts.join(', and ') : (r.size.total > t ? `the list had to get down to ${t}` : 'a swap left it there');
+    const lead = ownMoves.length ? ` ${ownMoves.map(x => `${x.label} ${x.before} to ${x.after} (average ${x.avg})`).join(', ')}.` : '';
+    return `${moves}: ${lands}.${lead} ${w.map(x => `${x.label} ${x.before} to ${x.after} (average ${x.avg})`).join(', ')}: ${cause}.`;
+  }
+  const n = [...ownMoves, ...all.filter(x => !own.has(x.key))].slice(0, Math.max(3, ownMoves.length));
   if (n.length) return `${moves}: ${lands}. ${n.map(x => `${x.label} ${x.before} to ${x.after} (average ${x.avg})`).join(', ')}. No swap opens a new gap or widens one.`;
   return `${moves}: ${lands}, and no swap opens a new gap or widens one.`;
 }
