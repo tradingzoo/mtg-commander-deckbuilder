@@ -6,12 +6,11 @@
 import { send } from './_lib.js';
 import { sealedCatalog } from './_sealed.js';
 import { fxRates, regionOf } from './find.js';
-import diag from './_diag.js'; // TEMPORARY, removed before merge
 
 const CACHE_SECONDS = 60 * 60 * 3; // a full crawl is ~40 store pages, so three hours between refreshes
+const RETRY_SECONDS = 60 * 15;      // a shop didn't answer: ask again sooner than that
 
 export default async function handler(req, res) {
-  if (String(req.url).includes('diag=1')) return diag(req, res); // TEMPORARY
   const fx = await fxRates();
   const region = regionOf(req);
   const { offers, stores } = await sealedCatalog(fx, region);
@@ -22,5 +21,5 @@ export default async function handler(req, res) {
     fx: { usdToThb: fx.usdToThb, usdToAud: fx.usdToAud, usdToLocal: region === 'au' ? fx.usdToAud : fx.usdToThb, source: 'open.er-api.com (ExchangeRate-API, daily)' },
     reference: 'US MSRP where listed, otherwise TCGplayer market price (via tcgcsv.com, daily)',
     checked: new Date().toISOString(),
-  }, CACHE_SECONDS);
+  }, stores.every(s => s.ok) ? CACHE_SECONDS : RETRY_SECONDS);
 }

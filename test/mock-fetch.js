@@ -27,7 +27,19 @@ export const calls = [];
 // Flip these in tests to see how the card finder copes with a store that is down or sold out.
 // Singles deals: Scryfall's top-card list or its printings search down.
 export const mockSingles = { topDown: false, printsDown: false, topBusyOnce: 0, findRealPrints: false };
-export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false, busyOnce: 0, busyAlways: false };
+export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false, busyOnce: 0, busyAlways: false,
+  shopifyListRefused: false, shopifyPagesRefused: false, inFlight: {}, maxInFlight: {} };
+
+// A Shopify collection web page: Shopify's own `var meta` script with the products as products.json lists them,
+// but prices in cents and the variant in each name ("Title - New"), as real pages show it.
+export function shopifyMetaPage(products) {
+  const meta = { products: products.map(p => ({ id: p.id || 1, gid: 'gid://shopify/Product/1', vendor: p.vendor || '', type: p.product_type || '', handle: p.handle,
+    variants: (p.variants || []).map(v => {
+      const pub = v.title && !/default title/i.test(v.title) ? v.title : null;
+      return { id: 2, price: Math.round(Number(v.price) * 100), name: pub ? `${p.title} - ${pub}` : p.title, public_title: pub, sku: '' };
+    }), remote: false })), page: { pageType: 'collection', resourceType: 'collection', resourceId: 1 } };
+  return `<html><head><script>var meta = ${JSON.stringify(meta)};\nfor (var attr in meta) { window.ShopifyAnalytics.meta[attr] = meta[attr]; }</script></head><body>grid</body></html>`;
+}
 const html = (body) => new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
 // Flip these in tests to see how the price route copes with Scryfall down, busy or answering in pages,
 // the rates down, or Scryfall suddenly naming a copy nobody can play as a card's cheapest.
@@ -97,6 +109,28 @@ export function installMockFetch() {
       const g = u.pathname.match(/^\/tcgplayer\/1\/(\d+)\/(products|prices)$/);
       if (g && TCG[g[1]]) return json(200, TCG[g[1]][g[2]]);
       return json(404, {});
+    }
+    // Shopify as Vercel's servers see it since 8 Dec 2026: product lists refused (430), web pages answered.
+    const SHOPIFY = /^(power9cardstore\.com|bigbearcards\.com|1stpickhs-onlineshop\.com|www\.goodgames\.com\.au|www\.wargamershub\.com\.au|raptorgames\.com|vaultgames\.com\.au|playmantis\.com\.au|eetcg\.com\.au|www\.wonderlandgames\.com\.au)$/;
+    if (SHOPIFY.test(u.hostname)) {
+      mockStores.inFlight[u.hostname] = (mockStores.inFlight[u.hostname] || 0) + 1;
+      mockStores.maxInFlight[u.hostname] = Math.max(mockStores.maxInFlight[u.hostname] || 0, mockStores.inFlight[u.hostname]);
+      await new Promise(r => setTimeout(r, 2));
+      mockStores.inFlight[u.hostname]--;
+    }
+    if (SHOPIFY.test(u.hostname) && mockStores.shopifyListRefused && /\/products\.json$|\/products\/[^/]+\.js$/.test(u.pathname)) return new Response('refused', { status: 430 });
+    const page = u.pathname.match(/^\/collections\/([a-z0-9-]+)$/);
+    if (page && SHOPIFY.test(u.hostname)) {
+      if (mockStores.shopifyPagesRefused) return new Response('refused', { status: 430 });
+      const n = Number(u.searchParams.get('page') || 1);
+      const list = {
+        'power9cardstore.com/mtg-sealed': POWER9_SEALED, 'bigbearcards.com/mtg-sealed': BIGBEAR_SEALED,
+        '1stpickhs-onlineshop.com/mtg-sealed-product': FIRSTPICK_SEALED, '1stpickhs-onlineshop.com/mtg-commander-deck': FIRSTPICK_DECKS,
+        'www.goodgames.com.au/magic-the-gathering': GOODGAMES_SEALED, 'www.wargamershub.com.au/magic-the-gathering': WARGAMERS_SEALED,
+      }[`${u.hostname}/${page[1]}`];
+      // Two products a page, so the reader has to turn pages; "in stock only" when the filter is asked for.
+      const all = (list?.products || []).filter(p => u.searchParams.get('filter.v.availability') !== '1' || (p.variants || []).some(v => v.available));
+      return html(shopifyMetaPage(all.slice((n - 1) * 2, n * 2)));
     }
     const coll = u.pathname.match(/^\/collections\/([a-z0-9-]+)\/products\.json$/);
     if (coll) {
