@@ -1,5 +1,5 @@
 # Runs by itself on every pull request and on every change to main: the unit tests, the layout bot, the cut and
-# add block's own bot, the wishlist bot, and a plain visit to every page at 375, 975 and 1366 px.
+# add block's own bot, the deck plan bot, the wishlist bot, and a plain visit to every page at 375, 975 and 1366 px.
 # Green means all of them passed. Red means something failed: do not merge until you have read why. The run's
 # Summary page says in plain words what failed, and whether it was the change or the check's own setup.
 #
@@ -53,6 +53,8 @@ jobs:
       PAGES_LIMIT: 3m
       WISH_LIMIT: 3m
       SWAPS_LIMIT: 6m
+      # The deck plan bot: about 2 min 40 s in a cloud session (9 sizes, plus 4 extra runs at 2 sizes).
+      PLAN_LIMIT: 6m
     steps:
       - name: Get the code
         id: code
@@ -160,6 +162,20 @@ jobs:
           # It must say it passed. Silence must not count as a pass.
           grep -q '^SWAPS LAYOUT PASSED' test/out/swaps.log
 
+      - name: Deck plan block (its own bot, 9 sizes, the one-tap import and its failures)
+        id: plan
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          mkdir -p test/out
+          code=0
+          timeout -k 10s "$PLAN_LIMIT" npm run test:plan 2>&1 | tee test/out/plan.log || code=$?
+          if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+            echo "STOPPED: the deck plan bot was still running after $PLAN_LIMIT" | tee -a test/out/plan.log
+          fi
+          [ "$code" = 0 ] || exit "$code"
+          # It must say it passed. Silence must not count as a pass.
+          grep -q '^PLAN LAYOUT PASSED' test/out/plan.log
+
       - name: Say what happened, in plain words
         if: ${{ !cancelled() }}
         env:
@@ -171,6 +187,7 @@ jobs:
           PAGES: ${{ steps.pages.outcome }}
           WISH: ${{ steps.wish.outcome }}
           SWAPS: ${{ steps.swaps.outcome }}
+          PLAN: ${{ steps.plan.outcome }}
         run: |
           set +e   # this step only reports. It must never change the result of the check.
           # Names of the failed tests, one per line. Node prints them as "not ok 12 - name" or "✖ name (1.2ms)",
@@ -181,8 +198,8 @@ jobs:
           stopped() { grep -m1 '^STOPPED: ' "$1" 2>/dev/null | sed 's/^STOPPED: //'; }
           # Three answers are possible: all passed; something the change answers for failed; or the check itself
           # could not do its work (GitHub or a download failed), which says nothing about the change.
-          if [ "$UNIT" = success ] && [ "$LAYOUT" = success ] && [ "$PAGES" = success ] && [ "$WISH" = success ] && [ "$SWAPS" = success ]; then verdict=passed
-          elif [ "$UNIT" = failure ] || [ "$LAYOUT" = failure ] || [ "$PAGES" = failure ] || [ "$WISH" = failure ] || [ "$SWAPS" = failure ]; then verdict=failed
+          if [ "$UNIT" = success ] && [ "$LAYOUT" = success ] && [ "$PAGES" = success ] && [ "$WISH" = success ] && [ "$SWAPS" = success ] && [ "$PLAN" = success ]; then verdict=passed
+          elif [ "$UNIT" = failure ] || [ "$LAYOUT" = failure ] || [ "$PAGES" = failure ] || [ "$WISH" = failure ] || [ "$SWAPS" = failure ] || [ "$PLAN" = failure ]; then verdict=failed
           else verdict=stuck; fi
           {
             if [ "$verdict" = passed ]; then
@@ -192,6 +209,7 @@ jobs:
               echo "- Page check: $(grep '^PAGES PASSED' test/out/pages.log | sed 's/^PAGES PASSED: //')."
               echo "- Wishlist bot: $(grep '^WISHLIST PASSED' test/out/wish.log | sed 's/^WISHLIST PASSED: //')."
               echo "- Cut and add bot: $(grep '^SWAPS LAYOUT PASSED' test/out/swaps.log | sed 's/^SWAPS LAYOUT PASSED: //')."
+              echo "- Deck plan bot: $(grep '^PLAN LAYOUT PASSED' test/out/plan.log | sed 's/^PLAN LAYOUT PASSED: //')."
               if [ -f test/out/layout-first-try.log ]; then echo "- Note: the layout bot failed on its first try and passed on its second. That is a flaky check, worth a look."; fi
             else
               if [ "$verdict" = failed ]; then
@@ -285,6 +303,21 @@ jobs:
               else
                 echo "- The cut and add bot did not run."
               fi
+              if [ "$PLAN" = failure ]; then
+                echo "### The deck plan block failed its own bot"
+                if [ -n "$(failed_list 'PLAN LAYOUT' test/out/plan.log)" ]; then
+                  echo '```'; failed_list 'PLAN LAYOUT' test/out/plan.log | sed -n '1,40p'; echo '```'
+                elif [ -n "$(stopped test/out/plan.log)" ]; then
+                  echo "It was stopped: $(stopped test/out/plan.log)."
+                else
+                  echo "It stopped without its usual list of faults. The last lines it printed:"
+                  echo '```'; tail -n 15 test/out/plan.log; echo '```'
+                fi
+              elif [ "$PLAN" = success ]; then
+                echo "- Deck plan bot passed."
+              else
+                echo "- The deck plan bot did not run."
+              fi
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"   # tee: the same words also go into this step's log
           # The same, as notes on the run and on the pull request's Checks tab.
@@ -338,6 +371,15 @@ jobs:
               echo "::error title=Cut and add bot was stopped::$(stopped test/out/swaps.log)."
             else
               echo "::error title=Cut and add bot failed::It stopped without its usual list of faults. See swaps.log in the run's download."
+            fi
+          fi
+          if [ "$PLAN" = failure ]; then
+            if [ -n "$(failed_list 'PLAN LAYOUT' test/out/plan.log)" ]; then
+              failed_list 'PLAN LAYOUT' test/out/plan.log | sed -n '1,8p' | while IFS= read -r line; do echo "::error title=Deck plan bot failed::${line}"; done
+            elif [ -n "$(stopped test/out/plan.log)" ]; then
+              echo "::error title=Deck plan bot was stopped::$(stopped test/out/plan.log)."
+            else
+              echo "::error title=Deck plan bot failed::It stopped without its usual list of faults. See plan.log in the run's download."
             fi
           fi
           exit 0

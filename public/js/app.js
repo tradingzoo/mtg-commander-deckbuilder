@@ -255,7 +255,8 @@ $('#compare').addEventListener('click', async () => {
     swaps();
     const trimmed = entries.reduce((n, e) => n + e.qty, 0) - state.mine.total;
     setStatus(status, `Compared ${state.mine.total} cards${leftOutNote(deck, trimmed)}.` + (missing.length ? ` Not found: ${missing.slice(0, 5).join(', ')}` : ''));
-    $('#table').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // A one-tap deck plan run lands on the plan once it is ready (plan-view.js): no scroll to the table first.
+    if (!window.cdbPlanRun) $('#table').scrollIntoView({ behavior: 'smooth', block: 'start' });
     ok = true;
     announce('deck:compared', { deck, summary: state.mine, cards: cardCache });
   } catch (err) {
