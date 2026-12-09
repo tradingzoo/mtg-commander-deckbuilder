@@ -6,7 +6,7 @@ import {
   playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS, POLISH_CARDS, POLISH2_CARDS, DIED_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS, POLISH_CARDS, POLISH2_CARDS, DIED_CARDS, POLISH3_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -467,7 +467,7 @@ test('love: a Phoenix returning itself is not blink; granted death triggers stil
   for (const n of ['Undying Malice', 'Not Dead After All']) assert.equal(caresAbout(Q[n]).includes('death'), true, `${n} cares about dying`);
   // Mind Stone and Evolving Wilds sacrifice themselves: Korvold rewards that.
   for (const n of ['Mind Stone', 'Evolving Wilds']) {
-    assert.match(reasonLine(Q[n], P['Korvold, Fae-Cursed King']), /Korvold cares about creatures dying and sacrifice/, `${n} for Korvold`);
+    assert.match(reasonLine(Q[n], P['Korvold, Fae-Cursed King']), new RegExp(`^${n} is a card that sacrifices itself, and Korvold cares about sacrificing permanents`), `${n} for Korvold`);
   }
   // "flip a coin for each creature that isn't a Demon": Rakdos spares Demons, so it still cares about them.
   assert.equal(caresAbout(Q['Rakdos, the Showstopper']).includes('demon'), true);
@@ -477,4 +477,29 @@ test('love: a Phoenix returning itself is not blink; granted death triggers stil
 
 test('love: "creatures died this turn" cares about creatures dying, even when the card also has its own death trigger', () => {
   for (const c of Object.values(DIED_CARDS)) assert.equal(caresAbout(c).includes('death'), true, c.name);
+});
+
+test('love: a land or artifact sacrificing itself feeds Korvold, not cards that need creatures to die', () => {
+  const R = POLISH3_CARDS, P = POLISH_CARDS, Q = POLISH2_CARDS;
+  const meren = NOT_BLINK_CARDS['Meren of Clan Nel Toth'];
+  for (const n of ['Mind Stone', 'Evolving Wilds']) {
+    assert.deepEqual(isWords(Q[n]).filter(w => w === 'death' || w === 'sacrifice'), ['sacrifice'], `${n} sacrifices itself, it is not a death card`);
+    for (const holder of [meren, P['Blood Artist'], R['Grave Pact'], R['Prossh, Skyraider of Kher']]) {
+      assert.doesNotMatch(reasonLine(Q[n], holder), /cares about creatures dying/, `${n} vs ${holder.name}`);
+      assert.doesNotMatch(pickReason(Q[n], holder, meren), /dying|sacrific/i, `${n} pick vs ${holder.name}`);
+    }
+  }
+  assert.equal(caresAbout(P['Korvold, Fae-Cursed King']).includes('sacrifice'), true);
+  for (const n of ['Grave Pact', 'Prossh, Skyraider of Kher']) assert.equal(caresAbout(R[n]).includes('sacrifice'), false, `${n} only sacrifices creatures`);
+  assert.equal(isWords(P['Sakura-Tribe Elder']).includes('death'), true, 'a creature sacrificing itself is a death card');
+  // Links between two loved cards (the reviewer saw "Blood Artist wants creatures dying and sacrifice, and Command Beacon is one").
+  const why = (a, b) => pairLinks([a, b]).flatMap(l => l.why).join(' | ');
+  assert.doesNotMatch(why(P['Blood Artist'], P['Command Beacon']), /Command Beacon is/);
+  assert.doesNotMatch(why(R['Grave Pact'], Q['Evolving Wilds']), /Evolving Wilds is/);
+  assert.match(why(P['Korvold, Fae-Cursed King'], Q['Mind Stone']), /Korvold wants sacrificing permanents, and Mind Stone is a card that sacrifices itself/);
+  // Rivaz gives its Dragons "When this creature dies, exile it.": a drawback, not caring about dying.
+  assert.equal(caresAbout(R['Rivaz of the Claw']).includes('death'), false);
+  // "As long as equipped/enchanted creature is a X" checks for X, like "If".
+  assert.equal(caresAbout(R['Bladed Bracers']).includes('angel'), true);
+  assert.equal(caresAbout(R["Lavamancer's Skill"]).includes('wizard'), true);
 });

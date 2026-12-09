@@ -956,3 +956,59 @@ export const DIED_CARDS = {
   ]
  }
 };
+
+// Real Scryfall rules text (fetched 9 Dec 2026): strict check round 2 of PR 32 (creature-only sacrifice and death payoffs,
+// Rivaz's drawback, "As long as equipped/enchanted creature is a X" checks).
+export const POLISH3_CARDS = {
+ "Rivaz of the Claw": {
+  "name": "Rivaz of the Claw",
+  "type_line": "Legendary Creature — Lizard Warlock",
+  "oracle_text": "Menace\n{T}: Add two mana in any combination of colors. Spend this mana only to cast Dragon creature spells.\nOnce during each of your turns, you may cast a Dragon creature spell from your graveyard.\nWhenever you cast a Dragon creature spell from your graveyard, it gains \"When this creature dies, exile it.\"",
+  "mana_cost": "{1}{B}{R}",
+  "cmc": 3,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ },
+ "Bladed Bracers": {
+  "name": "Bladed Bracers",
+  "type_line": "Artifact — Equipment",
+  "oracle_text": "Equipped creature gets +1/+1.\nAs long as equipped creature is a Human or an Angel, it has vigilance.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+  "mana_cost": "{1}",
+  "cmc": 1,
+  "color_identity": []
+ },
+ "Lavamancer's Skill": {
+  "name": "Lavamancer's Skill",
+  "type_line": "Enchantment — Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature has \"{T}: This creature deals 1 damage to target creature.\"\nAs long as enchanted creature is a Wizard, it has \"{T}: This creature deals 2 damage to target creature.\"",
+  "mana_cost": "{1}{R}",
+  "cmc": 2,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Grave Pact": {
+  "name": "Grave Pact",
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever a creature you control dies, each other player sacrifices a creature of their choice.",
+  "mana_cost": "{1}{B}{B}{B}",
+  "cmc": 4,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Prossh, Skyraider of Kher": {
+  "name": "Prossh, Skyraider of Kher",
+  "type_line": "Legendary Creature — Dragon",
+  "oracle_text": "When you cast this spell, create X 0/1 red Kobold creature tokens named Kobolds of Kher Keep, where X is the amount of mana spent to cast it.\nFlying\nSacrifice another creature: Prossh gets +1/+0 until end of turn.",
+  "mana_cost": "{3}{B}{R}{G}",
+  "cmc": 6,
+  "color_identity": [
+   "B",
+   "G",
+   "R"
+  ]
+ }
+};

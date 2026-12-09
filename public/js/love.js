@@ -103,11 +103,20 @@ export const TIE_WORDS = {
     // Death triggers, sacrifice payoffs, and sacrifice outlets ("Sacrifice a Goblin: ...").
     // "if three or more creatures died this turn" (Inga, morbid) cares about creatures dying too.
     care: /\bdies\b|\bdied\b|\bdying\b|\bwhenever (?:you|a player) sacrifices?\b|\bsacrifices? (?:another|a|an|one or more) (?:creature|permanent|artifact)\b|\bsacrifice another\b|\bsacrifice (?:a|an|another) [\w-]+(?: creature)?:/i,
-    // A noncreature that sacrifices itself (Mind Stone, Command Beacon) only counts for a card that cares about
-    // sacrificing (Korvold), not one that wants creatures to die (Meren): see isFor().
-    isCard: (t) => /\bsacrifice CARDNAME\b|\bwhen(?:ever)? CARDNAME dies\b/i.test(t),
+    // A creature's own death or self-sacrifice (Sakura-Tribe Elder). A land or artifact that sacrifices itself
+    // (Command Beacon, Mind Stone) is the "sacrifice" word below: it feeds Korvold, not Meren or Blood Artist.
+    isCard: (t, card) => /\bCreature\b/.test(card?.type_line || '') && /\bsacrifice CARDNAME\b|\bwhen(?:ever)? CARDNAME dies\b/i.test(t),
     has: (c) => /\bsacrifice (?:this|another)\b|\bdies\b/i.test(c.oracle_text || ''),
     clause: '(o:dies or o:"sacrifice another" or o:"whenever you sacrifice")',
+  },
+  sacrifice: {
+    label: 'sacrificing permanents', noun: 'lands and artifacts that sacrifice themselves', a: 'a card that sacrifices itself',
+    // Korvold: "Whenever you sacrifice a permanent", "sacrifice another permanent". Only sacrifices of any permanent
+    // (not "sacrifice a creature") count, because a land or artifact sacrificing itself is what it rewards.
+    care: /\bwhenever you sacrifice (?:a|one or more|another) (?:nontoken )?(?:permanents?|artifacts?|lands?)\b|\bsacrifice (?:another|a|an) (?:nonland |nontoken )?(?:permanent|artifact|land)\b/i,
+    isCard: (t, card) => !/\bCreature\b/.test(card?.type_line || '') && /\bsacrifice CARDNAME\b/i.test(t),
+    has: (c) => !/\bCreature\b/.test(c.type_line || '') && /\bsacrifice this (?:artifact|land|enchantment|permanent)\b/i.test(c.oracle_text || ''),
+    clause: '(o:"whenever you sacrifice" or o:"sacrifice another permanent" or o:"sacrifice a permanent" or o:"sacrifice an artifact")',
   },
   graveyard: {
     label: 'your graveyard', noun: 'cards that fill or use your graveyard', a: 'a card that fills or uses your graveyard',
@@ -170,7 +179,7 @@ export const TIE_WORDS = {
   },
 };
 // Order = priority: the more specific a word, the more it says about a card.
-const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicle', 'aura', 'artifact', 'spells', 'enchantment', 'land', 'graveyard', 'blink', 'death', 'mana', 'draw', 'life', 'token', 'counters', 'attack'];
+const ORDER = [...Object.keys(TYPES), 'combat', 'treasure', 'equipment', 'vehicle', 'aura', 'artifact', 'spells', 'enchantment', 'land', 'graveyard', 'blink', 'sacrifice', 'death', 'mana', 'draw', 'life', 'token', 'counters', 'attack'];
 
 // Rules text without reminder text ("(It's an artifact with ...)") and without the card's own name.
 function text(card) {
@@ -224,7 +233,8 @@ const SELF_TYPE = [
 const selfIt = (t) => t.replace(/(\b(?:when|whenever)\b[^,.]*\bCARDNAME\b[^,.]*,\s*(?:you may )?exile) it\b/gi, '$1 CARDNAME');
 function careTest(card, w, t, own) {
   if (w === 'blink') return BLINK.test(selfIt(own)) || GRANTED_BLINK.test(card?.oracle_text || '');
-  if (w === 'death') return TIE_WORDS.death.care.test(t.replace(/"[^"]*"|\bCARDNAME dies\b/g, (m) => (m[0] === '"' ? m : ' ')));
+  // Rivaz gives its Dragons "When this creature dies, exile it.": a drawback, not caring about dying.
+  if (w === 'death') return TIE_WORDS.death.care.test(t.replace(/"When CARDNAME dies, exile it\."/gi, ' ').replace(/"[^"]*"|\bCARDNAME dies\b/g, (m) => (m[0] === '"' ? m : ' ')));
   return TIE_WORDS[w].care.test(t);
 }
 const selfTypes = (t) => SELF_TYPE.reduce((x, re) => x.replace(re, ' '), t);
@@ -271,14 +281,6 @@ export function tieLabel(card, [cw, lw] = []) {
   if (caresC && caresL) return `Cares about ${lab(cw)} and ${lab(lw)}`;
   if (isC && isL) return `${cap(aWord(cw))} and ${aWord(lw)}`;
   return '';
-}
-
-// Is the card the thing another card (a commander, a loved card) wants? A noncreature that sacrifices itself
-// (Mind Stone) feeds Korvold ("whenever you sacrifice a permanent"), not Meren ("another creature ... dies").
-function isFor(card, w, holder) {
-  if (!isWord(card, w)) return false;
-  if (w !== 'death' || /\bCreature\b/.test(card.type_line || '')) return true;
-  return /\bsacrific/i.test(careText(text(holder)));
 }
 
 // What a card is: Equipment, an artifact, a Dwarf ...
@@ -374,7 +376,7 @@ export function reasonLine(loved, commander, { commanderShort, dirLabel, avgCard
   const deck = `the average ${short}${dirLabel ? ` ${dirLabel}` : ''} deck`;
   const count = (w) => (TIE_WORDS[w] ? avgCards.reduce((k, e) => k + (e.card && e.card.name !== loved.name && TIE_WORDS[w].has(e.card) ? (e.qty || 1) : 0), 0) : 0);
   // It is the very thing the commander counts (a Dwarf for Dáin).
-  const isIt = caresAbout(commander).find(w => w !== 'attack' && isWords(loved).includes(w) && isFor(loved, w, commander));
+  const isIt = caresAbout(commander).find(w => w !== 'attack' && isWords(loved).includes(w));
   if (isIt) return `${lshort} is ${aWord(isIt)}, and ${short} cares about ${TIE_WORDS[isIt].label}${does.length ? `; it also ${does[0].phrase}` : ''}.`;
   if (!does.length) return whyLine(loved, commander, { commanderShort: short, dirLabel, avgCards });
   const what = does.map(d => d.phrase).join(' and ');
@@ -392,7 +394,7 @@ export function pickReason(pick, loved, commander) {
   const cshort = shortName(commander?.name, { commander: true });
   const pIs = isWords(pick), pCares = caresAbout(pick);
   const lCares = caresAbout(loved).filter(w => w !== 'attack');
-  const w1 = lCares.find(w => pIs.includes(w) && isFor(pick, w, loved));
+  const w1 = lCares.find(w => pIs.includes(w));
   if (w1) return `${cap(aWord(w1))} for ${lshort}`;
   const w2 = pCares.find(w => w !== 'attack' && isWords(loved).includes(w));
   // A blink card doesn't "reward" blinking: it does the blinking, and the loved card's "enters" effect is the prize.
@@ -401,7 +403,7 @@ export function pickReason(pick, loved, commander) {
   if (w2) return `Rewards ${TIE_WORDS[w2].label} like ${lshort}`;
   const w4 = pIs.find(w => !TYPES[w] && w !== 'artifact' && isWords(loved).includes(w));
   if (w4) return `${cap(aWord(w4))}, like ${lshort}`;
-  const w3 = caresAbout(commander).find(w => w !== 'attack' && pIs.includes(w) && isFor(pick, w, commander));
+  const w3 = caresAbout(commander).find(w => w !== 'attack' && pIs.includes(w));
   if (w3) return `${cap(aWord(w3))} for ${cshort}`;
   const does = doesWhat(pick)[0];
   if (does) return cap(does.phrase);
@@ -452,7 +454,7 @@ export function whyLine(loved, commander, { commanderShort, dirLabel, avgCards =
   const lCares = caresAbout(loved);
   const lIs = isWords(loved);
   // 1. It is the thing the commander counts.
-  const isIt = cCares.find(w => w !== 'attack' && lIs.includes(w) && isFor(loved, w, commander));
+  const isIt = cCares.find(w => w !== 'attack' && lIs.includes(w));
   if (isIt) return `It's ${aWord(isIt)}, which ${short} cares about.`;
   // 2. It cares about something the average deck has plenty of.
   const deck = dirLabel ? `the average ${dirLabel} deck` : 'the average deck';
@@ -518,7 +520,7 @@ export function pairLinks(cards, { combos = null, played = new Map(), inColour =
       if (both.length) why.push(`Both care about ${TIE_WORDS[both[0]].label}`);
       for (const [x, y] of [[a, b], [b, a]]) {
         const w = caresAbout(x).find(w => !both.includes(w) && isWords(y).includes(w));
-        if (w) why.push(`${short(x)} wants ${TIE_WORDS[w].label}, and ${short(y)} is ${TYPES[w] || w === 'artifact' || w === 'vehicle' ? aWord(w) : 'one'}`);
+        if (w) why.push(`${short(x)} wants ${TIE_WORDS[w].label}, and ${short(y)} is ${TYPES[w] || TIE_WORDS[w].a || w === 'artifact' || w === 'vehicle' ? aWord(w) : 'one'}`);
       }
       const ka = a.name.toLowerCase(), kb = b.name.toLowerCase();
       const combo = [...(combos?.included || []), ...(combos?.almost || [])]
