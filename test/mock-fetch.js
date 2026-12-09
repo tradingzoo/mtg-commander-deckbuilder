@@ -27,8 +27,15 @@ export const calls = [];
 // Flip these in tests to see how the card finder copes with a store that is down or sold out.
 // Singles deals: Scryfall's top-card list or its printings search down.
 export const mockSingles = { topDown: false, printsDown: false, topBusyOnce: 0, findRealPrints: false };
+// The Shopify collections the mock shops have, by "host/handle" (extraCollections adds more for a test).
+const MOCK_COLLECTIONS = () => ({
+  'power9cardstore.com/mtg-sealed': POWER9_SEALED, 'bigbearcards.com/mtg-sealed': BIGBEAR_SEALED,
+  '1stpickhs-onlineshop.com/mtg-sealed-product': FIRSTPICK_SEALED, '1stpickhs-onlineshop.com/mtg-commander-deck': FIRSTPICK_DECKS,
+  'www.goodgames.com.au/magic-the-gathering': GOODGAMES_SEALED, 'www.wargamershub.com.au/magic-the-gathering': WARGAMERS_SEALED,
+  ...mockStores.extraCollections,
+});
 export const mockStores = { sabaiDown: false, yannickSoldOut: false, tcgDown: false, raptorDown: false, busyOnce: 0, busyAlways: false,
-  shopifyListRefused: false, shopifyPagesRefused: false, inFlight: {}, maxInFlight: {} };
+  shopifyListRefused: false, shopifyPagesRefused: false, listBusy: false, soldOut: null, suggestAsked: [], extraCollections: {}, inFlight: {}, maxInFlight: {} };
 
 // A Shopify collection web page: Shopify's own `var meta` script with the products as products.json lists them,
 // but prices in cents and the variant in each name ("Title - New"), as real pages show it.
@@ -118,16 +125,22 @@ export function installMockFetch() {
       await new Promise(r => setTimeout(r, 2));
       mockStores.inFlight[u.hostname]--;
     }
+    if (SHOPIFY.test(u.hostname) && mockStores.listBusy && /\/products\.json$/.test(u.pathname)) return new Response('slow down', { status: 429 });
     if (SHOPIFY.test(u.hostname) && mockStores.shopifyListRefused && /\/products\.json$|\/products\/[^/]+\.js$/.test(u.pathname)) return new Response('refused', { status: 430 });
+    // The shop's quick search, as the Sealed list's stock check asks it: every product it was asked about, sold out
+    // when its handle is in mockStores.soldOut.
+    if (SHOPIFY.test(u.hostname) && mockStores.soldOut && u.pathname === '/search/suggest.json') {
+      mockStores.suggestAsked.push(`${u.hostname} ${u.searchParams.get('q')}`);
+      const all = Object.values(MOCK_COLLECTIONS()).flatMap(l => l.products);
+      const q = (u.searchParams.get('q') || '').toLowerCase().split(/\s+/).filter(w => w.length > 2);
+      const hits = all.filter(p => q.every(w => p.title.toLowerCase().includes(w))).slice(0, 10);
+      return json(200, { resources: { results: { products: hits.map(p => ({ handle: p.handle, title: p.title, available: !mockStores.soldOut.includes(p.handle) })) } } });
+    }
     const page = u.pathname.match(/^\/collections\/([a-z0-9-]+)$/);
     if (page && SHOPIFY.test(u.hostname)) {
       if (mockStores.shopifyPagesRefused) return new Response('refused', { status: 430 });
       const n = Number(u.searchParams.get('page') || 1);
-      const list = {
-        'power9cardstore.com/mtg-sealed': POWER9_SEALED, 'bigbearcards.com/mtg-sealed': BIGBEAR_SEALED,
-        '1stpickhs-onlineshop.com/mtg-sealed-product': FIRSTPICK_SEALED, '1stpickhs-onlineshop.com/mtg-commander-deck': FIRSTPICK_DECKS,
-        'www.goodgames.com.au/magic-the-gathering': GOODGAMES_SEALED, 'www.wargamershub.com.au/magic-the-gathering': WARGAMERS_SEALED,
-      }[`${u.hostname}/${page[1]}`];
+      const list = MOCK_COLLECTIONS()[`${u.hostname}/${page[1]}`];
       // Two products a page, so the reader has to turn pages; "in stock only" when the filter is asked for.
       const all = (list?.products || []).filter(p => u.searchParams.get('filter.v.availability') !== '1' || (p.variants || []).some(v => v.available));
       return html(shopifyMetaPage(all.slice((n - 1) * 2, n * 2)));

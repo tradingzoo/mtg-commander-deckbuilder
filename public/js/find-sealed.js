@@ -100,7 +100,7 @@ export function agoText(iso, now = Date.now()) {
 export function storeText(s, now = Date.now()) {
   if (s.linkOnly) return { right: 'Blocks checks · tap to browse', note: '' };
   const count = `${s.count} in stock${s.preorders ? ` + ${s.preorders} pre-order${s.preorders === 1 ? '' : 's'}` : ''}`;
-  if (s.ok) return { right: count, note: '' };
+  if (s.ok) return { right: count, note: s.partial ? 'Only part of its list could be read in time' : '' };
   if (s.savedAt) return { right: count, note: `List from ${agoText(s.savedAt, now)}: ${(s.error || "didn't answer").replace(/^./, c => c.toLowerCase())} just now` };
   return { right: s.error || "Couldn't check", note: '' };
 }
@@ -108,6 +108,14 @@ export function storeText(s, now = Date.now()) {
 function storesHtml(stores) {
   return stores.map(s => { const t = storeText(s); return `<li><div><a href="${esc(safeUrl(s.page))}" target="_blank" rel="noopener">${esc(s.name)}</a><small>${esc(s.area)}</small>${t.note ? `<small>${esc(t.note)}</small>` : ''}</div>
     <div class="price"><small>${esc(t.right)}</small></div></li>`; }).join('');
+}
+
+// The status line's word on shops that didn't answer: shown from their last list, or not shown at all.
+export function shopsNote(stores) {
+  const old = stores.filter(s => !s.ok && !s.linkOnly && s.savedAt).length;
+  const none = stores.filter(s => !s.ok && !s.linkOnly && !s.savedAt).length;
+  return (old ? ` ${old === 1 ? "1 shop didn't" : `${old} shops didn't`} answer just now, so ${old === 1 ? 'its' : 'their'} last list is shown.` : '')
+    + (none ? ` ${none === 1 ? "1 shop couldn't" : `${none} shops couldn't`} be checked (see Stores checked).` : '');
 }
 
 // The browser keeps each shop's last good Sealed list too, for when the server is fresh and has none: a shop that
@@ -127,10 +135,14 @@ export function mergeSaved(data, saved = {}, now = Date.now()) {
       mine[s.id] = { at, count: s.count, preorders: s.preorders || 0, offers: own.map(({ savedAt, ...o }) => o) };
       return s;
     }
+    // Here the shop didn't answer and this browser's copy is newer than anything the server sent (or the server
+    // sent nothing): show the browser's copy instead of the server's older one.
     const keep = mine[s.id];
-    if (s.ok || s.savedAt || !keep || now - Date.parse(keep.at) > SAVED_DAYS * 864e5) return s;
+    if (s.ok || !keep || now - Date.parse(keep.at) > SAVED_DAYS * 864e5) return s;
+    for (let i = offers.length - 1; i >= 0; i--) if (offers[i].storeId === s.id) offers.splice(i, 1);
     offers.push(...keep.offers.map(o => ({ ...o, savedAt: keep.at })));
-    return { ...s, savedAt: keep.at, count: keep.count, ...(keep.preorders ? { preorders: keep.preorders } : {}) };
+    const { preorders, ...rest } = s;
+    return { ...rest, savedAt: keep.at, count: keep.count, ...(keep.preorders ? { preorders: keep.preorders } : {}) };
   });
   for (const [id, v] of Object.entries(mine)) if (now - Date.parse(v.at) > SAVED_DAYS * 864e5) delete mine[id];
   return { data: { ...data, offers, stores }, saved: { ...saved, [region]: mine } };
@@ -216,8 +228,7 @@ function start() {
     const priced = data.offers.filter(o => o.ref && !o.preorder).length;
     const usd = data.fx.usdToLocal ?? data.fx.usdToThb;
     const rate = usd ? ` US$1 = ${cur === 'au' ? 'A$' : '฿'}${usd.toFixed(2)}.` : ' No exchange rate right now, so no US comparison.';
-    const old = data.stores.filter(s => !s.ok && s.savedAt).length;
-    const oldNote = old ? ` ${old === 1 ? "1 shop didn't" : `${old} shops didn't`} answer just now, so ${old === 1 ? 'its' : 'their'} last list is shown.` : '';
+    const oldNote = shopsNote(data.stores);
     $('#status').textContent = MODE === 'deals'
       ? `${statusText(MODE, list, data.offers)} (${priced} with a US price).${rate}${oldNote}`
       : `${statusText(MODE, list, data.offers)}.${rate}${oldNote}`;

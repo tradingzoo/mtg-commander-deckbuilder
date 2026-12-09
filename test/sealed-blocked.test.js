@@ -4,14 +4,15 @@ import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { installMockFetch, mockStores } from './mock-fetch.js';
-import sealed from '../api/sealed.js';
-import { parseShopifyMeta, parseShopifyCollection, clearMemo, clearLastGood, failText, SEALED_PACE, sealedCatalog } from '../api/_sealed.js';
+import sealed, { cacheFor } from '../api/sealed.js';
+import { parseShopifyMeta, parseShopifyCollection, clearMemo, clearLastGood, failText, SEALED_PACE, sealedCatalog, SEALED_STORES } from '../api/_sealed.js';
 import { clearPace } from '../api/_stores.js';
-import { mergeSaved, storeText, agoText, SAVED_DAYS } from '../public/js/find-sealed.js';
+import { mergeSaved, storeText, agoText, shopsNote, SAVED_DAYS } from '../public/js/find-sealed.js';
 
 before(installMockFetch);
 beforeEach(() => {
-  Object.assign(mockStores, { shopifyListRefused: false, shopifyPagesRefused: false, sabaiDown: false, tcgDown: false, inFlight: {}, maxInFlight: {} });
+  Object.assign(mockStores, { shopifyListRefused: false, shopifyPagesRefused: false, listBusy: false, soldOut: null, suggestAsked: [], extraCollections: {},
+    sabaiDown: false, tcgDown: false, inFlight: {}, maxInFlight: {} });
   SEALED_PACE.gapMs = 0;
   clearMemo(); clearLastGood(); clearPace();
 });
@@ -71,15 +72,67 @@ test('Sealed: shops that refuse their product lists are read from their web page
   assert.match(headers['cache-control'], /s-maxage=10800/);
 });
 
-test('Sealed: a shop that refuses both ways says so with its code, and the page asks again in 15 minutes', async () => {
+test('Sealed: a shop that refuses both ways says so with its code, and the page asks again in an hour', async () => {
   Object.assign(mockStores, { shopifyListRefused: true, shopifyPagesRefused: true });
   const { body, headers } = await call();
   for (const id of shopifyIds) {
     const s = body.stores.find(x => x.id === id);
-    assert.deepEqual([s.ok, s.count, s.error, s.savedAt], [false, null, 'Shop refused (430)', undefined], id);
+    assert.deepEqual([s.ok, s.count, s.error, s.savedAt], [false, 0, 'Shop refused (430)', undefined], id);
     assert.equal(titlesOf(body, id).length, 0);
   }
-  assert.match(headers['cache-control'], /s-maxage=900\b/);
+  assert.match(headers['cache-control'], /s-maxage=3600\b/);
+});
+
+test('cacheFor: 3 hours when every shop answered, 15 minutes only for a timeout or server error with nothing saved', () => {
+  const ok = { ok: true };
+  assert.equal(cacheFor([ok, ok]), 10800);
+  assert.equal(cacheFor([ok, { ok: false, error: 'Shop refused (430)' }]), 3600);
+  assert.equal(cacheFor([ok, { ok: false, error: 'Timed out', savedAt: '2026-12-09T06:00:00Z' }]), 3600);
+  assert.equal(cacheFor([ok, { ok: false, error: 'Timed out' }]), 900);
+  assert.equal(cacheFor([ok, { ok: false, error: 'Shop error (503)' }]), 900);
+});
+
+test('Sealed: a product the page filter calls in stock but the shop\'s search calls sold out is left out', async () => {
+  Object.assign(mockStores, { shopifyListRefused: true, soldOut: ['final-fantasy-play-booster-box', 'the-hobbit-play-booster-display-'] });
+  const { body } = await call();
+  const titles = body.offers.map(o => o.title);
+  assert.ok(!titles.includes('Final Fantasy Play Booster Box'));
+  assert.ok(!titles.includes('The Hobbit - Play Booster Display'));
+  assert.ok(titles.includes('BOOSTER BOX BATTLE FOR ZENDIKAR'));
+  assert.equal(body.stores.find(s => s.id === 'power9').count, 1);
+  assert.equal(body.stores.find(s => s.id === 'bigbear').count, 2);
+  // Only offers that could show on Deals (at most 25% over the US price) are asked about: not the Theme Deck at
+  // 30.8% over, not the Zendikar box with no US price.
+  assert.ok(!mockStores.suggestAsked.some(q => /Theme Deck|ZENDIKAR/i.test(q)), mockStores.suggestAsked.join(' | '));
+  assert.equal(mockStores.suggestAsked.length, 6);
+});
+
+test('Sealed: shops read from their product lists are not asked again about stock', async () => {
+  mockStores.soldOut = ['final-fantasy-play-booster-box'];
+  const { body } = await call();
+  assert.equal(mockStores.suggestAsked.length, 0);
+  assert.ok(body.offers.some(o => o.title === 'Final Fantasy Play Booster Box'));
+});
+
+test('Sealed: a "slow down" (429) on the product list does not switch to reading web pages', async () => {
+  mockStores.listBusy = true;
+  const items = await SEALED_STORES.find(s => s.id === 'power9').run().catch(e => e);
+  assert.ok(items instanceof Error, 'expected the busy answer to fail the shop');
+  assert.match(items.message, /HTTP 429/);
+});
+
+test('Shopify web pages: each collection decides its own last page; a shop out of time keeps what it read', async () => {
+  mockStores.shopifyListRefused = true;
+  // 1st Pick's bundle collection: its page 1 holds only products read from an earlier collection, page 2 a new one.
+  const prod = (title) => ({ title, handle: title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), product_type: 'MTG Sealed', variants: [{ title: 'Default Title', price: '1000.00', available: true }] });
+  mockStores.extraCollections = { '1stpickhs-onlineshop.com/mtg-bundle': { products: [
+    prod('Lorwyn Eclipsed Commander Deck - Blight Curse'), prod('Lorwyn Eclipsed - Play Booster Display'), prod('Lorwyn Eclipsed - Bundle')] } };
+  const firstpick = SEALED_STORES.find(s => s.id === 'firstpick');
+  const items = await firstpick.run();
+  assert.equal(items.via, 'pages');
+  assert.ok(items.some(i => i.title === 'Lorwyn Eclipsed - Bundle'), items.map(i => i.title).join(' | '));
+  const none = await firstpick.run({ stopAt: Date.now() - 1 });
+  assert.deepEqual([none.length, none.partial, none.via], [0, true, 'pages']);
 });
 
 test('Sealed: a shop that stops answering keeps its last good list, marked with when it was read', async () => {
@@ -120,7 +173,9 @@ test('Sealed: the gap between one shop\'s requests is kept', async () => {
 });
 
 test('failText: the shop\'s own answer code is shown', () => {
-  assert.equal(failText(new Error('list: HTTP 430; pages: HTTP 403')), 'Shop refused (430)');
+  assert.equal(failText(new Error('pages: HTTP 403; list: HTTP 430')), 'Shop refused (403)');
+  assert.equal(failText(new Error('pages: no product data on the page; list: HTTP 430')), 'Shop refused (430)');
+  assert.equal(failText(new Error('HTTP 503')), 'Shop error (503)');
   assert.equal(failText(new Error('HTTP 429')), 'Shop busy (429)');
   assert.equal(failText(Object.assign(new Error('x'), { name: 'AbortError' })), 'Timed out');
   assert.equal(failText(new Error('no product data on the page')), 'Could not read the store page');
@@ -165,6 +220,12 @@ test('mergeSaved: the browser fills in a shop the server has no list for, and sa
   assert.deepEqual(r3.data.offers.filter(o => o.storeId === 'bb').map(o => o.title), ['D']);
   assert.equal(r3.saved.th.bb.at, '2026-12-09T08:00:00Z');
   assert.equal(r3.saved.th.bb.offers[0].savedAt, undefined);
+  // The browser's copy wins when it is newer than the server's saved list.
+  const day4 = { ...day2, offers: [offer('p9', 'A2'), { ...offer('bb', 'Old'), savedAt: '2026-12-09T05:00:00Z' }],
+    stores: [store('p9'), store('bb', { ok: false, count: 1, savedAt: '2026-12-09T05:00:00Z', error: 'x' })] };
+  const r4 = mergeSaved(day4, r3.saved, NOW);
+  assert.deepEqual(r4.data.offers.filter(o => o.storeId === 'bb').map(o => [o.title, o.savedAt]), [['D', '2026-12-09T08:00:00Z']]);
+  assert.equal(r4.data.stores.find(s => s.id === 'bb').savedAt, '2026-12-09T08:00:00Z');
   // Another region's saved lists are left alone.
   assert.deepEqual(mergeSaved({ ...day2, region: 'au', stores: [] }, r1.saved, NOW).saved.th, r1.saved.th);
 });
@@ -176,4 +237,10 @@ test('mergeSaved: a browser copy older than SAVED_DAYS is not shown and is dropp
   assert.equal(r.data.offers.length, 0);
   assert.equal(r.data.stores[0].savedAt, undefined);
   assert.equal(r.saved.th.bb, undefined);
+});
+
+test('shopsNote: the status line says how many shops are shown from their last list and how many are missing', () => {
+  assert.equal(shopsNote([store('a'), store('m', { linkOnly: true, ok: true })]), '');
+  assert.equal(shopsNote([store('a', { ok: false, savedAt: 'x' }), store('b', { ok: false, savedAt: 'x' }), store('c', { ok: false })]),
+    " 2 shops didn't answer just now, so their last list is shown. 1 shop couldn't be checked (see Stores checked).");
 });
