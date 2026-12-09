@@ -95,6 +95,16 @@
   </section>
 
   <div id="results" hidden>
+    <section id="plan" class="tight plansec" aria-labelledby="planTitle" hidden>
+      <div class="wrap">
+        <div class="card plancard">
+          <p class="eyebrow">Deck plan</p>
+          <h2 id="planTitle" tabindex="-1">Your deck in one look</h2>
+          <div id="planBody"></div>
+        </div>
+      </div>
+    </section>
+
     <section id="direction" class="tight dirsec" aria-labelledby="dirTitle">
       <div class="wrap">
         <div class="card dircard">
@@ -289,6 +299,8 @@
   <script type="module" src="/js/app.js"></script>
   <script type="module" src="/js/deck-tools.js"></script>
   <script type="module" src="/js/import-ui.js"></script>
+  <script type="module" src="/js/plan-view.js"></script>
+  <div id="planToast" class="wish-toast plan-toast" role="status" hidden><span>Your deck plan changed to match.</span><a href="#plan">See the plan</a></div>
   <div id="wishToast" class="wish-toast" role="status" hidden><span></span><a href="/wishlist.html">Open wishlist</a></div>
   <script type="module" src="/js/wish-marks.js"></script>
 </body>

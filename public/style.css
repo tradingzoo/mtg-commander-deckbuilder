@@ -1582,9 +1582,74 @@ html[data-dark] { --hero-tint: rgb(255 255 255 / .1); }
    so the links pad less there (layout bot, 800 px, after a deck is compared). */
 @media (min-width: 701px) and (max-width: 1099px) { #sectionLinks:has(#swapsLink:not([hidden])) a { padding-inline: .45rem; } #sectionLinks:has(#swapsLink:not([hidden])) { gap: .15rem; } }
 /* fitNames() in swaps-view.js: names break only between words; the type shrinks until each word fits. */
-#swaps .swap-strip .swap-card > span.swap-fit { overflow-wrap: normal; word-break: normal; }
+#swaps .swap-strip .swap-card > span.swap-fit:not(.swap-tile) { overflow-wrap: normal; word-break: normal; hyphens: manual; }
 /* The "More, and card text" and "Why nothing else can go" toggles read in light and dark looks (first look 22: 2:1 on
    the dark look): the page's own text colour, underlined so they still look tappable. */
 #swaps .swap-text > summary { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 /* The direction picker keeps its whole label on the narrowest phones (strict 22: "Against Dwarves deck" at 320 px). */
 @media (max-width: 400px) { #swaps .swap-theme select { font-size: .88rem; padding-inline: .6rem 1.8rem; } }
+
+/* ---------- Deck plan (plan-view.js): the deck's direction, this block's cuts and adds, gems and a test plan ---------- */
+.plansec { padding-block: 1.25rem .25rem; }
+.plancard { position: relative; overflow: hidden; display: grid; gap: .7rem; }
+.plancard::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, var(--c2), var(--c1)); }
+.plancard > .eyebrow, .plancard > h2 { margin: 0; }
+#planBody { display: grid; gap: .9rem; min-width: 0; }
+#planBody .warnline { margin: 0; }
+.plan-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.plan-steps li { display: flex; align-items: center; gap: .55rem; color: var(--muted); font-size: .95rem; }
+.plan-steps li::before { content: ""; flex: none; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid var(--line); }
+.plan-steps li.done { color: var(--ink); }
+.plan-steps li.done::before { border-color: var(--good, #2f7a3d); background: var(--good, #2f7a3d); box-shadow: inset 0 0 0 3px var(--card); }
+.plan-steps li.now { color: var(--ink); font-weight: 600; }
+.plan-steps li.now::before { border-color: var(--accent); border-top-color: transparent; animation: planspin .9s linear infinite; }
+@keyframes planspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .plan-steps li.now::before { animation: none; border-top-color: var(--accent); } }
+.plan-top { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; justify-content: space-between; }
+.plan-top h3 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.plan-top p { margin: .15rem 0 0; }
+.plan-top .small { font-size: .88rem; }
+.plan-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.plan-acts .btn { min-height: 44px; }
+#plan .btn.line { background: transparent; color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand-2); }
+.plan-grid { display: grid; gap: .8rem; min-width: 0; }
+.plan-part { border: 1px solid var(--line); border-radius: 12px; padding: .85rem .95rem; display: grid; gap: .5rem; align-content: start; min-width: 0; background: var(--card); }
+.plan-part > * { margin: 0; }
+.plan-part h3 { display: flex; align-items: center; gap: .5rem; font-size: 1.02rem; margin: 0; }
+.plan-part h4 { margin: .2rem 0 0; font: 600 .72rem/1.2 var(--f-label); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.plan-n { flex: none; display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: .85rem; }
+.plan-q { color: var(--ink); margin-left: .2rem; }
+.plan-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.plan-rows li { display: grid; grid-template-columns: 46px 1fr; gap: .65rem; align-items: start; min-width: 0; }
+.plan-rows img, .plan-tile { width: 46px; height: 64px; border-radius: 4px; object-fit: cover; display: block; }
+.plan-tile { display: grid; place-items: center; background: var(--surface); color: var(--muted); font-size: .58rem; text-align: center; overflow: hidden; }
+.plan-rows b { display: block; overflow-wrap: anywhere; }
+.plan-rows p { margin: .15rem 0 0; font-size: .88rem; color: var(--muted); text-wrap: pretty; overflow-wrap: anywhere; }
+.plan-rows.cut b::before { content: "− "; color: var(--bad, #a33); }
+.plan-rows.add b::before { content: "+ "; color: var(--good, #2f7a3d); }
+.plan-flag { display: inline-block; margin: .25rem .35rem 0 0; padding: .2rem .5rem; border-radius: 999px; background: var(--surface); color: var(--brand); font: 600 .7rem/1.1 var(--f-body); }
+.plan-sub { font-weight: 600; }
+.plan-watch { margin: 0; padding-left: 1.15rem; display: grid; gap: .35rem; font-size: .92rem; }
+.plan-links { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.plan-links a, .plan-links .linkbtn { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--brand-2); }
+.plan-links .linkbtn { font-size: .95rem; }
+/* The plan sits in the page's content column, which is narrow beside the photo on laptops: columns follow the
+   card's own width, not the window's. */
+.plancard { container-type: inline-size; }
+@container (min-width: 560px) {
+  .plan-grid { grid-template-columns: 1fr 1fr; }
+  .plan-dir, .plan-test { grid-column: 1 / -1; }
+}
+@container (min-width: 980px) {
+  .plan-grid { grid-template-columns: 1.15fr 1fr 1fr; }
+  .plan-dir { grid-column: 1 / -1; }
+  .plan-test { grid-column: auto; }
+}
+.plan-gaps { font-size: .9rem; color: var(--muted); }
+.plan-text { margin-top: .25rem; font-size: .85rem; }
+.plan-text > summary { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.plan-text p { white-space: pre-line; color: var(--muted); margin: .2rem 0 0; }
+/* The "plan changed" note: its own fixed colours, so it reads in every look (strict 2: the wishlist note's colours
+   turned pale on the dark look), and it sits above the phone's bottom bar. */
+#planToast.plan-toast { background: #1f231d; color: #fbfaf7; border: 1px solid rgba(255, 255, 255, .25); }
+#planToast.plan-toast a { color: #f4d58d; }
