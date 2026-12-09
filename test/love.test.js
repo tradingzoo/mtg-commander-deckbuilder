@@ -6,7 +6,7 @@ import {
   playedWithBoth, lesserPicks, shareOut, pairLinks, combosFor, pickReason, shareLine, liftLine, tieLabel, TIE_WORDS, caresWord,
 } from '../public/js/love.js';
 import { LOVE_CARDS as C } from './love-fixtures.js';
-import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS, POLISH_CARDS } from './love-words-fixtures.js';
+import { NEW_WORD_CARDS, NOT_BLINK_CARDS, PROTECT_CARDS, SELF_EXILE_CARDS, OWN_NAME_CARDS, NON_TYPE_CARDS, SELF_TYPE_CARDS, POLISH_CARDS, POLISH2_CARDS, DIED_CARDS } from './love-words-fixtures.js';
 import { installMockFetch } from './mock-fetch.js';
 import love, { playedWith } from '../api/love.js';
 
@@ -446,9 +446,35 @@ test('love: missed blink engines, Sagas returning themselves, own death, and mak
   assert.equal(caresAbout(P['Blood Artist']).includes('death'), true);
   assert.equal(caresAbout(P['Korvold, Fae-Cursed King']).includes('death'), true, 'whenever you sacrifice a permanent');
   assert.equal(isWords(P['Sakura-Tribe Elder']).includes('death'), true, 'sacrifices itself');
-  assert.equal(isWords(P['Command Beacon']).includes('death'), false, 'a land sacrificing itself does not feed death payoffs');
+  // A land sacrificing itself is a sacrifice, but not one Meren (creatures dying) cares about.
+  const meren = NOT_BLINK_CARDS['Meren of Clan Nel Toth'];
+  assert.doesNotMatch(pickReason(P['Command Beacon'], P['Sakura-Tribe Elder'], meren), /for Meren/);
+  assert.doesNotMatch(reasonLine(P['Command Beacon'], meren), /Meren cares about creatures dying/);
   // Making another creature a type is not caring about that type; checking for it is.
   const expectNot = { 'Minsc, Beloved Ranger': 'giant', 'Sensei Golden-Tail': 'samurai', 'Allosaurus Shepherd': 'dinosaur', Lignify: 'treefolk', 'Nim Deathmantle': 'zombie', 'Kaya, Intangible Slayer': 'aura' };
   for (const [n, w] of Object.entries(expectNot)) assert.equal(caresAbout(P[n]).includes(w), false, `${n} does not care about ${w}`);
   assert.equal(caresAbout(P['Blade of the Bloodchief']).includes('vampire'), true, '"If equipped creature is a Vampire" is a check');
+});
+
+test('love: a Phoenix returning itself is not blink; granted death triggers still count; Korvold wants any sacrifice', () => {
+  const Q = POLISH2_CARDS, P = POLISH_CARDS;
+  // "When this creature dies, exile it ... return it" and "Whenever this creature attacks, exile it": the card itself.
+  for (const n of ['Bogardan Phoenix', 'Meandering Towershell']) {
+    assert.equal(caresAbout(Q[n]).includes('blink'), false, `${n} is not a blink`);
+    assert.equal(doesWhat(Q[n]).map(d => d.phrase).includes('exiles and returns permanents (blink)'), false, `${n}: no blink line`);
+  }
+  // A death trigger given to another creature is about creatures dying, not the card's own death.
+  for (const n of ['Undying Malice', 'Not Dead After All']) assert.equal(caresAbout(Q[n]).includes('death'), true, `${n} cares about dying`);
+  // Mind Stone and Evolving Wilds sacrifice themselves: Korvold rewards that.
+  for (const n of ['Mind Stone', 'Evolving Wilds']) {
+    assert.match(reasonLine(Q[n], P['Korvold, Fae-Cursed King']), /Korvold cares about creatures dying and sacrifice/, `${n} for Korvold`);
+  }
+  // "flip a coin for each creature that isn't a Demon": Rakdos spares Demons, so it still cares about them.
+  assert.equal(caresAbout(Q['Rakdos, the Showstopper']).includes('demon'), true);
+  // "It perpetually becomes a Spirit" is about the returned card; "non-Spirit" is not about Spirits.
+  assert.equal(caresAbout(Q["Veko, Death's Doorkeeper"]).includes('spirit'), false);
+});
+
+test('love: "creatures died this turn" cares about creatures dying, even when the card also has its own death trigger', () => {
+  for (const c of Object.values(DIED_CARDS)) assert.equal(caresAbout(c).includes('death'), true, c.name);
 });

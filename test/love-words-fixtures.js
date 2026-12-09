@@ -848,3 +848,111 @@ export const POLISH_CARDS = {
   ]
  }
 };
+
+// Real Scryfall rules text (fetched 9 Dec 2026): strict check round 1 of PR 32 (a Phoenix that returns itself,
+// granted death triggers, noncreature self-sacrifice for Korvold, Rakdos sparing Demons, Veko's perpetual Spirit).
+export const POLISH2_CARDS = {
+ "Veko, Death's Doorkeeper": {
+  "name": "Veko, Death's Doorkeeper",
+  "type_line": "Legendary Creature — Spirit Cleric",
+  "oracle_text": "Extort\n{T}, Sacrifice a non-Spirit creature: Return target creature card from your graveyard to your hand. It perpetually becomes a Spirit, has base power and toughness 1/1, and gains \"You may pay {W/B} rather than pay this spell's mana cost.\" Activate only as a sorcery.",
+  "mana_cost": "{W}{B}",
+  "cmc": 2,
+  "color_identity": [
+   "B",
+   "W"
+  ]
+ },
+ "Bogardan Phoenix": {
+  "name": "Bogardan Phoenix",
+  "type_line": "Creature — Phoenix",
+  "oracle_text": "Flying\nWhen this creature dies, exile it if it had a death counter on it. Otherwise, return it to the battlefield under your control and put a death counter on it.",
+  "mana_cost": "{2}{R}{R}{R}",
+  "cmc": 5,
+  "color_identity": [
+   "R"
+  ]
+ },
+ "Meandering Towershell": {
+  "name": "Meandering Towershell",
+  "type_line": "Creature — Turtle",
+  "oracle_text": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever this creature attacks, exile it. Return it to the battlefield under your control tapped and attacking at the beginning of the declare attackers step on your next turn.",
+  "mana_cost": "{3}{G}{G}",
+  "cmc": 5,
+  "color_identity": [
+   "G"
+  ]
+ },
+ "Undying Malice": {
+  "name": "Undying Malice",
+  "type_line": "Instant",
+  "oracle_text": "Until end of turn, target creature gains \"When this creature dies, return it to the battlefield tapped under its owner's control with a +1/+1 counter on it.\"",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "color_identity": [
+   "B"
+  ]
+ },
+ "Mind Stone": {
+  "name": "Mind Stone",
+  "type_line": "Artifact",
+  "oracle_text": "{T}: Add {C}.\n{1}, {T}, Sacrifice this artifact: Draw a card.",
+  "mana_cost": "{2}",
+  "cmc": 2,
+  "color_identity": []
+ },
+ "Evolving Wilds": {
+  "name": "Evolving Wilds",
+  "type_line": "Land",
+  "oracle_text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+  "mana_cost": "",
+  "cmc": 0,
+  "color_identity": []
+ },
+ "Rakdos, the Showstopper": {
+  "name": "Rakdos, the Showstopper",
+  "type_line": "Legendary Creature — Demon",
+  "oracle_text": "Flying, trample\nWhen Rakdos enters, flip a coin for each creature that isn't a Demon, Devil, or Imp. Destroy each creature whose coin comes up tails.",
+  "mana_cost": "{4}{B}{R}",
+  "cmc": 6,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ },
+ "Not Dead After All": {
+  "name": "Not Dead After All",
+  "type_line": "Instant",
+  "oracle_text": "Until end of turn, target creature you control gains \"When this creature dies, return it to the battlefield tapped under its owner's control, then create a Wicked Role token attached to it.\" (Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "color_identity": [
+   "B"
+  ]
+ }
+};
+
+// Real Scryfall rules text (fetched 9 Dec 2026): "if creatures died this turn" cares about creatures dying.
+export const DIED_CARDS = {
+ "Inga Rune-Eyes": {
+  "name": "Inga Rune-Eyes",
+  "type_line": "Legendary Creature — Human Wizard",
+  "oracle_text": "When Inga Rune-Eyes enters, scry 3.\nWhen Inga Rune-Eyes dies, draw three cards if three or more creatures died this turn.",
+  "mana_cost": "{3}{U}",
+  "cmc": 4,
+  "color_identity": [
+   "U"
+  ]
+ },
+ "Mahadi, Emporium Master": {
+  "name": "Mahadi, Emporium Master",
+  "type_line": "Legendary Creature — Devil",
+  "oracle_text": "At the beginning of your end step, create a Treasure token for each creature that died this turn. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+  "mana_cost": "{1}{B}{R}",
+  "cmc": 3,
+  "color_identity": [
+   "B",
+   "R"
+  ]
+ }
+};

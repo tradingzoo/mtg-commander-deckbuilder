@@ -101,9 +101,11 @@ export const TIE_WORDS = {
   death: {
     label: 'creatures dying and sacrifice', noun: 'cards that sacrifice or die for value', a: 'a card with its own death or sacrifice effect',
     // Death triggers, sacrifice payoffs, and sacrifice outlets ("Sacrifice a Goblin: ...").
-    care: /\bdies\b|\bdying\b|\bwhenever (?:you|a player) sacrifices?\b|\bsacrifices? (?:another|a|an|one or more) (?:creature|permanent|artifact)\b|\bsacrifice another\b|\bsacrifice (?:a|an|another) [\w-]+(?: creature)?:/i,
-    // Only a creature's own death or self-sacrifice (Sakura-Tribe Elder) feeds death payoffs; Command Beacon's does not.
-    isCard: (t, card) => /\bCreature\b/.test(card?.type_line || '') && /\bsacrifice CARDNAME\b|\bwhen(?:ever)? CARDNAME dies\b/i.test(t),
+    // "if three or more creatures died this turn" (Inga, morbid) cares about creatures dying too.
+    care: /\bdies\b|\bdied\b|\bdying\b|\bwhenever (?:you|a player) sacrifices?\b|\bsacrifices? (?:another|a|an|one or more) (?:creature|permanent|artifact)\b|\bsacrifice another\b|\bsacrifice (?:a|an|another) [\w-]+(?: creature)?:/i,
+    // A noncreature that sacrifices itself (Mind Stone, Command Beacon) only counts for a card that cares about
+    // sacrificing (Korvold), not one that wants creatures to die (Meren): see isFor().
+    isCard: (t) => /\bsacrifice CARDNAME\b|\bwhen(?:ever)? CARDNAME dies\b/i.test(t),
     has: (c) => /\bsacrifice (?:this|another)\b|\bdies\b/i.test(c.oracle_text || ''),
     clause: '(o:dies or o:"sacrifice another" or o:"whenever you sacrifice")',
   },
@@ -124,7 +126,7 @@ export const TIE_WORDS = {
     // leaves is not a blink, and neither is a Saga or Galleon that exiles itself to "return it ... transformed".
     care: BLINK,
     isCard: (t) => /\bWhen CARDNAME enters\b/.test(t),
-    has: (c) => BLINK.test(ownText(c)) || GRANTED_BLINK.test(c.oracle_text || '') || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
+    has: (c) => BLINK.test(selfIt(ownText(c))) || GRANTED_BLINK.test(c.oracle_text || '') || /\bWhen\b[^.]*\benters\b/.test(c.oracle_text || ''),
     clause: '(o:"return it to the battlefield" or o:"return that card to the battlefield" or o:"return those cards to the battlefield" or o:"return them to the battlefield") -o:transformed',
     isClause: '(o:"when ~ enters" or o:"when this creature enters")',
   },
@@ -209,18 +211,20 @@ const SELF_TYPE = [
   new RegExp(String.raw`\bCARDNAME is an? [^.,"\n]*?` + END, 'gi'),
   /\b(?:is|becomes?) an? (?!copy\b)[^.\n]*\bin addition to its other (?:creature )?types\b/gi,
   // Lignify, Nim Deathmantle: "Enchanted/Equipped creature ... is a Treefolk/black Zombie" is about that creature.
-  // "If equipped creature is a Vampire" (Blade of the Bloodchief) is a check, so it still counts.
-  /(?<!\bif )\b(?:enchanted|equipped) creature\b[^."\n]*?\bis an? [^.,"\n]*/gi,
-  // "If it wasn't an Aura", "that isn't a creature": leaving a type out is not caring about it.
-  /\b(?:wasn't|isn't|is not|was not|aren't|are not) an? [\w-]+/gi,
+  // "If / As long as equipped creature is a Vampire" (Blade of the Bloodchief, Bladed Bracers) is a check: it counts.
+  /(?<!\bif |\bas long as )\b(?:enchanted|equipped) creature\b[^."\n]*?\bis an? [^.,"\n]*/gi,
+  // "If it wasn't an Aura" (Kaya) leaves Auras out. ("isn't a Demon" stays: Rakdos spares Demons.)
+  /\bwasn't an? [\w-]+/gi,
   // The Irencrag: "If you do, it gains equip {3} and "Equipped creature gets +3/+3"" is about itself.
   /\bit gains equip\b[^."\n]*(?:"[^"]*")?/gi,
 ];
 // One word against a card's text. Blink is read on the card's own text (and Deadeye Navigator's granted blink);
 // a card's own death ("When Ao dies") is its own effect, not caring about creatures dying.
+// "When Bogardan Phoenix dies, exile it" / "Whenever this creature attacks, exile it": "it" is the card itself.
+const selfIt = (t) => t.replace(/(\b(?:when|whenever)\b[^,.]*\bCARDNAME\b[^,.]*,\s*(?:you may )?exile) it\b/gi, '$1 CARDNAME');
 function careTest(card, w, t, own) {
-  if (w === 'blink') return BLINK.test(own) || GRANTED_BLINK.test(card?.oracle_text || '');
-  if (w === 'death') return TIE_WORDS.death.care.test(t.replace(/\bCARDNAME dies\b/g, ' '));
+  if (w === 'blink') return BLINK.test(selfIt(own)) || GRANTED_BLINK.test(card?.oracle_text || '');
+  if (w === 'death') return TIE_WORDS.death.care.test(t.replace(/"[^"]*"|\bCARDNAME dies\b/g, (m) => (m[0] === '"' ? m : ' ')));
   return TIE_WORDS[w].care.test(t);
 }
 const selfTypes = (t) => SELF_TYPE.reduce((x, re) => x.replace(re, ' '), t);
@@ -267,6 +271,14 @@ export function tieLabel(card, [cw, lw] = []) {
   if (caresC && caresL) return `Cares about ${lab(cw)} and ${lab(lw)}`;
   if (isC && isL) return `${cap(aWord(cw))} and ${aWord(lw)}`;
   return '';
+}
+
+// Is the card the thing another card (a commander, a loved card) wants? A noncreature that sacrifices itself
+// (Mind Stone) feeds Korvold ("whenever you sacrifice a permanent"), not Meren ("another creature ... dies").
+function isFor(card, w, holder) {
+  if (!isWord(card, w)) return false;
+  if (w !== 'death' || /\bCreature\b/.test(card.type_line || '')) return true;
+  return /\bsacrific/i.test(careText(text(holder)));
 }
 
 // What a card is: Equipment, an artifact, a Dwarf ...
@@ -341,7 +353,7 @@ const DOES = [
 ];
 
 export function doesWhat(card) {
-  const t = text(card);
+  const t = selfIt(text(card));
   const out = [];
   for (const [re, about, phrase] of DOES) {
     const m = t.match(re);
@@ -362,7 +374,7 @@ export function reasonLine(loved, commander, { commanderShort, dirLabel, avgCard
   const deck = `the average ${short}${dirLabel ? ` ${dirLabel}` : ''} deck`;
   const count = (w) => (TIE_WORDS[w] ? avgCards.reduce((k, e) => k + (e.card && e.card.name !== loved.name && TIE_WORDS[w].has(e.card) ? (e.qty || 1) : 0), 0) : 0);
   // It is the very thing the commander counts (a Dwarf for Dáin).
-  const isIt = caresAbout(commander).find(w => w !== 'attack' && isWords(loved).includes(w));
+  const isIt = caresAbout(commander).find(w => w !== 'attack' && isWords(loved).includes(w) && isFor(loved, w, commander));
   if (isIt) return `${lshort} is ${aWord(isIt)}, and ${short} cares about ${TIE_WORDS[isIt].label}${does.length ? `; it also ${does[0].phrase}` : ''}.`;
   if (!does.length) return whyLine(loved, commander, { commanderShort: short, dirLabel, avgCards });
   const what = does.map(d => d.phrase).join(' and ');
@@ -380,7 +392,7 @@ export function pickReason(pick, loved, commander) {
   const cshort = shortName(commander?.name, { commander: true });
   const pIs = isWords(pick), pCares = caresAbout(pick);
   const lCares = caresAbout(loved).filter(w => w !== 'attack');
-  const w1 = lCares.find(w => pIs.includes(w));
+  const w1 = lCares.find(w => pIs.includes(w) && isFor(pick, w, loved));
   if (w1) return `${cap(aWord(w1))} for ${lshort}`;
   const w2 = pCares.find(w => w !== 'attack' && isWords(loved).includes(w));
   // A blink card doesn't "reward" blinking: it does the blinking, and the loved card's "enters" effect is the prize.
@@ -389,7 +401,7 @@ export function pickReason(pick, loved, commander) {
   if (w2) return `Rewards ${TIE_WORDS[w2].label} like ${lshort}`;
   const w4 = pIs.find(w => !TYPES[w] && w !== 'artifact' && isWords(loved).includes(w));
   if (w4) return `${cap(aWord(w4))}, like ${lshort}`;
-  const w3 = caresAbout(commander).find(w => w !== 'attack' && pIs.includes(w));
+  const w3 = caresAbout(commander).find(w => w !== 'attack' && pIs.includes(w) && isFor(pick, w, commander));
   if (w3) return `${cap(aWord(w3))} for ${cshort}`;
   const does = doesWhat(pick)[0];
   if (does) return cap(does.phrase);
@@ -440,7 +452,7 @@ export function whyLine(loved, commander, { commanderShort, dirLabel, avgCards =
   const lCares = caresAbout(loved);
   const lIs = isWords(loved);
   // 1. It is the thing the commander counts.
-  const isIt = cCares.find(w => w !== 'attack' && lIs.includes(w));
+  const isIt = cCares.find(w => w !== 'attack' && lIs.includes(w) && isFor(loved, w, commander));
   if (isIt) return `It's ${aWord(isIt)}, which ${short} cares about.`;
   // 2. It cares about something the average deck has plenty of.
   const deck = dirLabel ? `the average ${dirLabel} deck` : 'the average deck';
