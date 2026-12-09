@@ -61,6 +61,30 @@ const boxes = (p, scope, nameSel) => p.evaluate(([scope, nameSel]) => [...docume
       const top = c.top + c.height * .03, bot = c.top + c.height * .13, left = c.left + c.width * .55;
       return Math.max(0, Math.min(i.right, c.right) - Math.max(i.left, left)) * Math.max(0, Math.min(i.bottom, bot) - Math.max(i.top, top));
     })(),
+    // Any words in the tile (not only the name) under the box's tap area, and any name word split across two lines.
+    textUnder: (() => {
+      const out = [];
+      const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        if (m.contains(t) || !t.textContent.trim()) continue;
+        const range = document.createRange(); range.selectNodeContents(t);
+        if ([...range.getClientRects()].some(q => q.width && q.right > r.left + 4 && q.left < r.right - 4 && q.bottom > r.top + 4 && q.top < r.bottom - 4)) out.push(t.textContent.trim().slice(0, 30));
+      }
+      return out;
+    })(),
+    splitWords: (() => {
+      if (!nameEl) return [];
+      const out = [];
+      const walk = document.createTreeWalker(nameEl, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        for (const mt of t.textContent.matchAll(/\S+/g)) {
+          const range = document.createRange(); range.setStart(t, mt.index); range.setEnd(t, mt.index + mt[0].length);
+          const tops = new Set([...range.getClientRects()].filter(q => q.width > 0).map(q => Math.round(q.top)));
+          if (tops.size > 1) out.push(mt[0]);
+        }
+      }
+      return out;
+    })(),
     // How far the visible box starts below the card picture's bottom edge (picture-on-top tiles).
     belowPic: (() => { const img = host.querySelector('img, .noimg'); if (!img) return null; return Math.round(m.querySelector('input').getBoundingClientRect().top - img.getBoundingClientRect().bottom); })(),
   };
@@ -85,16 +109,18 @@ try {
     p.on('pageerror', e => errors.push(e.message));
     p.on('dialog', d => { errors.push('a pop-up opened: ' + d.message()); d.dismiss(); });
     const step = (msg) => console.log(`  ${tag} ${msg} (problems so far: ${fails.length})`);
-    // corner: the box sits in the tile's top-right corner. under: picture-on-top tiles, where the box sits at the
-    // right just under the picture, beside the name, so it never covers the card's mana cost.
+    // corner: the box sits in the tile's top-right corner. under: picture-on-top tiles, where the box sits in the
+    // tile's bottom-right corner, below the picture, so it covers neither the card's mana cost nor any words.
     const checkBoxes = async (label, scope, nameSel, { corner = true, under = false, min = 1 } = {}) => {
       const list = (await boxes(p, scope, nameSel)).filter(b => !b.hidden);
       if (list.length < min) { fails.push(`${tag} ${label}: ${list.length} tick boxes, expected at least ${min}`); return list; }
       for (const b of list) {
         if (b.w < 44 || b.h < 44) fails.push(`${tag} ${label}: the box for ${b.card} is ${b.w}x${b.h} px to tap (under 44)`);
         if (under) {
-          if (b.right > 8 || b.belowPic == null || b.belowPic < -2 || b.belowPic > 16) fails.push(`${tag} ${label}: the box for ${b.card} is not just under the picture at the right (${b.right} px from the right, ${b.belowPic} px below the picture)`);
+          if (b.right > 8 || b.belowPic == null || b.belowPic < -2) fails.push(`${tag} ${label}: the box for ${b.card} is not under the picture at the right (${b.right} px from the right, ${b.belowPic} px below the picture)`);
+          if (b.textUnder.length) fails.push(`${tag} ${label}: the box for ${b.card} sits on words in its tile: ${b.textUnder.join(' | ')}`);
         } else if (corner && (b.right > 8 || b.top > 8)) fails.push(`${tag} ${label}: the box for ${b.card} is not in the top-right corner (${b.right} px from the right, ${b.top} px from the top)`);
+        if (b.splitWords.length) fails.push(`${tag} ${label}: the name of ${b.card} breaks mid-word: ${b.splitWords.join(', ')}`);
         if (nameSel && b.cost > 4) fails.push(`${tag} ${label}: the box for ${b.card} covers the card's mana cost (${Math.round(b.cost)} px²)`);
         if (b.covers) fails.push(`${tag} ${label}: the box for ${b.card} covers the card's name`);
         if (nameSel && !b.hasName) fails.push(`${tag} ${label}: a box sits in a tile with no name`);
@@ -125,6 +151,9 @@ try {
       });
       if (hdr && (hdr.cut > 1 || hdr.brand > 1 || hdr.left < 4 || hdr.right < 4)) fails.push(`${tag} header after a search: links cut by ${hdr.cut} px, brand cut by ${hdr.brand} px, gaps ${Math.round(hdr.left)} / ${Math.round(hdr.right)} px`);
       const gems = await checkBoxes('hidden gems', '#gemsList > li', 'h3');
+      // Real card names that are long single words (the test data's are short): they must stay whole beside the box.
+      const longNames = (sel) => p.evaluate((sel) => document.querySelectorAll(sel).forEach((n, i) => { n.textContent = ['Necropotence', 'Counterspell', 'Thoughtcast'][i % 3]; }), sel);
+      await longNames('.ltiles.ideas li .tname');
       await checkBoxes('gem ideas', '.ltiles.ideas li', '.tname', { under: true, min: deep ? 1 : 0 });
       await checkBoxes('commander', '#cmdr', 'h2');
 
@@ -162,6 +191,7 @@ try {
           await p.waitForFunction(() => !document.querySelector('#go').disabled && document.querySelector('#dirInfo .defgrid, #dirInfo .note'), null, { timeout: 20000 }).catch(() => {});
           await p.waitForTimeout(300);
           await checkBoxes('direction banner picture', '.dirtop figure', null, { min: 0 });
+          await longNames('.defgrid li > span:not(.noimg, .holo)');
           if (await p.locator('.defgrid li').count()) await checkBoxes('cards that define the direction', '.defgrid li', ':scope > span:not(.noimg, .holo)', { under: true });
           else step('no defining cards in this direction (mock data)');
         }

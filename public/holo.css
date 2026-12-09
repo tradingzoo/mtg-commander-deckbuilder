@@ -40,7 +40,10 @@
   background:
     linear-gradient(115deg, #000 34%, #fff 47%, #fff 53%, #000 66%) var(--lx) var(--ly) / 220% 220%,
     repeating-linear-gradient(115deg, #ff9a96 0%, #ffe98a 2.7%, #b9ff8f 5.3%, #8ffff3 8%, #93a8ff 10.7%, #e09aff 13.3%, #ff9a96 16%) var(--lx) var(--ly) / 200% 200%;
-  background-blend-mode: multiply; opacity: .5; }
+  background-blend-mode: multiply; opacity: 0; transition: opacity .3s; }
+/* the rainbow shows only while the card is pointed at, held or turned by hand, never as a band that sweeps across
+   cards on its own as they come into view (zac, 9 Dec 2026: "too much") */
+.is-on > .holo-shine[data-foil="rainbow"]::before { opacity: .5; }
 
 /* galaxy: a star field that glints where the light is, over faint colour; two star layers drift at different
    speeds, so the stars twinkle and swap as the light moves, like a real sparkle foil */
@@ -95,8 +98,9 @@ html:root .cmdr.holo-cmdr:has(img)::after { content: ""; grid-row: 1; grid-colum
     linear-gradient(115deg, #000 34%, #fff 47%, #fff 53%, #000 66%) var(--lx) var(--ly) / 220% 220%,
     repeating-linear-gradient(115deg, #ff9a96 0%, #ffe98a 2.7%, #b9ff8f 5.3%, #8ffff3 8%, #93a8ff 10.7%, #e09aff 13.3%, #ff9a96 16%) var(--lx) var(--ly) / 200% 200%;
   background-blend-mode: normal, multiply, normal;
-  mix-blend-mode: color-dodge; opacity: .5;
+  mix-blend-mode: color-dodge; opacity: 0; transition: opacity .3s;
   -webkit-mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%); mask-image: linear-gradient(180deg, #000 0 54%, rgb(0 0 0 / .12) 60% 100%); }
+/* like the other rainbow cards: the commander's rainbow shows only while it is pointed at or held */
 html:root .cmdr.holo-cmdr.is-on::after { opacity: .85; }
 @media (min-width: 960px) { html:root .cmdr.holo-cmdr:has(img)::after { width: clamp(150px, 15vw, 210px); } }
 .cmdr.holo-cmdr > img { cursor: zoom-in; }
@@ -131,10 +135,10 @@ dialog.holo-inspect .holo-close:focus-visible { outline: 3px solid #8ab4ff; outl
   .holo, html.in-app .holo, .holo.holo-big, .cmdr.holo-cmdr > img { transition: none; animation: none !important; }
   .holo, .holo.holo-big { transform: none; }
   .holo-shine, .afx-seatcard.holo-host > .holo-shine { animation: none; transition: none; opacity: .55; }
-  html:root .cmdr.holo-cmdr:has(img)::after { opacity: .35; }
+  html:root .cmdr.holo-cmdr:has(img)::after { opacity: 0; }
 }
 html[data-motion="calm"] .holo, html[data-motion="calm"] .holo.holo-big { transform: none; transition: none; animation: none !important; }
 html[data-motion="calm"] .holo-shine { animation: none; transition: none; opacity: .55; }
-html[data-motion="calm"]:root .cmdr.holo-cmdr:has(img)::after { opacity: .35; }
+html[data-motion="calm"]:root .cmdr.holo-cmdr:has(img)::after { opacity: 0; }
 /* printing a deck: plain pictures */
 @media print { .holo-shine, .cmdr.holo-cmdr::after { display: none; } .holo { transform: none; } }
