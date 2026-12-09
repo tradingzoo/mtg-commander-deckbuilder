@@ -160,7 +160,15 @@ export function gapSummary(result) {
 const ANSWER = /\b(?:destroys? (?:target|each|all|up to|another)|exiles? (?:target|each|all|up to|another target)|deals? (?:\d+|X|that much) damage to (?:any|target|each)|counter target|fights? (?:up to one )?(?:target|another)|return (?:target|up to)[^.]* to (?:its|their) owner's hand|(?:each opponent|target (?:player|opponent)) sacrifices)\b/i;
 const TALK = /\b(?:vot(?:e|es|ing)|goad|monarch|initiative|each opponent may|each other player may|each player (?:draws|creates|may))\b/i;
 const EMPTY = /(?:—|:)\s*$|^choose (?:one|two|three|any|up to)\b|\benters, choose\b|^as [^,]+ enters, choose\b/i;
-const KEYWORDS = /^(?:[A-Z][a-z]+(?: [a-z]+)?(?:,\s*|$))+$/;
+const KEYWORDS = /^[A-Z][a-z]+(?: [a-z]+)?(?:, [a-z]+(?: [a-z]+)?)*$/;   // "Haste", "Flying, trample"
+const EMPTY_SENTENCE = /^choose (?:a|an|one|two|three|any|up to)\b|\benters, choose\b|^as an additional cost to cast this spell\b/i;
+// The sentences of one line of rules text, each whole (a quote inside one is never split).
+function sentences(line) {
+  const out = [];
+  let rest = String(line || '').trim();
+  while (rest) { const s = firstSentence(rest); out.push(s); rest = rest.slice(s.length).trim(); }
+  return out;
+}
 export function gemLine(g) {
   const c = g.card || {};
   const raw = String(c.oracle_text || c.card_faces?.[0]?.oracle_text || '');
@@ -169,11 +177,13 @@ export function gemLine(g) {
     .filter(x => x && !EMPTY.test(x) && !KEYWORDS.test(x));
   const tags = g.tags || [];
   const want = tags.includes('Answers threats') ? ANSWER : tags.includes('Table politics') ? TALK : null;
-  const unit = (want && units.find(u => want.test(u))) || units[0] || '';
-  let quote = unit ? firstSentence(unit) : '';
+  // The sentence that does the job the tag names (Kindred Judgment: "Destroy all creatures that aren't of the chosen
+  // type.", never "Choose a creature type."); else the first sentence that says something.
+  const all = units.flatMap(sentences).filter(x => !EMPTY_SENTENCE.test(x));
+  let quote = (want && all.find(x => want.test(x))) || all[0] || '';
   if (quote.length > 140) quote = `${quote.slice(0, 137).replace(/\s+\S*$/, '')}…`;
   const head = tags.length ? `Makes games more interactive: ${tags.join(', ').toLowerCase()}.` : '';
-  return [head, quote ? `"${quote.replace(/^"|"$/g, '')}"` : (c.type_line || '')].filter(Boolean).join(' ');
+  return [head, quote ? `"${quote.replace(/["\u201c\u201d]/g, "'")}"` : (c.type_line || '')].filter(Boolean).join(' ');
 }
 
 // The test plan for the first block: lock, what to watch, and the rule for the end of the block.

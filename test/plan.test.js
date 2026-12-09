@@ -241,3 +241,18 @@ test('gemLine: the line that does the job, never a mode header or an "as it ente
   const cost = { tags: ['Answers threats'], card: { oracle_text: 'As an additional cost to cast this spell, sacrifice any number of creatures.\nLast-Ditch Effort deals X damage to any target, where X is the number of creatures sacrificed this way.' } };
   assert.match(gemLine(cost), /"Last-Ditch Effort deals X damage to any target/);
 });
+
+test('gemLine: the sentence that does the job, inside a line (real Scryfall text, strict 3 and first look 3)', () => {
+  const kj = { tags: ['Answers threats'], card: { oracle_text: "Choose a creature type. Destroy all creatures that aren't of the chosen type." } };
+  assert.equal(gemLine(kj), 'Makes games more interactive: answers threats. "Destroy all creatures that aren\'t of the chosen type."');
+  const lde = { tags: ['Answers threats'], card: { oracle_text: 'Sacrifice any number of creatures. Last-Ditch Effort deals that much damage to any target.' } };
+  assert.equal(gemLine(lde), 'Makes games more interactive: answers threats. "Last-Ditch Effort deals that much damage to any target."');
+  const ac = { tags: ['Answers threats'], card: { oracle_text: 'Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater.' } };
+  assert.equal(gemLine(ac), 'Makes games more interactive: answers threats. "Destroy all artifacts."');
+  // A bare keyword line is never the quote; with no tag the first sentence that says something is.
+  const kw = { tags: [], card: { oracle_text: 'Flying, trample\nWhenever this creature deals combat damage to a player, draw a card.' } };
+  assert.equal(gemLine(kw), '"Whenever this creature deals combat damage to a player, draw a card."');
+  // A line of several sentences never loops and a quote inside a sentence stays whole.
+  const q = { tags: [], card: { oracle_text: 'Creatures you control have "{T}: Add {R}." Draw a card.' } };
+  assert.equal(gemLine(q), '"Creatures you control have \'{T}: Add {R}.\'"');  // inner quotes turn single
+});

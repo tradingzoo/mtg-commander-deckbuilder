@@ -100,12 +100,22 @@ function build(detail, note) {
     quiet: !result.cuts.length && !result.adds.length ? (quietLine(result) || leftoverLines(result)[0] || '') : '',
     gems: gemList.map(g => ({ name: g.name, tags: g.tags, card: g.card, share: g.share, fromAll: g.fromAll, line: gemLine(g) })),
     gaps: gapSummary(result),
+    engineNote: engineNote(t, result),
     test,
     // Commander and the main deck only: the list to lock for the test games. A site's sideboard can hold maybeboard
     // cards and token rows (strict 2), which would paste into Moxgate as cards.
     listText: deckToText({ commanders: cmdrs, main: list }),
     listCount: list.reduce((n, e) => n + e.qty, 0),
   };
+}
+
+// The cut and add check reads a list's plan by its own words (Equipment, Dwarves, Tokens ...). When the direction on
+// screen is one it has no words for (Goblins), its reasons name the plans it does read: say so, so "built around
+// Goblins" above and "your Tokens plan" below do not read as a contradiction (first look 3).
+function engineNote(t, result) {
+  const plan = result?.plan;
+  if (!t || !plan || plan.plans?.some(x => x.slug === t.slug)) return '';
+  return `The reasons below come from the cut and add check, which reads your list by its ${plan.value} cards; ${t.value} cards are kept as well.`;
 }
 
 function pic(c) {
@@ -128,16 +138,17 @@ function draw(p) {
   plan = p;
   box.hidden = false;
   const swaps = p.cuts.length || p.adds.length;
+  const swapsNow = swaps;
   const back = p.auto ? '<button type="button" class="linkbtn" id="planAll">Compare against all decks instead</button>' : '';
   const next = p.test.blocks.later.pairs;
   body.innerHTML = `
     <div class="plan-top">
       <div>
         <h3>${esc(p.title)}</h3>
-        <p class="muted small">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">Open on ${esc(p.site || 'the site')}</a> · ` : ''}${esc(p.listCount)} cards after these swaps</p>
+        <p class="muted small">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">Open on ${esc(p.site || 'the site')}</a> · ` : ''}${swapsNow ? `${esc(p.listCount)} cards after these swaps` : `No swaps this block · ${esc(p.listCount)} cards`}</p>
       </div>
       <div class="plan-acts">
-        <button type="button" class="btn small dark" id="planCopyList">Copy the new list</button>
+        <button type="button" class="btn small dark" id="planCopyList">${swapsNow ? 'Copy the new list' : 'Copy the list'}</button>
         <button type="button" class="btn small line" id="planCopy">Copy the plan</button>
       </div>
     </div>
@@ -152,6 +163,7 @@ function draw(p) {
       <section class="plan-part plan-swaps" aria-labelledby="planSwapsH">
         <h3 id="planSwapsH"><span class="plan-n" aria-hidden="true">2</span>${swaps ? 'Cut and add, this block' : 'Cut and add'}</h3>
         <p class="plan-gaps">${esc(p.gaps)}</p>
+        ${p.engineNote ? `<p class="note">${esc(p.engineNote)}</p>` : ''}
         ${swaps ? `${p.cuts.length ? `<h4>Cut <span class="plan-q">${p.cuts.reduce((n, c) => n + c.qty, 0)}</span></h4>${rows(p.cuts, 'cut')}` : ''}
           ${p.adds.length ? `<h4>Add <span class="plan-q">${p.adds.reduce((n, c) => n + c.qty, 0)}</span></h4>${rows(p.adds, 'add')}` : ''}
           ${next ? `<p class="note">${next} more swap${next === 1 ? '' : 's'} wait for the next block of games.</p>` : ''}`
@@ -175,8 +187,17 @@ function draw(p) {
     </div>`;
 }
 
+// Lands on the plan. Sections above it (pictures, the deck card) can still grow once the scroll is done (strict 3: a
+// re-import stopped 240 px down), so it checks twice more and puts the plan back, unless the player has moved.
 function scrollToPlan() {
   box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  let moved = false;
+  const mark = (e) => { if (e.isTrusted) moved = true; };
+  for (const t of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(t, mark, { once: true, passive: true });
+  const at = () => parseFloat(getComputedStyle(box).scrollMarginTop) || 56;
+  for (const t of [900, 1800]) setTimeout(() => {
+    if (!moved && !box.hidden && Math.abs(box.getBoundingClientRect().top - at()) > 40) box.scrollIntoView({ behavior: 'auto', block: 'start' });
+  }, t);
 }
 
 // ---------- listening ----------

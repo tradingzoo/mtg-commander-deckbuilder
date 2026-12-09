@@ -1646,7 +1646,7 @@ html[data-dark] { --hero-tint: rgb(255 255 255 / .1); }
 }
 .plan-gaps { font-size: .9rem; color: var(--muted); }
 .plan-text { margin-top: .25rem; font-size: .85rem; }
-.plan-text > summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.plan-text > summary { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .plan-text p { white-space: pre-line; color: var(--muted); margin: .2rem 0 0; }
 /* The "plan changed" note: its own fixed colours, so it reads in every look (strict 2: the wishlist note's colours
    turned pale on the dark look), and it sits above the phone's bottom bar. */
