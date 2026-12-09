@@ -1409,17 +1409,17 @@ html[data-dark] header.top .brand, html[data-dark] nav.links a { color: var(--in
 
 /* round 4: Magic lands (real basic land art, 1920 on every screen: enlarged card art, not true 4K); "My commander's lands" resolves to one of these */
 :root {
-  --img-mtg-plains-sunvale: image-set(url(/img/mtg/plains-sunvale-1920.avif) type("image/avif"), url(/img/mtg/plains-sunvale-1920.webp) type("image/webp"));
+  --img-mtg-plains-sunvale: image-set(url(/img/mtg/plains-sunvale-1920.avif) type("image/avif") 1x, url(/img/mtg/plains-sunvale-1920.webp) type("image/webp") 1x, url(/img/mtg/plains-sunvale-hd.webp) type("image/webp") 2x);
   --img-mtg-plains-goldplain: image-set(url(/img/mtg/plains-goldplain-1920.avif) type("image/avif"), url(/img/mtg/plains-goldplain-1920.webp) type("image/webp"));
   --img-mtg-island-skyfall: image-set(url(/img/mtg/island-skyfall-1920.avif) type("image/avif"), url(/img/mtg/island-skyfall-1920.webp) type("image/webp"));
   --img-mtg-island-cascade: image-set(url(/img/mtg/island-cascade-1920.avif) type("image/avif"), url(/img/mtg/island-cascade-1920.webp) type("image/webp"));
   --img-mtg-island-maelstrom: image-set(url(/img/mtg/island-maelstrom-1920.avif) type("image/avif"), url(/img/mtg/island-maelstrom-1920.webp) type("image/webp"));
   --img-mtg-swamp-mire: image-set(url(/img/mtg/swamp-mire-1920.avif) type("image/avif"), url(/img/mtg/swamp-mire-1920.webp) type("image/webp"));
-  --img-mtg-swamp-ruins: image-set(url(/img/mtg/swamp-ruins-1920.avif) type("image/avif"), url(/img/mtg/swamp-ruins-1920.webp) type("image/webp"));
+  --img-mtg-swamp-ruins: image-set(url(/img/mtg/swamp-ruins-1920.avif) type("image/avif") 1x, url(/img/mtg/swamp-ruins-1920.webp) type("image/webp") 1x, url(/img/mtg/swamp-ruins-hd.webp) type("image/webp") 2x);
   --img-mtg-mountain-spire: image-set(url(/img/mtg/mountain-spire-1920.avif) type("image/avif"), url(/img/mtg/mountain-spire-1920.webp) type("image/webp"));
-  --img-mtg-mountain-forge: image-set(url(/img/mtg/mountain-forge-1920.avif) type("image/avif"), url(/img/mtg/mountain-forge-1920.webp) type("image/webp"));
+  --img-mtg-mountain-forge: image-set(url(/img/mtg/mountain-forge-1920.avif) type("image/avif") 1x, url(/img/mtg/mountain-forge-1920.webp) type("image/webp") 1x, url(/img/mtg/mountain-forge-hd.webp) type("image/webp") 2x);
   --img-mtg-forest-elder: image-set(url(/img/mtg/forest-elder-1920.avif) type("image/avif"), url(/img/mtg/forest-elder-1920.webp) type("image/webp"));
-  --img-mtg-forest-heart: image-set(url(/img/mtg/forest-heart-1920.avif) type("image/avif"), url(/img/mtg/forest-heart-1920.webp) type("image/webp"));
+  --img-mtg-forest-heart: image-set(url(/img/mtg/forest-heart-1920.avif) type("image/avif") 1x, url(/img/mtg/forest-heart-1920.webp) type("image/webp") 1x, url(/img/mtg/forest-heart-hd.webp) type("image/webp") 2x);
   --img-mtg-forest-mist: image-set(url(/img/mtg/forest-mist-1920.avif) type("image/avif"), url(/img/mtg/forest-mist-1920.webp) type("image/webp"));
 }
 html[data-bg="mtg-plains-sunvale"] { --bg-photo: var(--img-mtg-plains-sunvale); }
@@ -1472,8 +1472,9 @@ html[data-dark] a.btn, html[data-dark] .btn, html[data-dark] a.hdr-pill { color:
 
 /* the real APK: its tab bar sits below the page, so no room is kept for it; the phone bar sits flush on the bottom */
 html.in-app.apk { --app-bar: 0px; }
-html.in-app body { padding-bottom: 0; }
-html.in-app footer { padding-bottom: calc(var(--app-bar) + 5.5rem + env(safe-area-inset-bottom, 0px)); }
+/* no footer (zac, 9 Dec: "take out any disclaimers at the bottom, this is a private app"): the page itself keeps the room
+   at the bottom for the tab bar and the phone bar, above the iPhone's home bar */
+html.in-app body { padding-bottom: calc(var(--app-bar) + 5.5rem + env(safe-area-inset-bottom, 0px)); }
 html.in-app.apk .mbar { border-radius: 16px 16px 0 0; }
 /* real mana symbols (Scryfall's card-symbol SVGs); the letter stays for screen readers */
 .pip.W, .pip.U, .pip.B, .pip.R, .pip.G, .pip.C { background-size: 100% 100%; background-repeat: no-repeat; background-position: center; color: transparent; border: 0; box-shadow: 0 1px 2px rgb(0 0 0 / .35); }

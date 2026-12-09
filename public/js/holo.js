@@ -76,9 +76,47 @@ function commander(cmdr) {
   cmdr.dataset.foil = 'rainbow';
   track(cmdr);
 }
+// ---------- the sharpest card picture for the size it is shown at ----------
+// zac, 9 Dec 2026: "the cards on the app are shit quailty and not 4k". Card pictures come from Scryfall in four sizes
+// (small 146 px wide, normal 488, large 672, png 745, the biggest there is). Each picture on screen gets the smallest
+// size that is at least as many real pixels wide as it is shown at (an iPhone has 3 per CSS pixel), never a smaller
+// one than it already has; a big card in the large view gets the png.
+const SCRY = /^(https:\/\/cards\.scryfall\.io\/)(small|normal|large|png)(\/.+?)\.(?:jpg|png)(\?.*)?$/;
+const SIZES = [['small', 146], ['normal', 488], ['large', 672], ['png', 745]];
+const rank = (k) => SIZES.findIndex(s => s[0] === k);
+const sizedUrl = (m, k) => m[1] + k + m[3] + (k === 'png' ? '.png' : '.jpg') + (m[4] || '');
+export function sharpest(src, cssWidth) {
+  const m = SCRY.exec(String(src || ''));
+  if (!m) return src;
+  const need = cssWidth * (window.devicePixelRatio || 1);
+  const pick = (SIZES.find(([, px]) => px >= need * 0.95) || SIZES[SIZES.length - 1])[0];
+  return rank(pick) > rank(m[2]) ? sizedUrl(m, pick) : src;
+}
+function sharpen(img) {
+  if (!img.isConnected) return;
+  const w = img.getBoundingClientRect().width;
+  if (!w) return;
+  const now = img.currentSrc || img.getAttribute('src') || '';
+  const next = sharpest(now, w);
+  if (next === now) return;
+  const before = now;
+  img.addEventListener('error', function back() {          // the bigger file failed: keep the one that worked
+    img.src = before; img.closest('.holo')?.classList.remove('holo-off');
+  }, { once: true });
+  img.removeAttribute('srcset'); img.removeAttribute('sizes');
+  img.src = next;
+}
+const CARD_IMG = 'img[src*="cards.scryfall.io/"]';
+const sio = 'IntersectionObserver' in window ? new IntersectionObserver((es) => {
+  es.forEach(e => { if (e.isIntersecting) sharpen(e.target); });
+}, { rootMargin: '50% 0px' }) : null;
+let resizeT = 0;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => document.querySelectorAll(CARD_IMG).forEach(sharpen), 300); }, { passive: true });
+
 function scan(node) {
   if (!(node instanceof Element)) return;
   const all = (sel) => [...(node.matches(sel) ? [node] : []), ...node.querySelectorAll(sel)];
+  all(CARD_IMG).forEach(img => (sio ? sio.observe(img) : sharpen(img)));
   all(WRAP).forEach(wrap);
   all(BESIDE).forEach(beside);
   all('.cmdr').forEach(commander);
@@ -137,7 +175,7 @@ document.addEventListener('pointerleave', leave);
 
 // ---------- tap a card: it opens large and turns in the hand ----------
 let dlg = null;
-const big = (src) => String(src || '').replace(/\/(small|normal)\//, '/large/');
+const big = (src) => sharpest(src, 10000);           // the large view: the biggest picture Scryfall has (png)
 function inspect(img) {
   if (!dlg) {
     dlg = document.createElement('dialog');
