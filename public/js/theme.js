@@ -208,7 +208,7 @@
     ['mtg-mountain-spire', 'Spire Mountain', 'Mountain, Battle for Zendikar: Véronique Meignaud'],
     ['mtg-mountain-forge', 'Forge Mountain', 'Mountain, Battle for Zendikar: Noah Bradley'],
     ['mtg-forest-elder', 'Elder Forest', 'Forest, Battle for Zendikar: Tianhua X'],
-    ['mtg-forest-heart', 'Heartwood Forest', 'Forest, Battle for Zendikar: Vincent Proce'],
+    ['mtg-forest-heart', 'Wildwood Forest', 'Forest, Wilds of Eldraine: Hari & Deepti'],
     ['mtg-forest-mist', 'Misty Forest', 'Forest, Zendikar Rising: Tianhua X'],
     ['island', 'Milford Sound', 'Snow peaks, rainforest, still water'], ['forest', 'Fiordland valley', 'Rainforest, snow cap, river mouth'],
     ['fjord-high', 'Geiranger heights', 'Snow ridges over the fjord'], ['dolomites', 'Lago di Braies', 'Dolomites peaks, larch, green lake'],
@@ -256,7 +256,7 @@
     'mtg-mountain-spire': ['#3f2c32', '#ecefeb', '#33e6ad', 'Spire Ember', 'Spire Snow', 'Spire Jade'],
     'mtg-mountain-forge': ['#2b201d', '#f3eee7', '#51caec', 'Forge Ink', 'Forge Bone', 'Forge Glacier'],
     'mtg-forest-elder': ['#292622', '#efefec', '#5193ec', 'Elder Ink', 'Elder Snow', 'Elder Fjord'],
-    'mtg-forest-heart': ['#292b1f', '#edefeb', '#518fec', 'Heartwood Ink', 'Heartwood Snow', 'Heartwood Fjord'],
+    'mtg-forest-heart': ['#1d2a14', '#edefeb', '#518fec', 'Wildwood Ink', 'Wildwood Snow', 'Wildwood Fjord'],
     'mtg-forest-mist': ['#212a2c', '#efedeb', '#ec6d51', 'Mistwood Ink', 'Mistwood Snow', 'Mistwood Ember']
   };
   /* Magic lands (round 4): real basic land artworks (Scryfall; art (c) Wizards of the Coast; artists credited where shown) */
@@ -271,7 +271,7 @@
     'mountain-spire': ['Spire Mountain', 'Mountain', 'Battle for Zendikar', 'Véronique Meignaud', 'R'],
     'mountain-forge': ['Forge Mountain', 'Mountain', 'Battle for Zendikar', 'Noah Bradley', 'R'],
     'forest-elder': ['Elder Forest', 'Forest', 'Battle for Zendikar', 'Tianhua X', 'G'],
-    'forest-heart': ['Heartwood Forest', 'Forest', 'Battle for Zendikar', 'Vincent Proce', 'G'],
+    'forest-heart': ['Wildwood Forest', 'Forest', 'Wilds of Eldraine', 'Hari & Deepti', 'G'],
     'forest-mist': ['Misty Forest', 'Forest', 'Zendikar Rising', 'Tianhua X', 'G']
   };
   var MTG_DARKEST = { W: 'plains-sunvale', U: 'island-maelstrom', B: 'swamp-ruins', R: 'mountain-forge', G: 'forest-elder', C: 'swamp-ruins' };
@@ -308,9 +308,9 @@
   /* the background in use: the saved one, else the app's Mythic default (Twilight Fjord) or the website's bright Milford Sound */
   /* zac, 9 Dec 2026: "when you go deck builder to find card to sealed and deals all background need to be completely
      different and all magic theme". In the app look each of these pages has its own Magic land art (blue ruins, red forge,
-     green heartwood, gold plains); a background picked in the Theme panel on one of them is kept for that page only. */
+     green cut-paper wildwood, gold plains); a background picked in the Theme panel on one of them is kept for that page only. */
   var PAGE_BG = { deck: 'mtg-swamp-ruins', find: 'mtg-mountain-forge', sealed: 'mtg-forest-heart', deals: 'mtg-plains-sunvale' };
-  var PAGE_DIM = { 'mtg-swamp-ruins': .8, 'mtg-mountain-forge': .8, 'mtg-forest-heart': .58, 'mtg-plains-sunvale': .5 };
+  var PAGE_DIM = { 'mtg-swamp-ruins': .8, 'mtg-mountain-forge': .8, 'mtg-forest-heart': .6, 'mtg-plains-sunvale': .5 };
   var HD_ART = { 'mtg-swamp-ruins': 1, 'mtg-mountain-forge': 1, 'mtg-forest-heart': 1, 'mtg-plains-sunvale': 1 };
   function pageKey() {
     var p = location.pathname;
@@ -346,7 +346,8 @@
   }
   function bgUrl(k, kind) {
     var big = (win.devicePixelRatio || 1) >= 2 ? '-3840.webp' : '-1920.webp';      /* dense phones get the true 4K file */
-    /* the four page backgrounds also come in a 2400 px "-hd" file (cleaned card scan, AI-upscaled 4x) for dense screens */
+    /* the four page backgrounds also come in a 2400 px "-hd" webp (cleaned card scan, AI-upscaled 4x) for dense screens;
+       the CSS still layer asks for the same webp at 2x, so a page downloads it once */
     var hd = (win.devicePixelRatio || 1) >= 2 || (win.innerWidth || 0) > 1600;
     if (/^mtg-/.test(k)) return '/img/mtg/' + k.slice(4) + (kind === 'depth' ? '-depth.webp' : hd && HD_ART[k] ? '-hd.webp' : '-1920.webp');
     if (/^m-/.test(k)) return '/img/land/' + k + (kind === 'depth' ? '-depth.webp' : big);

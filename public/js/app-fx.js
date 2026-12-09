@@ -651,7 +651,7 @@ function panelArt() {
   }
   // no commander typed: a darkened land artwork from the app's own files (works offline), in the seat's colour family
   const SEAT_ART = [
-    ['forest-heart', 'Vincent Proce'], ['plains-sunvale', 'Noah Bradley'], ['island-maelstrom', 'Tianhua X'],
+    ['forest-heart', 'Hari & Deepti'], ['plains-sunvale', 'Noah Bradley'], ['island-maelstrom', 'Tianhua X'],
     ['mountain-forge', 'Noah Bradley'], ['island-cascade', 'Anna Steinbauer'], ['mountain-spire', 'Véronique Meignaud']
   ];
   // the credit sits on its own line just above the "Cmdr damage" row, never on or under it
