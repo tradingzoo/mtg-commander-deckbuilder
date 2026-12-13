@@ -19,8 +19,9 @@
 //   WALK_BASELINE  an earlier run's summary.json: the SUMMARY then lists what is new since that run
 //   WALK_REPO      the checkout the site was built from. Default: the one this file sits in. Used to find pages
 //                  that have no steps yet, and to check the site's public files are that checkout's
-//   WALK_LIMIT_MIN stop after this many minutes (default 30; a full walk took about 8 in December 2026, a
-//                  Brisbane walk longer when its Singles deals need a fresh check of the stores)
+//   WALK_LIMIT_MIN stop after this many minutes (default 45; a full walk of the live site took about 8 in
+//                  December 2026, but a local build checks the stores afresh for Singles at every size: about
+//                  12.5 minutes each for Brisbane, so its finder part needs about 40)
 // Needs Playwright with Chromium (the same as the layout bot).
 'use strict';
 const { chromium } = require('playwright');
@@ -33,7 +34,7 @@ const REGION = process.argv[4] || '';
 const ASKED = (process.argv[5] || '').trim();
 const ONLY = ASKED.split(/\s+/)[0]; // a part is always run whole: its steps build on each other
 const BASELINE = process.env.WALK_BASELINE || '';
-const LIMIT_MIN = Number(process.env.WALK_LIMIT_MIN) || 30;
+const LIMIT_MIN = Number(process.env.WALK_LIMIT_MIN) || 45;
 let REPO = process.env.WALK_REPO || path.resolve(__dirname, '..');
 if (!fs.existsSync(path.join(REPO, 'public', 'index.html'))) REPO = '';
 
@@ -655,11 +656,11 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
         }, BASE);
         const broken = [];
         for (const [hash, ok] of links.inPage) if (!ok) broken.push(`${hash} (no such part on the page)`);
-        for (const href of links.pages.slice(0, 40)) {
+        for (const href of links.pages) { // every one (each is a plain page request, so this stays quick)
           const r = await p.request.get(BASE + href, { failOnStatusCode: false, timeout: 20000 }).catch(e => ({ status: () => 'no answer: ' + e.message.split('\n')[0] }));
           if (!(typeof r.status() === 'number' && r.status() < 400)) broken.push(`${href} (${r.status()})`);
         }
-        note(`[${tag}] ${file}: heading="${h1.slice(0, 80)}" links to parts of the page=${links.inPage.length} links to this site=${links.pages.length} broken=${broken.length}${broken.length ? ': ' + broken.slice(0, 6).join(', ') : ''}`);
+        note(`[${tag}] ${file}: heading="${h1.slice(0, 80)}" links to parts of the page=${links.inPage.length} links to this site=${links.pages.length} (all opened) broken=${broken.length}${broken.length ? ': ' + broken.slice(0, 6).join(', ') : ''}`);
         for (const b of broken) wrong(file, `broken link ${b}`, `the link ${b} on ${file} does not open`);
       });
     }
