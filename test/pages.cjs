@@ -2,7 +2,7 @@
 // The check on every pull request runs this, so a page added later is never passed without being opened, and
 // every page is measured at laptop widths too (the layout bot, test/layout.js, may stop at a smaller width).
 // For each page at each size: it must load, every file it asks this site for must arrive, it must print no
-// script error, and it must not be wider than the screen.
+// script error, it must not be wider than the screen, and no table may sit wider than its box (columns hidden).
 // The layout bot goes further on the pages it opens: it uses them the way a person would. This visit only
 // looks at each page as it first opens.
 //
@@ -49,6 +49,13 @@ const todo = all;
           await p.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
           const wide = await p.evaluate(() => document.documentElement.scrollWidth);
           if (wide > w + 1) fails.push(`${tag}: wider than the screen (${wide} px), so it scrolls sideways`);
+          // A table inside a box that scrolls sideways, wider than the box: its last columns sit off the side,
+          // where a phone user does not know to look (the same rule as the weekly walk's "Tables wider than their box").
+          const hidden = await p.evaluate(() => [...document.querySelectorAll('body *')]
+            .filter(el => el.querySelector('table') && !el.closest('[hidden]') && el.getClientRects().length
+              && /^(auto|scroll)$/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1)
+            .map(el => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''} (${el.scrollWidth - el.clientWidth} px of ${el.scrollWidth} hidden)`));
+          for (const h of hidden) fails.push(`${tag}: a table is wider than its box, so columns are hidden off the side: ${h}`);
         } catch (e) {
           fails.push(`${tag}: did not open: ${e.message.split('\n')[0]}`);
         }

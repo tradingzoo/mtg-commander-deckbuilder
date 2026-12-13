@@ -12,13 +12,14 @@
 //   outDir   where log.txt, summary.txt, summary.json and the pictures go. A folder of its own for each walk:
 //            the walk will not start in a folder that already holds a walk. Default: test/out/walk
 //   region   th (Thailand, the default) or au (Brisbane) for the card finder
-//   part     walk only one part: index, find, find-sealed, find-deals, tracker or 404. ("find" also takes the
-//            two finder pages after it.) Steps build on the ones before them, so a part is always run whole.
+//   part     walk only one part: index, find, find-sealed, find-deals, tracker, 404, wishlist or page (the guide
+//            and Dáin pages). ("find" also takes the two finder pages after it.) Steps build on the ones before
+//            them, so a part is always run whole.
 // Environment:
 //   WALK_BASELINE  an earlier run's summary.json: the SUMMARY then lists what is new since that run
 //   WALK_REPO      the checkout the site was built from. Default: the one this file sits in. Used to find pages
 //                  that have no steps yet, and to check the site's public files are that checkout's
-//   WALK_LIMIT_MIN stop after this many minutes (default 8; a normal walk takes about 3)
+//   WALK_LIMIT_MIN stop after this many minutes (default 20; a full walk took about 8 in December 2026)
 // Needs Playwright with Chromium (the same as the layout bot).
 'use strict';
 const { chromium } = require('playwright');
@@ -31,7 +32,7 @@ const REGION = process.argv[4] || '';
 const ASKED = (process.argv[5] || '').trim();
 const ONLY = ASKED.split(/\s+/)[0]; // a part is always run whole: its steps build on each other
 const BASELINE = process.env.WALK_BASELINE || '';
-const LIMIT_MIN = Number(process.env.WALK_LIMIT_MIN) || 8;
+const LIMIT_MIN = Number(process.env.WALK_LIMIT_MIN) || 20;
 let REPO = process.env.WALK_REPO || path.resolve(__dirname, '..');
 if (!fs.existsSync(path.join(REPO, 'public', 'index.html'))) REPO = '';
 
@@ -42,7 +43,11 @@ const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(BASE);
 // Which copy of this script made a log: the first 12 characters of the file's sha256.
 const SCRIPT = require('crypto').createHash('sha256').update(fs.readFileSync(__filename)).digest('hex').slice(0, 12);
 // Pages the steps below already cover. Any other .html file in public/ gets a plain visit and a "no steps yet" flag.
-const COVERED = ['index.html', 'find.html', 'find-sealed.html', 'find-deals.html', 'tracker.html'];
+const COVERED = ['index.html', 'find.html', 'find-sealed.html', 'find-deals.html', 'tracker.html', 'wishlist.html'];
+// Reading pages: no form to fill, so their steps are the ones a reader takes: the page opens with its heading,
+// every link to a part of the page lands on that part, and every link to another page of this site opens.
+const READING = ['guide.html', 'dain-adds.html', 'dain-artifact-picks.html', 'dain-artifacts.html', 'dain-stats.html'];
+COVERED.push(...READING);
 // The walk asks for three things that do not exist, on purpose. Their "not found" answers are the right answers.
 const EXPECTED_404 = [/\/api\/edhrec\?slug=zzzz-not-a-commander/, /\/api\/find\?name=qqqqzzzz/, /\/nope\.html/];
 // Card pictures come from these hosts. Claude's cloud sessions cannot reach them, so pictures show as broken there.
@@ -588,6 +593,73 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       const r = await p.goto(BASE + '/nope.html');
       note(`[${tag}] 404 page status=${r.status()} body="${(await p.textContent('body')).replace(/\s+/g, ' ').slice(0, 120)}"`);
     });
+
+    // ---------- The wishlist: add a card, see what the stores have, remove it, undo ----------
+    await step('wishlist', async () => {
+      await p.goto(`${BASE}/wishlist.html`, { waitUntil: 'networkidle' });
+      await p.evaluate(() => localStorage.clear());
+      await p.reload({ waitUntil: 'networkidle' });
+      await shot('wishlist-1-empty'); await check('wishlist empty');
+      const emptyShown = await p.$eval('#wishEmpty', e => !e.hidden).catch(() => false);
+      note(`[${tag}] wishlist empty: note shown=${emptyShown} rows=${await p.locator('#wishList li.wrow').count()}`);
+      if (!emptyShown) wrong('wishlist', 'empty wishlist with no note', 'an empty wishlist shows no "nothing here yet" note');
+      await p.fill('#wishInput', 'Sol Ring');
+      await p.click('#wishAddGo');
+      const row = p.locator('#wishList li.wrow').first();
+      await row.waitFor({ timeout: 15000 });
+      // The stores are asked live: wait until the row stops saying "Checking the stores".
+      await p.waitForFunction(() => { const r = document.querySelector('#wishList li.wrow'); return r && r.dataset.state !== 'loading'; }, null, { timeout: 60000 });
+      await shot('wishlist-2-added'); await check('wishlist added');
+      const got = await row.evaluate(r => ({ card: r.dataset.card, state: r.dataset.state, copies: r.querySelectorAll('.wcopy').length, none: !!r.querySelector('.wnone'), price: (r.querySelector('.wcopy .wprice') || {}).textContent || '', error: (r.querySelector('.status.error') || {}).textContent || '' }));
+      note(`[${tag}] wishlist after adding Sol Ring: ${JSON.stringify(got)} status="${(await p.textContent('#wishStatus')).trim()}"`);
+      if (got.state === 'error') wrong('wishlist', 'wishlist lookup ended in an error', `the wishlist row for Sol Ring ended in an error: "${got.error.trim().slice(0, 120)}"`);
+      else if (!got.copies && !got.none) wrong('wishlist', 'wishlist row with no answer', 'the wishlist row for Sol Ring finished but shows neither a copy nor "not in stock"');
+      else if (got.copies && !/\d/.test(got.price)) wrong('wishlist', 'wishlist copy with no price', `the cheapest copy of Sol Ring shows no price ("${got.price.trim()}")`);
+      await row.locator('.wremove').click();
+      await p.waitForSelector('#wishUndo:not([hidden])', { timeout: 5000 });
+      const afterRemove = await p.locator('#wishList li.wrow').count();
+      note(`[${tag}] wishlist after Remove: rows=${afterRemove} undo="${(await p.textContent('#wishUndo')).replace(/\s+/g, ' ').trim()}"`);
+      if (afterRemove) wrong('wishlist', 'remove left the card', `after Remove the wishlist still shows ${afterRemove} row(s)`);
+      await p.click('#wishUndo button');
+      await p.waitForTimeout(500);
+      const afterUndo = await p.locator('#wishList li.wrow').count();
+      note(`[${tag}] wishlist after Undo: rows=${afterUndo}`);
+      if (afterUndo !== 1) wrong('wishlist', 'undo did not bring the card back', `after Undo the wishlist shows ${afterUndo} rows, not 1`);
+      await p.evaluate(() => localStorage.clear());
+    });
+
+    // ---------- Reading pages (the guide and the Dáin pages) ----------
+    for (const file of READING) {
+      await step('page ' + file, async () => {
+        await p.goto(`${BASE}/${file}`, { waitUntil: 'networkidle' });
+        await shot('page-' + file.replace(/\.html$/, '')); await check('page ' + file);
+        const h1 = (await p.textContent('h1').catch(() => '') || '').trim();
+        if (!h1) wrong(file, 'page with no heading', `${file} opened with no main heading`);
+        // Links do not change with the screen size: follow them once, at the first size.
+        if (w !== SIZES[0][0]) return;
+        const links = await p.$$eval('a[href]', (as, base) => {
+          const here = location.pathname;
+          const inPage = [], pages = [];
+          for (const a of as) {
+            const raw = a.getAttribute('href') || '';
+            let u; try { u = new URL(a.href); } catch { continue; }
+            if (raw.startsWith('#')) { if (raw.length > 1) inPage.push([raw, !!document.getElementById(decodeURIComponent(raw.slice(1)))]); continue; }
+            if (u.origin !== new URL(base).origin && u.origin !== location.origin) continue;
+            if (u.pathname === here && u.hash) { inPage.push([u.hash, !!document.getElementById(decodeURIComponent(u.hash.slice(1)))]); continue; }
+            pages.push(u.pathname + u.search);
+          }
+          return { inPage, pages: [...new Set(pages)] };
+        }, BASE);
+        const broken = [];
+        for (const [hash, ok] of links.inPage) if (!ok) broken.push(`${hash} (no such part on the page)`);
+        for (const href of links.pages.slice(0, 40)) {
+          const r = await p.request.get(BASE + href, { failOnStatusCode: false, timeout: 20000 }).catch(e => ({ status: () => 'no answer: ' + e.message.split('\n')[0] }));
+          if (!(typeof r.status() === 'number' && r.status() < 400)) broken.push(`${href} (${r.status()})`);
+        }
+        note(`[${tag}] ${file}: heading="${h1.slice(0, 80)}" links to parts of the page=${links.inPage.length} links to this site=${links.pages.length} broken=${broken.length}${broken.length ? ': ' + broken.slice(0, 6).join(', ') : ''}`);
+        for (const b of broken) wrong(file, `broken link ${b}`, `the link ${b} on ${file} does not open`);
+      });
+    }
 
     // ---------- Pages nobody has written steps for yet: a plain visit, so they are at least seen ----------
     for (const file of seen.unwalked) {
