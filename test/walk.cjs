@@ -19,7 +19,8 @@
 //   WALK_BASELINE  an earlier run's summary.json: the SUMMARY then lists what is new since that run
 //   WALK_REPO      the checkout the site was built from. Default: the one this file sits in. Used to find pages
 //                  that have no steps yet, and to check the site's public files are that checkout's
-//   WALK_LIMIT_MIN stop after this many minutes (default 20; a full walk took about 8 in December 2026)
+//   WALK_LIMIT_MIN stop after this many minutes (default 30; a full walk took about 8 in December 2026, a
+//                  Brisbane walk longer when its Singles deals need a fresh check of the stores)
 // Needs Playwright with Chromium (the same as the layout bot).
 'use strict';
 const { chromium } = require('playwright');
@@ -32,7 +33,7 @@ const REGION = process.argv[4] || '';
 const ASKED = (process.argv[5] || '').trim();
 const ONLY = ASKED.split(/\s+/)[0]; // a part is always run whole: its steps build on each other
 const BASELINE = process.env.WALK_BASELINE || '';
-const LIMIT_MIN = Number(process.env.WALK_LIMIT_MIN) || 20;
+const LIMIT_MIN = Number(process.env.WALK_LIMIT_MIN) || 30;
 let REPO = process.env.WALK_REPO || path.resolve(__dirname, '..');
 if (!fs.existsSync(path.join(REPO, 'public', 'index.html'))) REPO = '';
 
@@ -505,10 +506,12 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       });
     }
 
-    // Deals page, Singles view: the first visit after the 6-hour refresh checks 100 cards at every store (a few minutes).
+    // Deals page, Singles view: the first visit after the 6-hour refresh checks 100 cards at every store. The page itself
+    // says a fresh check takes about 8 minutes in Thailand and 13 in Brisbane, so wait a little longer than that
+    // (13 Dec 2026: two Brisbane walks stopped at the old 7-minute wait while the page was still working).
     await step('find-deals singles', async () => {
       await p.goto(`${BASE}/find-deals.html?what=singles${RA}`, { waitUntil: 'domcontentloaded' });
-      await p.waitForFunction(() => /deals? among|Could not/.test(document.querySelector('#status').textContent), null, { timeout: 420000 });
+      await p.waitForFunction(() => /deals? among|Could not/.test(document.querySelector('#status').textContent), null, { timeout: (REGION === 'au' ? 16 : 11) * 60000 });
       note(`[${tag}] find-deals singles status: "${await p.textContent('#status')}"`);
       if (await isError('#status')) wrong('find-deals singles', 'the page ended in an error', `the Singles view ended in an error: "${(await p.textContent('#status')).slice(0, 120)}"`);
       if (/couldn't be checked/.test(await p.textContent('#status'))) wrong('find-deals singles', 'some cards could not be checked', `"${(await p.textContent('#status')).slice(0, 200)}" (one slow day is not a fault; two runs in a row is)`);
