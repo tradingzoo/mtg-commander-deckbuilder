@@ -22,6 +22,8 @@ a{color:var(--brand-2)} code{font-family:var(--f-mono);font-size:.82rem;backgrou
 ol.steps li,ul.tight li{margin-bottom:6px}
 .tbl{overflow-x:auto} table{border-collapse:collapse;width:100%;font-size:.92rem;background:var(--card);border-radius:12px;overflow:hidden}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top} th{background:var(--surface)}
+/* Narrow phones: every column fits inside its box (none hidden off the side). */
+@media (max-width:520px){.tbl table{font-size:.84rem}.tbl th,.tbl td{padding:8px 5px;hyphens:auto}}@media (max-width:360px){.tbl th,.tbl td{padding:7px 3px}}
 .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:10px 0}
 .lenses{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
 .lenses .box h3{margin-top:0}

@@ -65,7 +65,8 @@ export async function topCards(day) {
 }
 
 // ---------- What is this store copy? ----------
-const PLAYED = /\b(lp|mp|hp|dmg|sp|ex|vg|gd|lightly|moderately|heavily|played|damaged|poor|excellent|good)\b/i;
+// DM is Yannick's own code for Damaged (its variants read "Non-Foil - DM").
+const PLAYED = /\b(lp|mp|hp|dm|dmg|sp|ex|vg|gd|lightly|moderately|heavily|played|damaged|poor|excellent|good)\b/i;
 const OTHER_LANG = /japanese|\bjp\b|\bjpn\b|chinese|korean|french|german|italian|spanish|portuguese|russian|phyrexian/i;
 // "Surge Foil" and friends are separate printings or promo types on Scryfall, with their own price.
 const SPECIAL_FOILS = {

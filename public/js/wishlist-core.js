@@ -359,7 +359,7 @@ export function conditionOf(listing) {
   // The finish line only: set names hold letters such as "M" (Magic 2010 "M10") that read like conditions.
   const tail = String(listing?.set || '').match(/\b(NM\/M|NM|LP|MP|HP)\s*$/);
   const t = ` ${listing?.finish || ''} ${tail ? tail[1] : ''} `;
-  if (/\b(?:damaged|dmg|poor)\b/i.test(t)) return 'DMG';
+  if (/\b(?:damaged|dmg|dm|poor)\b/i.test(t)) return 'DMG'; // DM: Yannick's code ("Non-Foil - DM")
   if (/\b(?:hp|heavily played|heavy play)\b/i.test(t)) return 'HP';
   if (/\b(?:mp|moderately played|g|good|vg|very good|played)\b/i.test(t) && !/\b(?:lightly|heavily) played\b/i.test(t)) return 'MP';
   if (/\b(?:lp|lightly played|ex|excellent|sp|slightly played)\b/i.test(t)) return 'LP';
