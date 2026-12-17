@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/js/theme.js"></script><!-- the saved look, before the page paints (same as the other pages) -->
   <link rel="stylesheet" href="/wishlist.css">
+  <link rel="stylesheet" href="/look2026.css"><!-- Dec 2026 look -->
 </head>
 <body class="wishpage">
   <header class="top">
@@ -22,6 +23,10 @@
         <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--brand)"/></linearGradient><linearGradient id="lgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--brand)"/><stop offset=".55" style="stop-color:var(--c2)"/><stop offset="1" style="stop-color:var(--c1)"/></linearGradient></defs><rect x="5.5" y="8" width="17" height="24" rx="3" transform="rotate(-14 14 20)" fill="url(#lgA)"/><rect x="6.8" y="9.6" width="14.4" height="20.8" rx="2" transform="rotate(-14 14 20)" fill="none" stroke="#fff" stroke-opacity=".45"/><rect x="15.5" y="6.5" width="18" height="25" rx="3" transform="rotate(9 24.5 19)" fill="#fff" stroke="url(#lgB)" stroke-width="2.2"/><g transform="rotate(9 24.5 19)"><path d="M24.6 13.2l1.1 2.6 2.7.3-2 1.9.5 2.7-2.3-1.4-2.4 1.3.6-2.7-2-1.8 2.7-.4z" fill="url(#lgB)"/><rect x="19" y="26" width="11" height="1.6" rx=".8" fill="url(#lgA)" opacity=".55"/></g></svg>
         Commander Deckbuilder
       </a>
+      <a class="hdr-page" href="/">Decks</a>
+      <a class="hdr-page" href="/guide.html">Guide</a>
+      <a class="hdr-page" href="/find-deals.html">Deals</a>
+      <a class="hdr-page" href="/tracker.html">Game tracker</a>
       <a class="hdr-pill" href="/find.html" data-keep-region>Find a card</a>
     </div>
   </header>
@@ -70,8 +75,15 @@
         <textarea id="wishCopyText" class="wcopytext" rows="4" hidden aria-label="Card names to copy"></textarea>
       </div>
       <div id="wishEmpty" class="card wempty" hidden>
+        <div class="w26-fan" aria-hidden="true"><img src="https://api.scryfall.com/cards/named?exact=Sol%20Ring&amp;format=image&amp;version=normal" alt="" loading="lazy" width="244" height="340"><img src="https://api.scryfall.com/cards/named?exact=Smothering%20Tithe&amp;format=image&amp;version=normal" alt="" loading="lazy" width="244" height="340"><img src="https://api.scryfall.com/cards/named?exact=Arcane%20Signet&amp;format=image&amp;version=normal" alt="" loading="lazy" width="244" height="340"></div>
         <h2>No cards yet</h2>
         <p>Tick the box in the top corner of any card in the <a href="/">deckbuilder</a> (hidden gems, cards you love, the core, cut and add, the card lists), or type a card above.</p>
+        <ol class="w26-steps">
+          <li><b>Tick a card</b><span>Any card in a deck you build: hidden gems, the core, cut and add.</span></li>
+          <li><b>See the cheapest copy</b><span>Each card shows the lowest price in stock at your stores, plus alt-art copies.</span></li>
+          <li><b>Tap Buy</b><span>Go straight to the store's page. Prices refresh when you come back.</span></li>
+        </ol>
+        <p class="w26-go"><a class="btn" href="/">Build a deck</a><a class="btn ghost" href="/find.html">Find one card</a></p>
       </div>
       <ul id="wishList" class="wlist"></ul>
     </div>
@@ -81,5 +93,7 @@
 
 
   <script type="module" src="/js/wishlist.js"></script>
+<script type="module" src="/js/pages2026.js"></script>
+<script src="/js/footer26.js" defer></script>
 </body>
 </html>

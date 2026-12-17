@@ -15,6 +15,7 @@
   <script src="/js/theme.js"></script><!-- new: puts the saved look on the page before it paints -->
   <link rel="stylesheet" href="/deck-tools.css"><!-- saved decks and deck price -->
   <link rel="stylesheet" href="/wishlist.css"><!-- wishlist tick boxes -->
+  <link rel="stylesheet" href="/look2026.css"><!-- Dec 2026 look: garnet header, page tabs, flat sections -->
 </head>
 <body>
   <header class="top">
@@ -23,16 +24,20 @@
         <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--brand)"/></linearGradient><linearGradient id="lgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--brand)"/><stop offset=".55" style="stop-color:var(--c2)"/><stop offset="1" style="stop-color:var(--c1)"/></linearGradient></defs><rect x="5.5" y="8" width="17" height="24" rx="3" transform="rotate(-14 14 20)" fill="url(#lgA)"/><rect x="6.8" y="9.6" width="14.4" height="20.8" rx="2" transform="rotate(-14 14 20)" fill="none" stroke="#fff" stroke-opacity=".45"/><rect x="15.5" y="6.5" width="18" height="25" rx="3" transform="rotate(9 24.5 19)" fill="#fff" stroke="url(#lgB)" stroke-width="2.2"/><g transform="rotate(9 24.5 19)"><path d="M24.6 13.2l1.1 2.6 2.7.3-2 1.9.5 2.7-2.3-1.4-2.4 1.3.6-2.7-2-1.8 2.7-.4z" fill="url(#lgB)"/><rect x="19" y="26" width="11" height="1.6" rx=".8" fill="url(#lgA)" opacity=".55"/></g></svg>
         Commander Deckbuilder
       </a>
-      <nav class="links" id="sectionLinks" aria-label="Sections" hidden>
-        <a href="#direction">Directions</a>
-        <a href="#love">Loved</a>
-        <a href="#gems">Gems</a>
+      <div class="links" id="sectionLinks" aria-label="Sections" hidden>
+        <a href="#direction">Overview</a>
+        <a href="#gems">Hidden gems</a>
+        <a href="#core">Build the core</a>
         <a href="#swaps" id="swapsLink" hidden>Cut / add</a>
+        <a href="#breakdown">Card by card</a>
         <a href="#across">Brackets</a>
         <a href="#yours">Your deck</a>
-      </nav>
+      </div>
       <div class="hdr-links">
         <a class="hdr-pill wish-pill" id="wishLink" href="/wishlist.html" aria-label="Wishlist, 0 cards"><span class="wish-word">Wishlist</span><span class="wish-star" aria-hidden="true">★</span> <b id="wishCount">0</b></a>
+        <a class="hdr-page" href="/guide.html">Guide</a>
+        <a class="hdr-page" href="/find-deals.html">Deals</a>
+        <a class="hdr-page" href="/tracker.html">Game tracker</a>
         <a class="hdr-pill" href="/find.html">Find a card</a>
       </div>
     </div>
@@ -55,11 +60,11 @@
         <label>Bracket
           <select id="bracket">
             <option value="">All decks</option>
-            <option value="exhibition">1 · Exhibition</option>
-            <option value="core">2 · Core</option>
+            <option value="exhibition">1 · Casual (Exhibition)</option>
+            <option value="core">2 · Ready-made deck level (Core)</option>
             <option value="upgraded">3 · Upgraded</option>
-            <option value="optimized">4 · Optimized</option>
-            <option value="cedh">5 · cEDH</option>
+            <option value="optimized">4 · High power (Optimized)</option>
+            <option value="cedh">5 · Competitive (cEDH)</option>
           </select>
         </label>
         <label>Budget
@@ -303,5 +308,8 @@
   <div id="planToast" class="wish-toast plan-toast" role="status" hidden><span>Your deck plan changed to match.</span><a href="#plan">See the plan</a></div>
   <div id="wishToast" class="wish-toast" role="status" hidden><span></span><a href="/wishlist.html">Open wishlist</a></div>
   <script type="module" src="/js/wish-marks.js"></script>
+  <script type="module" src="/js/views2026.js"></script>
+  <script type="module" src="/js/look26b.js"></script><!-- Dec 2026: deck results as pages (tabs) -->
+<script src="/js/footer26.js" defer></script>
 </body>
 </html>
