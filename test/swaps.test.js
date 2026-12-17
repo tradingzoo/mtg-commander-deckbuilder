@@ -406,7 +406,7 @@ test('brackets: a Game Changer is fine in Bracket 4, and its reason says which o
   // Goblin Matron skipped, so a Game Changer from the sideboard is next (the sideboard gets no head start).
   const r = swaps({ ...W9, bracket: bracketByNumber(4), skip: ['Goblin Matron'] });
   assert.equal(r.adds[0].name, 'Gamble');
-  assert.ok(r.adds[0].why.includes('A Game Changer, your 4th: fine from Bracket 4 up.'));
+  assert.ok(r.adds[0].why.includes('A Game Changer, your 4th: Bracket 4 allows up to 6.'));
 });
 
 test('brackets: none at all in Brackets 1 and 2', () => {
@@ -414,13 +414,14 @@ test('brackets: none at all in Brackets 1 and 2', () => {
   assert.ok(!r.adds.some(s => s.gameChanger));
 });
 
-test('brackets: no extra turn in Bracket 1, no mass land denial below Bracket 4', () => {
+test('brackets (14 Dec 2026): one extra-turn card fits every bracket, mass land denial only Bracket 5', () => {
   const base = { target: 8, avg: ['6 Mountain', '1 Impact Tremors', '1 Lightning Bolt'], main: ['6 Mountain'], pool: [played('Final Fortune', 0.1, 0.05), played('Blood Moon', 0.1, 0.02)] };
   const at = (n) => names(swaps({ ...base, bracket: bracketByNumber(n) }).adds).sort();
-  assert.deepEqual(at(1), []);
+  assert.deepEqual(at(1), ['Final Fortune']);
   assert.deepEqual(at(2), ['Final Fortune']);
   assert.deepEqual(at(3), ['Final Fortune']);
-  assert.deepEqual(at(4), ['Blood Moon', 'Final Fortune']);
+  assert.deepEqual(at(4), ['Final Fortune']);
+  assert.deepEqual(at(5), ['Blood Moon', 'Final Fortune']);
 });
 
 // ---------- world 13: which board wipe to add ----------
@@ -1431,4 +1432,40 @@ test('the count line names the add\'s own row first, and gives an ordinary cut i
   const n = { size: { target: 10, total: 10 }, after: 10, addQty: 1, cutQty: 1, adds: [{ gap: 'Artifacts' }], cuts: [{ name: 'X', type: 'Creatures' }], widened: [],
     narrowed: ['Removal', 'Ramp', 'Card draw', 'Artifacts'].map(k => ({ key: k, label: k, before: 1, after: 2, avg: 3 })) };
   assert.match(countLine(n), /you stay at 10 cards\. Artifacts 1 to 2 \(average 3\), Removal/);
+});
+
+test('brackets (14 Dec 2026): an add that makes a two-card combo with the list waits for Bracket 4', () => {
+  // Dramatic Reversal fills the short instant row, but with the Isochron Scepter already in the list it is a two-card combo.
+  const cards = new Map([
+    ['mountain', { name: 'Mountain', type_line: 'Basic Land — Mountain', oracle_text: '', cmc: 0, color_identity: [] }],
+    ['isochron scepter', { name: 'Isochron Scepter', type_line: 'Artifact', oracle_text: 'Imprint', cmc: 2, color_identity: [], combo2: ['Dramatic Reversal'] }],
+    ['dramatic reversal', { name: 'Dramatic Reversal', type_line: 'Instant', oracle_text: 'Untap all nonland permanents you control.', cmc: 2, color_identity: ['U'], combo2: ['Isochron Scepter'] }],
+    ['opt', { name: 'Opt', type_line: 'Instant', oracle_text: 'Scry 1.\nDraw a card.', cmc: 1, color_identity: ['U'] }],
+  ]);
+  const entries = (lines) => lines.map(l => { const m = l.match(/^(\d+) (.*)$/); return { qty: Number(m[1]), name: m[2] }; });
+  const avg = summarize(entries(['6 Mountain', '1 Isochron Scepter', '1 Dramatic Reversal']), cards);
+  const main = entries(['6 Mountain', '1 Isochron Scepter']);
+  const mine = summarize(main, cards);
+  const pool = [{ name: 'Dramatic Reversal', decks: 50, of: 100, synergy: 0.3 }];
+  const at = (n) => suggestSwaps({ avg, mine, main, pool, cards, target: 8, bracket: bracketByNumber(n) }).adds.map(a => a.name);
+  assert.deepEqual(at(3), []);
+  assert.deepEqual(at(4), ['Dramatic Reversal']);
+});
+
+test('brackets (14 Dec 2026): two adds never complete a two-card combo between them below Bracket 4', () => {
+  const cards = new Map([
+    ['mountain', { name: 'Mountain', type_line: 'Basic Land — Mountain', oracle_text: '', cmc: 0, color_identity: [] }],
+    ['isochron scepter', { name: 'Isochron Scepter', type_line: 'Instant', oracle_text: 'Imprint', cmc: 2, color_identity: [], combo2: ['Dramatic Reversal'] }],
+    ['dramatic reversal', { name: 'Dramatic Reversal', type_line: 'Instant', oracle_text: 'Untap all nonland permanents you control.', cmc: 2, color_identity: ['U'], combo2: ['Isochron Scepter'] }],
+  ]);
+  const entries = (lines) => lines.map(l => { const m = l.match(/^(\d+) (.*)$/); return { qty: Number(m[1]), name: m[2] }; });
+  const avg = summarize(entries(['6 Mountain', '1 Isochron Scepter', '1 Dramatic Reversal']), cards);
+  const main = entries(['6 Mountain']);
+  const mine = summarize(main, cards);
+  const pool = [{ name: 'Dramatic Reversal', decks: 50, of: 100, synergy: 0.3 }, { name: 'Isochron Scepter', decks: 40, of: 100, synergy: 0.2 }];
+  const at = (n) => suggestSwaps({ avg, mine, main, pool, cards, target: 8, bracket: bracketByNumber(n) }).adds;
+  assert.equal(at(3).length, 1, at(3).map(a => a.name).join(', '));
+  const four = at(4);
+  assert.deepEqual(four.map(a => a.name).sort(), ['Dramatic Reversal', 'Isochron Scepter']);
+  assert.ok(four.some(a => a.why.some(w => /Makes a two-card combo with/.test(w))), four.map(a => a.why.join(' | ')).join(' || '));
 });

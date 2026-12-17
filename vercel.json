@@ -30,6 +30,9 @@
     },
     "api/singles.js": {
       "maxDuration": 300
+    },
+    "api/cards.js": {
+      "includeFiles": "data/cards.json.gz"
     }
   }
 }

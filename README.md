@@ -49,7 +49,8 @@ A separate installable app for playing Commander: life totals and commander dama
 | Card logic | `public/js/classify.js` | Parses decklists, decides each card's type and roles |
 | Brackets | `public/js/brackets.js` | The official bracket rules, the Game Changers list, and each deck's bracket floor |
 | EDHREC | `api/edhrec.js` | Gets the average deck and EDHREC's type counts (cached 12h) |
-| Scryfall | `api/cards.js`, `api/autocomplete.js` | Card types, rules text, mana value, name suggestions |
+| Card copy | `data/cards.json.gz`, `api/_carddb.js` | Every card (35,000+): text, cost, type, colours, Commander legality, Game Changer flag, picture links, two-card combo partners. `/api/cards` answers from it |
+| Scryfall | `api/cards.js`, `api/autocomplete.js` | Only cards newer than the card copy, and name suggestions |
 | Saved decks | `public/js/saved-decks.js`, `js/deck-tools.js`, `deck-tools.css` | Saves named lists in the browser; open, rename, delete with undo |
 | Deck price | `public/js/prices.js`, `api/prices.js` | Each card's cheapest playable printing from Scryfall; totals in US$, ฿ and A$ |
 | Dev server | `server.js` | Runs the same `/api` routes locally |
@@ -62,11 +63,25 @@ The page uses the Master Backbone website system: colour tokens at the top of `p
 
 ## Commander Brackets
 
-`public/js/brackets.js` holds the official bracket system as data: the five brackets, their expected game length, their card limits (Game Changers, extra turns, mass land denial, two-card combos) and the 53 Game Changers. The sources and the date they were last checked are at the top of the file. When Wizards updates the brackets, that file is the one to change.
+`public/js/brackets.js` holds the official bracket system as data, as of Wizards' 14 Dec 2026 update: the five brackets (1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited), their expected game length, their card limits (Game Changers and how many may be Permanent Fast Mana, extra turns, mass land denial, two-card combos) and the 59 Game Changers in Wizards' five categories. The source and the date it was last checked are at the top of the file. When Wizards updates the brackets, that file is the one to change. The bracket ids stay EDHREC's page names (`exhibition`, `core`, `upgraded`, `optimized`, `cedh`), because EDHREC still files its average decks under them.
 
-- **Bracket check** shows what the chosen bracket means, and the lowest bracket each deck's cards allow. That floor can't see combos, speed or intent, so a deck can belong higher.
+- **Bracket check** shows what the chosen bracket means, and the lowest bracket each deck's cards allow: Game Changers, fast-mana Game Changers, two-card combos (from Commander Spellbook, through the card copy), more than one extra-turn card, mass land denial. That floor can't see speed or intent, so a deck can belong higher.
 - **Across brackets** loads the commander's average deck in all five brackets and shows them side by side, with the biggest shifts.
 - Scryfall marks Game Changers on each card. The app trusts that flag when it's there, so it stays right even before the file is updated.
+
+## The card copy (`data/cards.json.gz`)
+
+`/api/cards` looks every card up in the app's own copy of Scryfall's card list first, so a 100-card deck needs no Scryfall calls and still works when Scryfall is slow or down. Only names the copy doesn't have (a card newer than it, a misspelling) go to Scryfall, as before. The copy is 4 MB, read once per server start (about 0.3 s), and never sent to the browser.
+
+Each card also carries `combo2`: the cards it makes a two-card combo with (Commander Spellbook: combos of exactly two cards that need nothing else, are legal in Commander, and that Spellbook rates Powerful, Spicy or Ruthless; its Exhibition, Core and Oddball pairs are slow, conditional or win nothing). The bracket check and Cut/add use it, and the bracket check names the cards behind each reason. Jumpstart theme cards (layout `front_card`) are left out.
+
+**Refresh it** after a new set, a ban, or a Game Changers change (about a minute):
+
+1. Download Scryfall's bulk "Oracle Cards" file: the `jsonl_download_uri` at https://api.scryfall.com/bulk-data/oracle-cards (keep its file name; the date in it becomes the copy's date).
+2. Unpack the project's card database (`mtg-data/mtg.sqlite.gz`; refresh it first with `python3 -I refresh.py` for new combos).
+3. `node tools/build-card-data.mjs oracle-cards-YYYYMMDDhhmmss.jsonl.gz mtg.sqlite`, then commit `data/cards.json.gz`.
+
+The script warns when Scryfall's Game Changer flags no longer match `GAME_CHANGERS` in `brackets.js`. Tests and `npm run mock` leave the copy out (`CARD_DB=off`) so they keep using the test cards.
 
 ## Saved decks and deck price
 
@@ -81,4 +96,4 @@ The page uses the Master Backbone website system: colour tokens at the top of `p
 - **EDHREC has no official public API.** The `json.edhrec.com` pages the app reads could change without notice. If that happens, `api/edhrec.js` is the only file that needs fixing. Keep the 12-hour cache so the app stays light on their servers.
 - **Partner pairs:** paste the pair's EDHREC link instead of a name.
 
-Data from EDHREC and Scryfall. Not affiliated with Wizards of the Coast.
+Data from EDHREC, Scryfall and Commander Spellbook. Not affiliated with Wizards of the Coast.
