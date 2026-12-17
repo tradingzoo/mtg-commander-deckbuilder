@@ -1,6 +1,8 @@
 // POST /api/cards  { "names": ["Sol Ring", "Swords to Plowshares", ...] }
-// Looks the cards up on Scryfall and returns the fields the app needs.
+// Looks the cards up in the app's own card copy (data/cards.json.gz, see _carddb.js) and asks Scryfall
+// only about the names it doesn't have; returns the fields the app needs.
 import { send, readJson, getJson, sleep } from './_lib.js';
+import { findCards, cardDb } from './_carddb.js';
 import { primaryType, frontFace } from '../public/js/classify.js';
 
 const MAX_NAMES = 250;
@@ -46,8 +48,30 @@ export default async function handler(req, res) {
     .map(n => frontFace(n)))].slice(0, MAX_NAMES);
   if (!names.length) return send(res, 400, { error: 'No card names given.' });
 
+  // The card copy first: a whole deck is answered here with no Scryfall call.
+  const { cards, missing } = findCards(names);
+  let notFound = [];
+  try {
+    const more = await askScryfall(missing);
+    cards.push(...more.cards);
+    notFound = more.notFound;
+  } catch (e) {
+    // Scryfall down: what the card copy found still counts; the rest show as not found.
+    if (!cards.length) return send(res, 502, { error: e.message });
+    notFound = missing;
+  }
+
+  const db = cardDb();
+  send(res, 200, { cards, not_found: notFound, ...(db ? { as_of: db.as_of } : {}) });
+}
+
+class ScryfallError extends Error {}
+
+// The names the card copy doesn't have, from Scryfall: exact names 75 at a time, then a fuzzy try (max 15).
+async function askScryfall(names) {
   const cards = [];
   let notFound = [];
+  if (!names.length) return { cards, notFound };
   try {
     for (let i = 0; i < names.length; i += 75) {
       if (i) await sleep(110); // Scryfall asks for ~10 requests per second at most
@@ -57,7 +81,7 @@ export default async function handler(req, res) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifiers: chunk.map(name => ({ name })) }),
       });
-      if (!r.ok || !r.body) return send(res, 502, { error: 'Scryfall did not respond properly. Try again in a minute.' });
+      if (!r.ok || !r.body) throw new ScryfallError('Scryfall did not respond properly. Try again in a minute.');
       for (const c of r.body.data || []) cards.push(slim(c));
       for (const nf of r.body.not_found || []) if (nf?.name) notFound.push(nf.name);
     }
@@ -71,9 +95,8 @@ export default async function handler(req, res) {
       else stillMissing.push(name);
     }
     notFound = [...stillMissing, ...notFound.slice(15)];
-  } catch {
-    return send(res, 502, { error: 'Could not reach Scryfall. Try again in a minute.' });
+  } catch (e) {
+    throw e instanceof ScryfallError ? e : new ScryfallError('Could not reach Scryfall. Try again in a minute.');
   }
-
-  send(res, 200, { cards, not_found: notFound });
+  return { cards, notFound };
 }

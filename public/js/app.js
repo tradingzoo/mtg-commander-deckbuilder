@@ -77,9 +77,11 @@ function commandersOf(data, fallback = '') {
 }
 
 // Type/role summary plus bracket signals (Game Changers, extra turns, mass land denial).
-function analyze(entries, commanders) {
+// own: a pasted deck's own Commander section, taken out of `entries` already: it still counts for the bracket
+// (a Game Changer commander, or a commander that is half of a two-card combo), as the average deck's does.
+function analyze(entries, commanders, own = []) {
   const s = summarize(entries, cardCache, commanders);
-  s.signals = bracketSignals(entries, cardCache, lookup);
+  s.signals = bracketSignals([...own, ...entries], cardCache, lookup);
   Object.assign(s.lists, s.signals.lists);
   return s;
 }
@@ -170,13 +172,13 @@ $('#search').addEventListener('submit', async (e) => {
 
     const entries = parseDecklist(data.deck.join('\n'));
     const allEntries = allData ? parseDecklist(allData.deck.join('\n')) : [];
-    setStatus(status, `Looking up ${new Set([...entries, ...allEntries].map(x => x.name)).size} cards on Scryfall…`);
+    setStatus(status, `Looking up ${new Set([...entries, ...allEntries].map(x => x.name)).size} cards…`);
     const missing = await loadCards([...entries, ...allEntries].map(x => x.name));
     // Pictures for the cards that define the direction (some are not in either average deck).
     if (allData) await loadCards(definingCards(data.cards, allData.cards, { exclude: commandersOf(data, input), allDecks: Number(allData.commander.num_decks) || 0 }).map(c => c.name)).catch(() => []);
     if (state.commander?.slug !== data.slug) dirAll = false;
     // Every hidden-gem candidate is looked up, so the "interactive" switch filters the whole list.
-    setStatus(status, 'Looking up the hidden gems on Scryfall…');
+    setStatus(status, 'Looking up the hidden gems…');
     await loadCards(gemCandidates(data, allData, input).map(c => c.name)).catch(() => []);
     gemsShown = GEMS_STEP;
 
@@ -192,7 +194,7 @@ $('#search').addEventListener('submit', async (e) => {
     setStatus($('#crossStatus'), '');
     // An emptied paste box means that deck is gone: a new search does not keep comparing it.
     if (!$('#mydeck').value.trim()) { state.mine = null; state.mineEntries = null; state.mineDeck = null; setStatus($('#compareStatus'), ''); }
-    if (state.mineEntries) state.mine = analyze(state.mineEntries, state.mineOwnCommander ? [] : commandersOf(data, input));
+    if (state.mineEntries) state.mine = analyze(state.mineEntries, state.mineOwnCommander ? [] : commandersOf(data, input), state.mineDeck?.commanders || []);
     store.set('last', { input, bracket, budget, theme: state.theme });
 
     render();
@@ -201,7 +203,7 @@ $('#search').addEventListener('submit', async (e) => {
     swaps();
     if (fromChip) setStatus($('#status'), '');
     // The fallback note goes in the Direction card only, where the page scrolls to.
-    setStatus(status, [fromChip ? note : '', missing.length ? `${missing.length} card(s) not found on Scryfall: ${missing.slice(0, 5).join(', ')}` : ''].filter(Boolean).join(' '));
+    setStatus(status, [fromChip ? note : '', missing.length ? `${missing.length} card(s) not found: ${missing.slice(0, 5).join(', ')}` : ''].filter(Boolean).join(' '));
     if (!fromChip) setStatus($('#dirStatus'), note);
     $('#tryExample').hidden = true;   // the example is for an empty page
     $('#results').hidden = false;
@@ -244,12 +246,12 @@ $('#compare').addEventListener('click', async () => {
   setStatus(status, `Looking up ${entries.length} cards…`);
   let ok = false;
   try {
-    const missing = await loadCards(entries.map(x => x.name));
+    const missing = await loadCards([...deck.commanders, ...entries].map(x => x.name));
     state.mineEntries = entries;
     state.mineDeck = deck;
     // A paste with its own Commander section has already had the commander taken out of the main deck.
     state.mineOwnCommander = deck.commanders.length > 0;
-    state.mine = analyze(entries, state.mineOwnCommander ? [] : commandersOf(state.commander));
+    state.mine = analyze(entries, state.mineOwnCommander ? [] : commandersOf(state.commander), deck.commanders);
     render();
     if (state.cross) renderCross();
     swaps();
@@ -386,6 +388,8 @@ function metrics(present = () => true) {
   for (const r of ROLE_ORDER) rows.push({ key: r, label: r, get: (s) => s.roles[r], warn: true });
   rows.push({ group: 'Bracket signals' });
   rows.push({ key: 'Game Changers', label: 'Game Changers', get: (s) => s.signals.counts.gameChangers });
+  rows.push({ key: 'Fast mana', label: 'Fast mana', sub: true, get: (s) => s.signals.counts.fastMana });
+  rows.push({ key: 'Two-card combos', label: 'Two-card combos', get: (s) => s.signals.counts.twoCardCombos });
   rows.push({ key: 'Extra turns', label: 'Extra turns', get: (s) => s.signals.counts.extraTurns });
   rows.push({ key: 'Mass land denial', label: 'Mass land denial', get: (s) => s.signals.counts.massLandDenial });
   rows.push({ label: 'Bracket floor', get: (s) => s.signals.floor.bracket });
@@ -667,7 +671,7 @@ $('#coreGo').addEventListener('click', async () => {
     // Every card the core could use is looked up once (in-colour checks, roles and legality need the rules text).
     const names = [...new Set([...i.pool, ...i.allPool].map(c => c.name).concat(i.loved, i.gems, i.links.map(l => l.name), i.defining.map(d => d.name), i.avgEntries.map(e => e.name)))];
     const missing = names.filter(n => !lookup(cardCache, n));
-    if (missing.length) setStatus(status, `Looking up ${missing.length} cards on Scryfall…`);
+    if (missing.length) setStatus(status, `Looking up ${missing.length} cards…`);
     await loadCards(missing);
     const result = buildCore({ ...i, card: (n) => lookup(cardCache, n) });
     const entries = result.cards.map(c => ({ qty: c.qty, name: c.name }));
@@ -1164,7 +1168,14 @@ function renderFacts() {
 function floorText(who, sig) {
   const f = sig.floor;
   if (!f.reasons.length) return `${who}: nothing in the card list rules out Bracket 1.`;
-  return `${who}: Bracket ${f.bracket} or higher, because of ${f.reasons.filter(r => r.bracket === f.bracket).map(r => r.why).join(' and ')}.`;
+  // Each reason names its cards (up to 6), so it is clear what to cut for a lower bracket.
+  const named = (r) => {
+    const list = (r.list && sig.lists?.[r.list]) || [];
+    if (!list.length) return r.why;
+    const shown = list.slice(0, 6).map(x => x.name).join('; ');
+    return `${r.why}: ${shown}${list.length > 6 ? ` and ${list.length - 6} more` : ''}`;
+  };
+  return `${who}: Bracket ${f.bracket} or higher, because of ${f.reasons.filter(r => r.bracket === f.bracket).map(named).join(', and ')}.`;
 }
 
 // What the selected bracket means, and where the card limits put each deck.
@@ -1173,12 +1184,18 @@ function renderBracketNote() {
   const b = bracketById(data.bracket);
   const lines = [];
   if (b) {
-    const gc = b.limits.gameChangers === Infinity ? 'any number of Game Changers' : b.limits.gameChangers ? `up to ${b.limits.gameChangers} Game Changers` : 'no Game Changers';
-    lines.push(`<p><strong>Bracket ${b.number} · ${esc(b.name)}.</strong> ${esc(b.summary)} ${b.minTurns ? `Expect at least ${b.minTurns} turns before anyone wins or loses.` : ''} Card limit: ${gc}.</p>`);
+    const l = b.limits;
+    const gc = l.gameChangers === Infinity ? 'any number of Game Changers' : l.gameChangers
+      ? `up to ${l.gameChangers} Game Changers (${l.fastMana ? `at most ${l.fastMana}` : 'none'} from fast mana)` : 'no Game Changers';
+    const limits = l.massLandDenial === 'any' ? `${gc}; anything goes` : [gc,
+      l.twoCardCombos === 'none' ? 'no two-card combos' : 'combos allowed',
+      l.extraTurns === 'one' ? 'no more than one extra turn' : 'extra turns allowed',
+      'no mass land denial'].join('; ');
+    lines.push(`<p><strong>Bracket ${b.number} · ${esc(b.name)}.</strong> ${esc(b.summary)} ${b.minTurns ? `Expect about ${b.minTurns} turns of setup before anyone loses.` : ''} Card limits: ${esc(limits)}.</p>`);
   }
   lines.push(`<p>${esc(floorText('Average deck', avg.signals))}</p>`);
   if (mine) lines.push(`<p>${esc(floorText('Your deck', mine.signals))}</p>`);
-  lines.push('<p class="note">This is a floor from the card list only. It can\'t see two-card combos or how fast a deck really is, and the brackets also depend on intent, so a deck can belong higher.</p>');
+  lines.push('<p class="note">This is a floor from the card list only (14 Dec 2026 bracket rules; two-card combos are the ones Commander Spellbook rates Powerful, Spicy or Ruthless). It can\'t see how fast a deck really is, and the brackets also depend on intent, so a deck can belong higher.</p>');
   $('#bracketNote').innerHTML = lines.join('');
 }
 
@@ -1216,7 +1233,7 @@ $('#crossGo').addEventListener('click', async () => {
     if (!decks.some(Boolean)) throw new Error(results[0].reason?.message || 'EDHREC has no bracket averages for this commander.');
     const entries = decks.map(d => (d ? parseDecklist(d.deck.join('\n')) : null));
     const names = entries.flatMap(e => (e ? e.map(x => x.name) : []));
-    setStatus(status, `Looking up ${new Set(names).size} cards on Scryfall…`);
+    setStatus(status, `Looking up ${new Set(names).size} cards…`);
     await loadCards(names);
     state.cross = BRACKETS.map((b, i) => ({
       bracket: b,
@@ -1256,7 +1273,7 @@ function renderCross() {
   const all = cols.map(c => c.summary).concat(mine ? [mine] : []);
   const sel = state.commander.bracket;
   // On phones the bracket names are shortened so all columns fit without scrolling sideways.
-  const SHORT = { Exhibition: 'Exh.', Upgraded: 'Upg.', Optimized: 'Opt.' };
+  const SHORT = { Exhibition: 'Exh.', Battlecruiser: 'Btl.', 'High-Power': 'High', Unlimited: 'Unl.' };
   const head = cols.map(c => `<th class="n${c.bracket.id === sel ? ' sel' : ''}" title="${esc(c.bracket.name)}">${c.bracket.number}<small><span class="long">${esc(c.bracket.name)}</span><span class="short" aria-hidden="true">${esc(SHORT[c.bracket.name] || c.bracket.name)}</span></small></th>`).join('')
     + (mine ? '<th class="n">You</th>' : '');
   const rows = [`<tr><td>Decks on EDHREC</td>${cols.map(c => `<td class="n">${c.data.commander.num_decks ? Number(c.data.commander.num_decks).toLocaleString() : '?'}</td>`).join('')}${mine ? '<td class="n"></td>' : ''}</tr>`];

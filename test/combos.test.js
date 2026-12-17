@@ -69,8 +69,10 @@ test('rankAlmost: sideboard hits first, then popularity', () => {
 });
 
 test('bracketWarning: two-card combos by bracket', () => {
-  assert.match(bracketWarning({ two_card: true }, 2), /not allowed/);
-  assert.match(bracketWarning({ two_card: true }, 3), /late in the game/);
+  assert.match(bracketWarning({ two_card: true }, 2), /not allowed in Brackets 1 to 3/);
+  assert.match(bracketWarning({ two_card: true }, 3), /not allowed in Brackets 1 to 3/, '14 Dec 2026: no late-game exception any more');
+  assert.match(bracketWarning({ two_card: true }, 4), /fine from Bracket 4/);
+  assert.match(bracketWarning({ two_card: true }, null), /fine from Bracket 4/);
   assert.equal(bracketWarning({ two_card: false }, 3), '');
   assert.equal(tagLabel('S'), 'Spicy');
   assert.equal(tagLabel(undefined), 'Not rated');

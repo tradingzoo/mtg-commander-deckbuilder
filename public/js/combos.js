@@ -69,10 +69,9 @@ export function rankAlmost(list) {
   return [...list].sort((a, b) => (b.in_sideboard.length - a.in_sideboard.length) || (b.popularity - a.popularity));
 }
 
-// Bracket 3 allows two-card infinite combos only late in the game; 1 and 2 allow none.
+// Since the 14 Dec 2026 bracket update, two-card combos start at Bracket 4 (High-Power); 1 to 3 allow none.
 export function bracketWarning(combo, bracketNumber) {
   if (!combo.two_card) return '';
-  if (bracketNumber && bracketNumber <= 2) return 'Two-card combo: not allowed in Brackets 1 and 2.';
-  if (bracketNumber === 3) return 'Two-card combo: Bracket 3 allows it only late in the game.';
-  return 'Two-card combo: none in Brackets 1–2, late game only in 3.';
+  if (bracketNumber && bracketNumber <= 3) return 'Two-card combo: not allowed in Brackets 1 to 3.';
+  return 'Two-card combo: fine from Bracket 4 (High-Power) up; none in Brackets 1 to 3.';
 }

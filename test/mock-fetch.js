@@ -98,6 +98,8 @@ function priceSearch(u, q) {
 }
 
 export function installMockFetch() {
+  // Canned cards only: the app's own card copy (data/cards.json.gz) stays out, so tests see the fixtures.
+  process.env.CARD_DB ??= 'off';
   globalThis.fetch = async (url, init = {}) => {
     const u = new URL(url);
     calls.push({ url: u.href, method: init.method || 'GET', headers: init.headers || {} });

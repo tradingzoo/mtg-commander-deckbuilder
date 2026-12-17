@@ -622,18 +622,25 @@ function suggestOnce(input) {
   }
 
   // Bracket rules: an add never lifts the list above the chosen bracket (with "All decks", never above
-  // the bracket the list already sits in). Game Changers, mass land denial and extra turns are what count.
-  const counts = { gameChangers: 0, extraTurns: 0, massLandDenial: 0 };
+  // the bracket the list already sits in). Game Changers (and how many are fast mana), two-card combos,
+  // extra turns and mass land denial are what count (14 Dec 2026 rules, brackets.js).
+  const counts = { gameChangers: 0, fastMana: 0, twoCardCombos: 0, extraTurns: 0, massLandDenial: 0 };
   for (const c of mainCards) {
     if (c.flags.gameChanger) counts.gameChangers += c.qty;
+    if (c.flags.fastMana) counts.fastMana += c.qty;
     if (c.flags.extraTurns) counts.extraTurns += c.qty;
     if (c.flags.massLandDenial) counts.massLandDenial += c.qty;
   }
   if (mine.signals?.counts) Object.assign(counts, mine.signals.counts);
   const ceiling = bracket ? bracket.number : bracketFloor(counts).bracket;
-  const flagged = (c) => !!(c.flags.gameChanger || c.flags.extraTurns || c.flags.massLandDenial);
+  // The two-card combos a card would make with the list (its commanders included): /api/cards names each card's partners.
+  const onBoard = new Set([...inMain.keys(), ...cmdr]);
+  const combosWith = (c) => (c.card?.combo2 || []).filter(p => onBoard.has(key(p))).length;
+  const flagged = (c) => !!(c.flags.gameChanger || c.flags.extraTurns || c.flags.massLandDenial || combosWith(c));
   const withCard = (c) => ({
     gameChangers: counts.gameChangers + (c.flags.gameChanger ? 1 : 0),
+    fastMana: counts.fastMana + (c.flags.fastMana ? 1 : 0),
+    twoCardCombos: counts.twoCardCombos + combosWith(c),
     extraTurns: counts.extraTurns + (c.flags.extraTurns ? 1 : 0),
     massLandDenial: counts.massLandDenial + (c.flags.massLandDenial ? 1 : 0),
   });
@@ -794,10 +801,12 @@ function suggestOnce(input) {
   // The first row this step leaves 2 or more off and further off than it was: a new gap, or a deeper one.
   const newGap = (before) => ROWS.find(k => Math.abs(now(k)) >= GAP && Math.abs(now(k)) > Math.abs(before[k])) || null;
 
-  const applyAdd = (o) => { for (const k of rowsFor(o.c)) added[k] += 1; o.c.left -= 1; addQty += 1; if (flagged(o.c)) Object.assign(counts, withCard(o.c)); };
-  const undoAdd = (o, was) => { for (const k of rowsFor(o.c)) added[k] -= 1; o.c.left += 1; addQty -= 1; Object.assign(counts, was); };
-  const applyCut = (o) => { for (const k of rowsFor(o.c)) cut[k] += 1; o.c.cutQty += 1; cutQty += 1; };
-  const undoCut = (o) => { for (const k of rowsFor(o.c)) cut[k] -= 1; o.c.cutQty -= 1; cutQty -= 1; };
+  // An add joins the board (so its combo partner is not offered next in Brackets 1 to 3); a card cut to
+  // its last copy leaves it.
+  const applyAdd = (o) => { for (const k of rowsFor(o.c)) added[k] += 1; o.c.left -= 1; addQty += 1; if (flagged(o.c)) Object.assign(counts, withCard(o.c)); o.wasOnBoard = onBoard.has(o.c.key); onBoard.add(o.c.key); };
+  const undoAdd = (o, was) => { for (const k of rowsFor(o.c)) added[k] -= 1; o.c.left += 1; addQty -= 1; Object.assign(counts, was); if (!o.wasOnBoard) onBoard.delete(o.c.key); };
+  const applyCut = (o) => { for (const k of rowsFor(o.c)) cut[k] += 1; o.c.cutQty += 1; cutQty += 1; if (o.c.cutQty >= (o.c.qty || 1)) onBoard.delete(o.c.key); };
+  const undoCut = (o) => { for (const k of rowsFor(o.c)) cut[k] -= 1; o.c.cutQty -= 1; cutQty -= 1; if (inMain.has(o.c.key)) onBoard.add(o.c.key); };
 
   // The words for a suggestion; the row numbers in them are filled in once every swap is chosen.
   const describeAdd = (o, slot) => {
@@ -815,9 +824,14 @@ function suggestOnce(input) {
     if (c.roles.includes('Board wipes') && !hitsCreatures(c)) why.push(/artifacts? and enchantments?/i.test(textOf(c)) ? 'It clears artifacts and enchantments, not creatures.' : 'It does not clear creatures.');
     if (c.roles.length && c.cmc >= LATE && !CHEAPENS.test(textOf(c))) why.push(`It costs ${c.cmc} mana, so it comes late in a game.`);
     if (!c.basic) { const b = backing(c, 0); if (b) why.push(b); }
+    { const partners = (c.card?.combo2 || []).filter(p => onBoard.has(key(p)));
+      if (partners.length) why.push(`Makes a two-card combo with ${partners.join(' and ')}: fine from Bracket 4 (High-Power) up.`); }
     if (c.flags.gameChanger) {
       const n = counts.gameChangers + 1;
-      why.push(n <= 3 ? `A Game Changer, your ${ordinal(n)}: Bracket 3 allows up to 3.` : `A Game Changer, your ${ordinal(n)}: fine from Bracket 4 up.`);
+      const f = counts.fastMana + 1;
+      why.push(c.flags.fastMana && n <= 6 ? `A fast-mana Game Changer, your ${ordinal(f)} (your ${ordinal(n)} Game Changer): ${f <= 3 ? 'Bracket 4 allows up to 3.' : 'only Bracket 5 allows more than 3.'}`
+        : n <= 3 ? `A Game Changer, your ${ordinal(n)}: Bracket 3 allows up to 3.`
+        : n <= 6 ? `A Game Changer, your ${ordinal(n)}: Bracket 4 allows up to 6.` : `A Game Changer, your ${ordinal(n)}: only Bracket 5 allows more than 6.`);
     }
     return {
       kind: 'add', name: c.name, qty: 1, type: c.type, roles: c.roles, cmc: c.cmc, card: c.card,
