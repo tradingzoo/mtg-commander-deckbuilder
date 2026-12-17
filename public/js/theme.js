@@ -297,8 +297,9 @@
     /* zac, 8 Dec 2026 ("Full app look on the website too"): the website shows the app look as well.
        ?app=0 shows the plain website look for this visit (for checks); ?app=1 brings the app look back. */
     if (/[?&]app=0(&|$)/.test(location.search)) sessionStorage.setItem('cdb.app', '0');
-    if (sessionStorage.getItem('cdb.app') !== '0') root.classList.add('in-app');
-  } catch (e) { if (!/[?&]app=0(&|$)/.test(location.search)) root.classList.add('in-app'); }
+    /* Ryan, 17 Dec 2026 (website redesign): the website shows the new Garnet Library look by default again;
+       the app look stays in the Android app and with ?app=1. */
+  } catch (e) { /* no storage: plain website look */ }
   /* Ryan, 5 Dec ("no i needs to be quicker"): one style (Mana Glass) and a short picker: blends, make your own,
      brightness, colour strength, layout, motion and reset. */
   var ATTRS = { layout: LAYOUTS, bright: BRIGHT, strength: STRENGTH, motion: MOTION, bg: BGS, tone: TONES, font: FONTS, corners: CORNERS, space: SPACE, head: HEAD };
@@ -551,7 +552,7 @@
     if (panel) panel.remove();
     panel = el('div', { id: 'cdbLook', 'class': 'lk-panel', popover: 'auto', role: 'dialog', 'aria-labelledby': 'lkTitle' });
     var head = el('div', { 'class': 'lk-head' }, [
-      el('div', {}, [el('p', { 'class': 'eyebrow', text: 'Make it yours' }), el('h2', { id: 'lkTitle', text: 'Theme' })]),
+      el('div', {}, [el('p', { 'class': 'eyebrow', text: 'Make it yours' }), el('h2', { id: 'lkTitle', text: 'Design options' })]),
       el('button', { type: 'button', 'class': 'lk-close', popovertarget: 'cdbLook', popovertargetaction: 'hide', 'aria-label': 'Close the theme panel' }, [el('span', { 'aria-hidden': 'true', text: '✕' })])
     ]);
     var body = el('div', { 'class': 'lk-body' }, [
@@ -631,8 +632,8 @@
   function onOwn(e) { if (e.target && e.target.type === 'color') previewOwn(); }
 
   function makeBtn(id) {
-    return el('button', { type: 'button', id: id, 'class': 'look-btn', popovertarget: 'cdbLook', 'aria-expanded': 'false', 'aria-label': 'Theme: colours and layout' }, [
-      el('span', { 'class': 'look-dot', 'aria-hidden': 'true' }), el('span', { 'class': 'look-word', text: 'Theme' })
+    return el('button', { type: 'button', id: id, 'class': 'look-btn', popovertarget: 'cdbLook', 'aria-expanded': 'false', 'aria-label': 'Design options: colours and layout', 'data-design-options': '' }, [
+      el('span', { 'class': 'look-dot', 'aria-hidden': 'true' }), el('span', { 'class': 'look-word', text: 'Design' })
     ]);
   }
   function addButton() {
