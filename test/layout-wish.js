@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { followTabs } from './open-tab.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -97,7 +98,7 @@ try {
     const tag = `${w}x${h}`;
     const deep = DEEP.has(tag);
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' });
-    const p = await ctx.newPage();
+    const p = followTabs(await ctx.newPage());
     // Test data has no card pictures. Give most cards one (a local image; not names whose length divides by 3), so
     // tiles are checked both ways: with a picture (wrapped in its foil layer) and with the empty-picture box.
     await p.route('**/api/cards', async (route) => {
@@ -112,6 +113,7 @@ try {
     // corner: the box sits in the tile's top-right corner. under: picture-on-top tiles, where the box sits in the
     // tile's bottom-right corner, below the picture, so it covers neither the card's mana cost nor any words.
     const checkBoxes = async (label, scope, nameSel, { corner = true, under = false, min = 1 } = {}) => {
+      await p.openTabOf(scope);
       const list = (await boxes(p, scope, nameSel)).filter(b => !b.hidden);
       if (list.length < min) { fails.push(`${tag} ${label}: ${list.length} tick boxes, expected at least ${min}`); return list; }
       for (const b of list) {

@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { followTabs } from './open-tab.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -92,7 +93,7 @@ const browser = await chromium.launch();
 try {
   for (const [w, h] of SIZES) {
     const tag = `${w}x${h}`;
-    const p = await browser.newPage({ viewport: { width: w, height: h } });
+    const p = followTabs(await browser.newPage({ viewport: { width: w, height: h } }));
     p.on('pageerror', e => fails.push(`${tag}: script error: ${e.message}`));
     try {
       await p.goto(`http://localhost:${PORT}/`);
@@ -211,7 +212,7 @@ try {
         if (now !== '') fails.push(`${tag} theme: after a missing direction the picker shows "${now}", not all decks (what is on screen)`);
       }
       // EDHREC's commander page down (a fresh page, so nothing is cached): the block says so plainly, Compare still works.
-      const q = await browser.newPage({ viewport: { width: w, height: h } });
+      const q = followTabs(await browser.newPage({ viewport: { width: w, height: h } }));
       q.on('pageerror', e => fails.push(`${tag}: script error (EDHREC down): ${e.message}`));
       await q.route('**/api/played*', r => r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Could not reach EDHREC. Try again in a minute.' }) }));
       await q.goto(`http://localhost:${PORT}/`);

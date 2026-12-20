@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { followTabs } from './open-tab.js';
 import { EDHREC } from './fixtures.js';
 import { MOCK_PRICES } from './price-fixtures.js';
 import { cardKey } from '../public/js/combos.js';
@@ -112,7 +113,7 @@ try {
   for (const [w, h] of SIZES) {
     const tag = `${w}x${h}`;
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' });
-    const p = await ctx.newPage();
+    const p = followTabs(await ctx.newPage());
     const errors = [];
     p.on('pageerror', e => errors.push(e.message));
     p.on('dialog', d => { errors.push('a pop-up opened: ' + d.message()); d.dismiss(); });
@@ -325,7 +326,7 @@ try {
         await p.unroute('**/api/prices');
 
         // Another tab saves a deck: this one shows it without a reload.
-        const other = await ctx.newPage();
+        const other = followTabs(await ctx.newPage());
         await other.goto(BASE + '/', { waitUntil: 'networkidle' });
         await other.evaluate(() => {
           const s = JSON.parse(localStorage.getItem('cdb.decks'));
@@ -359,7 +360,7 @@ try {
   // The main steps again with reduced motion, at one phone and one laptop size.
   for (const [w, h] of [[375, 812], [1366, 768]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block', reducedMotion: 'reduce' });
-    const p = await ctx.newPage();
+    const p = followTabs(await ctx.newPage());
     try {
       await p.goto(BASE + '/', { waitUntil: 'networkidle' });
       await search(p, 'Krenko, Mob Boss');

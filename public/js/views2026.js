@@ -56,7 +56,8 @@ if (results) {
     // Brackets page: show the 1 to 5 comparison straight away instead of a lone button
     // Brackets and Build the core: show the result straight away instead of a lone button
     const auto = { brackets: ['crossGo', 'cross'], core: ['coreGo', 'coreOut'] }[id];
-    if (auto) { const go = document.getElementById(auto[0]), out = document.getElementById(auto[1]); if (go && out && (out.hidden || !out.children.length) && !go.disabled && !go.dataset.v26) { go.dataset.v26 = '1'; go.click(); } }
+    // (the "done once" mark must not be data-v26: the look hides every [data-v26] that is not the open page, which hid the button for good)
+    if (auto) { const go = document.getElementById(auto[0]), out = document.getElementById(auto[1]); if (go && out && (out.hidden || !out.children.length) && !go.disabled && !go.dataset.v26auto) { go.dataset.v26auto = '1'; go.click(); } }
     if (scroll) bar.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   const fromHash = (scroll) => {

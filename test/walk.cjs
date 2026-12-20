@@ -372,8 +372,9 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
     });
     await step('index cross', async () => {
       await openView('brackets');
-      // the Brackets tab runs the comparison by itself and hides its button; tap the button only where it shows
+      // the Brackets tab runs the comparison by itself; its button must still show, so a person can run it again
       if (await p.$eval('#crossGo', e => !!(e.offsetWidth || e.offsetHeight)).catch(() => false)) await p.click('#crossGo');
+      else wrong('index cross', 'the bracket button is gone', 'the "compare across brackets" button is hidden once the Brackets page has run it, so it cannot be run again');
       await p.waitForFunction(() => document.querySelector('table.cross') || document.querySelector('#crossStatus.error'), null, { timeout: 90000 });
       note(`[${tag}] cross status: "${await p.textContent('#crossStatus')}"`);
       if (await isError('#crossStatus')) wrong('index cross', 'the bracket comparison ended in an error', `the comparison across brackets ended in an error: "${(await p.textContent('#crossStatus')).slice(0, 120)}"`);
