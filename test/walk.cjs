@@ -267,6 +267,9 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       const localCombos = LOCAL && r.status() === 502 && /^\/api\/combos/.test(short); // a local build in Claude's cloud cannot reach Commander Spellbook
       if (expected) count.expected404++; else if (localCombos) count.localCombos++; else flag('http', short, tag, `${r.status()} ${short}`);
     });
+    // The 2026 look splits the deck results into tabs (Overview, Card by card, Brackets, Your deck...). Open the tab a step
+    // needs first; a build without tabs has no .v26-bar and this does nothing.
+    const openView = async (id) => { const t = await p.$(`.v26-bar a[data-view="${id}"]`); if (t) { await t.click(); await p.waitForTimeout(500); } };
     const shot = async (name, full = true) => { await p.waitForTimeout(700); await p.screenshot({ path: `${OUT}/${tag}-${name}.png`, fullPage: full }); count.pictures++; };
     const check = async (name) => {
       const r = await probe(p, w);
@@ -347,10 +350,12 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       note(`[${tag}] mbar: hidden=${await p.$eval('#mbar', e => e.hidden)} display=${await p.$eval('#mbar', e => getComputedStyle(e).display)} "${await p.textContent('#mbar')}"`);
     });
     await step('index open rows', async () => {
+      await openView('table');
       for (const k of ['Land', 'Removal', 'Game Changers']) await p.click(`#table tr.cat[data-key="${k}"]`);
       await shot('index-4-rows-open'); await check('index rows open');
     });
     await step('index compare', async () => {
+      await openView('yours');
       await p.fill('#mydeck', DECK);
       await p.click('#compare');
       await p.waitForFunction(() => /Compared|Not found|failed|Could not/i.test(document.querySelector('#compareStatus').textContent), null, { timeout: 60000 });
@@ -366,7 +371,9 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       note(`[${tag}] bracketNote: ${(await p.textContent('#bracketNote')).replace(/\s+/g, ' ')}`);
     });
     await step('index cross', async () => {
-      await p.click('#crossGo');
+      await openView('brackets');
+      // the Brackets tab runs the comparison by itself and hides its button; tap the button only where it shows
+      if (await p.$eval('#crossGo', e => !!(e.offsetWidth || e.offsetHeight)).catch(() => false)) await p.click('#crossGo');
       await p.waitForFunction(() => document.querySelector('table.cross') || document.querySelector('#crossStatus.error'), null, { timeout: 90000 });
       note(`[${tag}] cross status: "${await p.textContent('#crossStatus')}"`);
       if (await isError('#crossStatus')) wrong('index cross', 'the bracket comparison ended in an error', `the comparison across brackets ended in an error: "${(await p.textContent('#crossStatus')).slice(0, 120)}"`);
@@ -376,6 +383,7 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       note(`[${tag}] cross scrollbox: ${JSON.stringify(await p.$eval('#cross .scroll', e => ({ sw: e.scrollWidth, cw: e.clientWidth })))}`);
     });
     await step('index combos', async () => {
+      await openView('yours');
       await p.click('#combosGo');
       await p.waitForFunction(() => document.querySelector('#combosStatus').textContent && !document.querySelector('#combosGo').disabled, null, { timeout: 60000 });
       note(`[${tag}] combos status: "${await p.textContent('#combosStatus')}"`);
@@ -387,6 +395,7 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       note(`[${tag}] combo images: ${JSON.stringify(imgs)}`);
     });
     await step('index keyboard row', async () => {
+      await openView('table');
       const has = await p.$('#table tr.cat .rowbtn');
       if (!has) { note(`[${tag}] keyboard row: no row button on this build (rows are click-only)`); return; }
       const before = await p.$eval('#table tr.cat[data-key="Tutors"] .rowbtn', b => b.getAttribute('aria-expanded'));
@@ -395,6 +404,7 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       note(`[${tag}] keyboard row (Tutors, Space key): before=${before} after=${JSON.stringify(after)}`);
     });
     await step('index forge file', async () => {
+      await openView('yours');
       await p.fill('#mydeck', FORGE);
       await p.click('#compare');
       await p.waitForFunction(() => /Compared|Not found|failed|Could not/i.test(document.querySelector('#compareStatus').textContent) && !document.querySelector('#compare').disabled, null, { timeout: 90000 });
@@ -404,11 +414,13 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       if (!fn || await isError('#compareStatus')) wrong('index forge file', 'compare ended in an error', `compare of a Forge file did not give a count: "${fs2.slice(0, 120)}"`);
       else if (fn !== '39' || /Not found/i.test(fs2)) wrong('index forge file', 'a Forge file was read wrongly', `compare of a Forge file says "${fs2.slice(0, 100)}"; the file has 39 cards in the deck (plus 2 sideboard cards and the commander)`);
       note(`[${tag}] forge file totals row: ${(await p.$$eval('#table tbody tr', rs => rs.map(r => r.innerText.replace(/\s+/g, ' ').trim()).filter(t => /^Cards|^Unknown/.test(t)))).join(' | ')}`);
+      await openView('table');
       await p.$eval('#table', e => e.scrollIntoView());
       await shot('index-8-forge', false);
     });
     for (const [label, name] of [['minsc', 'Minsc & Boo, Timeless Heroes'], ['partners', 'Tymna the Weaver + Thrasios, Triton Hero']]) {
       await step('index ' + label, async () => {
+        await openView('yours');
         await p.fill('#mydeck', '');
         await p.fill('#commander', name);
         await p.selectOption('#bracket', '');
@@ -540,6 +552,10 @@ const timer = setTimeout(() => { note(`WALK STOPPED: over the time limit of ${LI
       await p.waitForSelector('.panel');
       await shot('tracker-3-table', false); await check('tracker table');
       note(`[${tag}] tracker table scrolls=${await p.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1)} panels=${JSON.stringify(await p.$$eval('.panel', ps => ps.map(e => { const r = e.getBoundingClientRect(); const n = e.querySelector('.num').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), 'num', Math.round(n.width), Math.round(n.height)]; })))}`);
+      // The life totals are white on the player's colour. A page-wide rule once wiped that colour (20 Dec 2026), leaving
+      // white numbers on the pale page: a panel with no fill of its own is a wrong result a player meets at once.
+      const unfilled = await p.$$eval('.panel', ps => ps.map((e, i) => { const cs = getComputedStyle(e); return cs.backgroundImage !== 'none' || !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(cs.backgroundColor) ? null : `player ${i + 1}`; }).filter(Boolean));
+      if (unfilled.length) wrong('tracker table', 'life totals cannot be read', `the player panels have no colour of their own (${unfilled.join(', ')}), so the white life totals sit on the pale page`);
       // taps
       const minus = p.locator('.panel[data-pi="0"] [data-act="minus"]');
       for (let i = 0; i < 5; i++) await minus.dispatchEvent('pointerdown'), await minus.dispatchEvent('pointerup');
