@@ -41,7 +41,8 @@ jobs:
   checks:
     name: Tests and layout checks
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 30: since the page bots open the 2026 look's deck tabs (20 Dec 2026) they check more and take longer
+    timeout-minutes: 30
     env:
       PLAYWRIGHT_VERSION: '1.63.0'
       # How long each part may run before it is stopped. Normal times: 3 s, 30 s, 45 s, a few seconds, and about 75 s for the wishlist bot.
@@ -52,7 +53,8 @@ jobs:
       BOT_LIMIT: 6m
       PAGES_LIMIT: 3m
       WISH_LIMIT: 3m
-      SWAPS_LIMIT: 6m
+      # The cut and add bot: about 6 min in a cloud session once it reaches the deck tabs (20 Dec 2026).
+      SWAPS_LIMIT: 9m
       # The deck plan bot: about 2 min 40 s in a cloud session (9 sizes, plus 4 extra runs at 2 sizes).
       PLAN_LIMIT: 6m
       # The finder's region switch and the tracker's player colours: a few seconds each (3 sizes).

@@ -295,6 +295,8 @@ try {
           .catch(() => fails.push(`${tag} a deck whose direction is gone at its bracket did not open at all decks with the note`));
         if (/edited since/.test(await p.textContent('#deckOpen'))) fails.push(`${tag} a direction EDHREC dropped marks the opened deck as edited`);
         await pickBracket('');
+        // an opened deck folds its list away; a person taps "Edit list" to change it
+        if (await p.isHidden('#mydeck') && await p.isVisible('#editList')) await p.click('#editList');
         await p.fill('#mydeck', '');
       }
 
