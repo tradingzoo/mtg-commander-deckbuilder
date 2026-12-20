@@ -41,7 +41,8 @@ jobs:
   checks:
     name: Tests and layout checks
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 30: since the page bots open the 2026 look's deck tabs (20 Dec 2026) they check more and take longer
+    timeout-minutes: 30
     env:
       PLAYWRIGHT_VERSION: '1.63.0'
       # How long each part may run before it is stopped. Normal times: 3 s, 30 s, 45 s, a few seconds, and about 75 s for the wishlist bot.
@@ -52,9 +53,12 @@ jobs:
       BOT_LIMIT: 6m
       PAGES_LIMIT: 3m
       WISH_LIMIT: 3m
-      SWAPS_LIMIT: 6m
+      # The cut and add bot: about 6 min in a cloud session once it reaches the deck tabs (20 Dec 2026).
+      SWAPS_LIMIT: 9m
       # The deck plan bot: about 2 min 40 s in a cloud session (9 sizes, plus 4 extra runs at 2 sizes).
       PLAN_LIMIT: 6m
+      # The finder's region switch and the tracker's player colours: a few seconds each (3 sizes).
+      SMALL_LIMIT: 2m
     steps:
       - name: Get the code
         id: code
@@ -176,6 +180,27 @@ jobs:
           # It must say it passed. Silence must not count as a pass.
           grep -q '^PLAN LAYOUT PASSED' test/out/plan.log
 
+      - name: Card finder region switch after a search, and tracker player colours (3 sizes each)
+        id: small
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          mkdir -p test/out
+          code=0
+          timeout -k 10s "$SMALL_LIMIT" npm run test:region 2>&1 | tee test/out/region.log || code=$?
+          if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+            echo "STOPPED: the region switch bot was still running after $SMALL_LIMIT" | tee -a test/out/region.log
+          fi
+          code2=0
+          timeout -k 10s "$SMALL_LIMIT" npm run test:tracker-colours 2>&1 | tee test/out/tracker-colours.log || code2=$?
+          if [ "$code2" = 124 ] || [ "$code2" = 137 ]; then
+            echo "STOPPED: the tracker colours bot was still running after $SMALL_LIMIT" | tee -a test/out/tracker-colours.log
+          fi
+          [ "$code" = 0 ] || exit "$code"
+          [ "$code2" = 0 ] || exit "$code2"
+          # Each must say it passed. Silence must not count as a pass.
+          grep -q '^REGION SWITCH PASSED' test/out/region.log
+          grep -q '^TRACKER COLOURS PASSED' test/out/tracker-colours.log
+
       - name: Say what happened, in plain words
         if: ${{ !cancelled() }}
         env:
@@ -188,6 +213,7 @@ jobs:
           WISH: ${{ steps.wish.outcome }}
           SWAPS: ${{ steps.swaps.outcome }}
           PLAN: ${{ steps.plan.outcome }}
+          SMALL: ${{ steps.small.outcome }}
         run: |
           set +e   # this step only reports. It must never change the result of the check.
           # Names of the failed tests, one per line. Node prints them as "not ok 12 - name" or "✖ name (1.2ms)",
@@ -198,8 +224,8 @@ jobs:
           stopped() { grep -m1 '^STOPPED: ' "$1" 2>/dev/null | sed 's/^STOPPED: //'; }
           # Three answers are possible: all passed; something the change answers for failed; or the check itself
           # could not do its work (GitHub or a download failed), which says nothing about the change.
-          if [ "$UNIT" = success ] && [ "$LAYOUT" = success ] && [ "$PAGES" = success ] && [ "$WISH" = success ] && [ "$SWAPS" = success ] && [ "$PLAN" = success ]; then verdict=passed
-          elif [ "$UNIT" = failure ] || [ "$LAYOUT" = failure ] || [ "$PAGES" = failure ] || [ "$WISH" = failure ] || [ "$SWAPS" = failure ] || [ "$PLAN" = failure ]; then verdict=failed
+          if [ "$UNIT" = success ] && [ "$LAYOUT" = success ] && [ "$PAGES" = success ] && [ "$WISH" = success ] && [ "$SWAPS" = success ] && [ "$PLAN" = success ] && [ "$SMALL" = success ]; then verdict=passed
+          elif [ "$UNIT" = failure ] || [ "$LAYOUT" = failure ] || [ "$PAGES" = failure ] || [ "$WISH" = failure ] || [ "$SWAPS" = failure ] || [ "$PLAN" = failure ] || [ "$SMALL" = failure ]; then verdict=failed
           else verdict=stuck; fi
           {
             if [ "$verdict" = passed ]; then
@@ -210,6 +236,7 @@ jobs:
               echo "- Wishlist bot: $(grep '^WISHLIST PASSED' test/out/wish.log | sed 's/^WISHLIST PASSED: //')."
               echo "- Cut and add bot: $(grep '^SWAPS LAYOUT PASSED' test/out/swaps.log | sed 's/^SWAPS LAYOUT PASSED: //')."
               echo "- Deck plan bot: $(grep '^PLAN LAYOUT PASSED' test/out/plan.log | sed 's/^PLAN LAYOUT PASSED: //')."
+              echo "- Card finder region switch and tracker player colours passed."
               if [ -f test/out/layout-first-try.log ]; then echo "- Note: the layout bot failed on its first try and passed on its second. That is a flaky check, worth a look."; fi
             else
               if [ "$verdict" = failed ]; then
@@ -318,6 +345,14 @@ jobs:
               else
                 echo "- The deck plan bot did not run."
               fi
+              if [ "$SMALL" = failure ]; then
+                echo "### The card finder region switch or the tracker player colours failed"
+                echo '```'; { failed_list 'REGION SWITCH' test/out/region.log; failed_list 'TRACKER COLOURS' test/out/tracker-colours.log; stopped test/out/region.log; stopped test/out/tracker-colours.log; } | sed -n '1,40p'; echo '```'
+              elif [ "$SMALL" = success ]; then
+                echo "- Card finder region switch and tracker player colours passed."
+              else
+                echo "- The card finder region switch and tracker colours bots did not run."
+              fi
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"   # tee: the same words also go into this step's log
           # The same, as notes on the run and on the pull request's Checks tab.
@@ -381,6 +416,9 @@ jobs:
             else
               echo "::error title=Deck plan bot failed::It stopped without its usual list of faults. See plan.log in the run's download."
             fi
+          fi
+          if [ "$SMALL" = failure ]; then
+            { failed_list 'REGION SWITCH' test/out/region.log; failed_list 'TRACKER COLOURS' test/out/tracker-colours.log; } | sed -n '1,8p' | while IFS= read -r line; do echo "::error title=Region switch or tracker colours failed::${line}"; done
           fi
           exit 0
 

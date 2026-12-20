@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { followTabs } from './open-tab.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright'); // CommonJS, so a global install is found too
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -86,11 +87,13 @@ try {
     // Reduced motion turns off the page's smooth scrolling, which made every click wait about 2 s for the page to settle.
     // The checks measure the page at rest, so they see the same layout; the bot then finishes well inside the
     // automatic check's 4-minute limit (about 1 min 40 s here, against 4 min 20 s before).
-    const p = await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
+    const p = followTabs(await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }));
     p.on('pageerror', e => fails.push(`${tag}: script error: ${e.message}`));
+    // After a search the phone layout folds Bracket and Budget away until the name box is tapped, as a person would.
+    const pickBracket = async (v) => { if (await p.isHidden('#bracket')) await p.click('#commander'); await p.selectOption('#bracket', v); };
     try {
       // The plain website look (?app=0) keeps zac's light-mode rule: light header, footer and search form, dark hero text.
-      const web = await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
+      const web = followTabs(await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }));
       await web.goto(`http://localhost:${PORT}/?app=0`);
       const dk = await dark(web, ['header.top', 'footer', 'form.quick']);
       if (dk.length) fails.push(`${tag} website look dark where light mode wants light: ${dk.join(', ')}`);
@@ -203,6 +206,8 @@ try {
       if (await p.$eval(`#gemsList button.gpick[data-gem="${gem}"]`, b => b.getAttribute('aria-pressed')) !== 'true') fails.push(`${tag} gem pick button did not press`);
       if (!JSON.parse(await p.evaluate(() => localStorage.getItem('cdb.gems.krenko-mob-boss')) || '[]').includes(gem)) fails.push(`${tag} gem pick not kept`);
       if (!/1 gem you picked/.test(await p.textContent('#coreLede'))) fails.push(`${tag} core lede does not count the gem`);
+      // Opening the Build the core page builds it once by itself; its button must stay, so changed picks can be built again.
+      if (await p.isHidden('#coreGo')) fails.push(`${tag} the "Build the core" button is gone once the page has built the core, so changed picks cannot be built again`);
       await p.click('#coreGo');
       await p.waitForFunction(() => /^Built/.test(document.querySelector('#coreStatus').textContent) || document.querySelector('#coreStatus').classList.contains('error'), null, { timeout: 15000 })
         .catch(() => fails.push(`${tag} the core did not build`));
@@ -252,11 +257,11 @@ try {
       if (await p.isHidden('#coreStale')) fails.push(`${tag} changing a pick did not mark the core stale`);
       }
       // A direction kept while the bracket changes, where EDHREC has none: the page falls back to all decks and says so.
-      await p.selectOption('#bracket', 'core');
+      await pickBracket('core');
       await p.click('#go');
       await p.waitForFunction(() => /no Goblins decks for this commander at these filters/.test(document.querySelector('#dirStatus').textContent) && document.querySelector('.chip[data-theme=""]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5000 })
         .catch(() => fails.push(`${tag} a direction missing at the new bracket did not fall back to all decks with a note`));
-      await p.selectOption('#bracket', '');
+      await pickBracket('');
       await p.click('#go');
       await p.waitForSelector('#dirChips .chip[data-theme="burn"]', { timeout: 5000 });
       await p.click('#dirChips .chip[data-theme="burn"]');
@@ -289,7 +294,9 @@ try {
         await p.waitForFunction(() => /Krenko core goblins/.test(document.querySelector('#deckOpen').textContent) && !document.querySelector('#go').disabled && /no Goblins decks/.test(document.querySelector('#dirStatus').textContent), null, { timeout: 8000 })
           .catch(() => fails.push(`${tag} a deck whose direction is gone at its bracket did not open at all decks with the note`));
         if (/edited since/.test(await p.textContent('#deckOpen'))) fails.push(`${tag} a direction EDHREC dropped marks the opened deck as edited`);
-        await p.selectOption('#bracket', '');
+        await pickBracket('');
+        // an opened deck folds its list away; a person taps "Edit list" to change it
+        if (await p.isHidden('#mydeck') && await p.isVisible('#editList')) await p.click('#editList');
         await p.fill('#mydeck', '');
       }
 
@@ -297,7 +304,7 @@ try {
       await p.click('#go');
       await p.waitForSelector('#results:not([hidden])', { timeout: 5000 });
       if (w >= 800 && !(await p.locator('nav.links').isVisible())) fails.push(`${tag} header section links missing after a search`);
-      const overlap = await p.evaluate(() => { const b = document.querySelector('header.top .brand').getBoundingClientRect(); const n = document.querySelector('nav.links'); if (!n.offsetParent) return 0; const r = n.getBoundingClientRect(); const pill = document.querySelector('.hdr-pill').getBoundingClientRect(); return Math.max(b.right - r.left, r.right - pill.left, 0); });
+      const overlap = await p.evaluate(() => { const b = document.querySelector('header.top .brand').getBoundingClientRect(); const n = document.querySelector('nav.links'); if (!n || !n.offsetParent) return 0; const r = n.getBoundingClientRect(); const pill = document.querySelector('.hdr-pill').getBoundingClientRect(); return Math.max(b.right - r.left, r.right - pill.left, 0); });
       if (overlap > 0) fails.push(`${tag} header words overlap by ${Math.round(overlap)} px`);
       const navTaps = await smallTaps(p, 'header.top a');
       // In the app look the phone bar steps aside while the search form is on screen; check it where it shows, down in the
@@ -384,7 +391,7 @@ try {
       // The reason is EDHREC's own (api/edhrec.js): no average deck "with those filters".
       if (!errShown || !/EDHREC has no average deck for .* with those filters/.test(topMsg || '')) fails.push(`${tag} a failed average load lost its reason (error shown: ${errShown}): "${topMsg}"`);
       // a. An Archidekt link in the box for another commander: the partners' average loads, then Compare runs.
-      await p.selectOption('#bracket', '');   // the mock data has the partners' average for all decks only
+      await pickBracket('');   // the mock data has the partners' average for all decks only
       await p.fill('#deckLink', 'https://archidekt.com/decks/1727139/tnt');
       await p.click('#deckLinkGo');
       await p.waitForFunction(() => /^Compared 98 cards/.test(document.querySelector('#compareStatus').textContent), null, { timeout: 8000 }).catch(() => {});
@@ -534,7 +541,7 @@ try {
       const tlc = await lowContrast(p, ['.center', '.who .nm']);
       if (tlc.length) fails.push(`${tag} tracker text hard to read in the app look (under 4.5:1): ${tlc.join(', ')}`);
       { // the plain website look keeps the light tracker
-        const web = await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
+        const web = followTabs(await browser.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }));
         await web.goto(`http://localhost:${PORT}/tracker.html?app=0`);
         await web.evaluate(() => localStorage.clear()); await web.reload();
         await web.click('#start'); await web.waitForSelector('.panel');

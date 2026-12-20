@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { followTabs } from './open-tab.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -67,7 +68,7 @@ const browser = await chromium.launch();
 try {
   for (const [w, h] of SIZES) {
     const tag = `${w}x${h}`;
-    const p = await browser.newPage({ viewport: { width: w, height: h } });
+    const p = followTabs(await browser.newPage({ viewport: { width: w, height: h } }));
     p.on('pageerror', e => fails.push(`${tag}: script error: ${e.message}`));
     const themed = [];
     p.on('request', r => { if (/\/api\/edhrec\?.*theme=/.test(r.url())) themed.push(r.url()); });
@@ -154,7 +155,7 @@ try {
 
     if (w === 375 || w === 1366) {
       // A list with no clear direction stays on all decks, and the plan says why.
-      const q = await browser.newPage({ viewport: { width: w, height: h } });
+      const q = followTabs(await browser.newPage({ viewport: { width: w, height: h } }));
       q.on('pageerror', e => fails.push(`${tag} plain: script error: ${e.message}`));
       try {
         await q.goto(`http://localhost:${PORT}/`);
@@ -168,7 +169,7 @@ try {
       await q.close();
 
       // EDHREC fails for the direction: the plan says so and is made against all decks.
-      const f = await browser.newPage({ viewport: { width: w, height: h } });
+      const f = followTabs(await browser.newPage({ viewport: { width: w, height: h } }));
       f.on('pageerror', e => fails.push(`${tag} down: script error: ${e.message}`));
       await f.route('**/api/edhrec?*theme=*', r => r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Could not reach EDHREC. Try again in a minute.' }) }));
       try {
@@ -183,7 +184,7 @@ try {
       await f.close();
 
       // "Compare against all decks instead" goes back to all decks, says the list leans on Goblins, and a new import keeps all decks.
-      const g = await browser.newPage({ viewport: { width: w, height: h } });
+      const g = followTabs(await browser.newPage({ viewport: { width: w, height: h } }));
       g.on('pageerror', e => fails.push(`${tag} back: script error: ${e.message}`));
       try {
         await g.goto(`http://localhost:${PORT}/`);

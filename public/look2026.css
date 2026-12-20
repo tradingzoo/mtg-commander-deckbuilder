@@ -68,6 +68,9 @@ html:has(#results:not([hidden])) .hero .hero-copy,
 html:has(#results:not([hidden])) .hero .fan, html:has(#results:not([hidden])) .hero .stage,
 html:has(#results:not([hidden])) .hero [class*="fan"], html:has(#results:not([hidden])) .hero figure,
 html:has(#results:not([hidden])) .hero .dk-saved, html:has(#results:not([hidden])) .hero .hero-cards { display: none !important; }
+/* card finder: keep the Thailand / Brisbane switch after a search (it sits in .hero-copy); the rest of the intro stays hidden */
+html:has(#results:not([hidden])) .hero-finder .hero-copy { display: block !important; }
+html:has(#results:not([hidden])) .hero-finder .hero-copy > :not(.rswitch) { display: none !important; }
 html:has(#results:not([hidden])) .hero .wrap { display: block; }
 html:has(#results:not([hidden])) .hero form.quick { box-shadow: none; padding: .55rem .7rem; }
 
@@ -234,6 +237,9 @@ html:not([data-view="overview"]) .v26-head #cmdr .wish-mark { left: 66px; }
   html:has(#results:not([hidden])) .hero form.quick .btn { grid-column: 2 !important; min-height: 48px; padding-inline: 1rem; }
   html:has(#results:not([hidden])) .hero form.quick label:not(.wide) { display: none; }
   html:has(#results:not([hidden])) .hero form.quick:focus-within label:not(.wide) { display: flex; }
+  /* Bracket and Budget open below the Search button, not above it: pressing Search gives the form focus and opened
+     them above, which pushed the button away from the finger, so the search never ran */
+  html:has(#results:not([hidden])) .hero form.quick label:not(.wide) { order: 2; }
 }
 #results[hidden] { display: none !important; }
 .hero h1 { max-width: 14ch; }
@@ -299,7 +305,8 @@ html:has(#results:not([hidden])) .hdr-page { display: none; }
 .hero .eyebrow, .hero .eyebrow * { font-size: .8rem !important; }
 main .card, main > section > .wrap { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 main .card { border: 0; border-top: 1px solid var(--g-line); border-radius: 0; }
-main section:not(.hero):not(.v26-head) { background: transparent; }
+/* the game tracker's player panels are <section class="panel"> filled with the player's colour: keep it (white life totals) */
+main section:not(.hero):not(.v26-head):not(.panel) { background: transparent; }
 header.top .brand { font-size: 1.45rem; }
 
 /* ---------- Wishlist page fixes ---------- */
@@ -691,6 +698,10 @@ li.s26 { border-top-color: var(--g-bottle) !important; }
   body:has(#results:not([hidden])) .hero.hero-finder > .wrap { grid-template-columns: minmax(0, 1fr) !important; padding-block: 1.2rem 1.4rem !important; }
   body:has(#results:not([hidden])) .hero.hero-finder > .wrap > form { grid-column: 1 !important; grid-row: 1 !important; max-width: 48rem; }
   body:has(#results:not([hidden])) .hero.hero-finder > .wrap > #status { grid-column: 1 !important; grid-row: 2 !important; }
+  /* the card finder keeps its Thailand / Brisbane switch after a search: on its own row above the search, not under it */
+  body:has(#results:not([hidden])) .hero.hero-finder > .wrap > .hero-copy { grid-column: 1 !important; grid-row: 1 !important; }
+  body:has(#results:not([hidden])) .hero.hero-finder:has(> .wrap > .hero-copy .rswitch) > .wrap > form { grid-row: 2 !important; }
+  body:has(#results:not([hidden])) .hero.hero-finder:has(> .wrap > .hero-copy .rswitch) > .wrap > #status { grid-row: 3 !important; }
 }
 @media (min-width: 1200px) {
   body:has(#find) #results > section:first-child, body:has(#find) #results > section:first-child * { min-width: 0; }

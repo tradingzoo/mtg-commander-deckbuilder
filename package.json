@@ -14,7 +14,9 @@
     "test:decks": "node test/layout-decks.js",
     "test:pages": "node test/pages.cjs",
     "walk": "node test/walk.cjs",
-    "test:wish": "node test/layout-wish.js"
+    "test:wish": "node test/layout-wish.js",
+    "test:region": "node test/region-switch.js",
+    "test:tracker-colours": "node test/tracker-colours.js"
   },
   "engines": {
     "node": ">=18"
