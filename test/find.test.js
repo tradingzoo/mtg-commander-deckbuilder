@@ -198,7 +198,12 @@ test('/api/find?region=au: Brisbane stores in AUD, MTG Mate as a link, Thai stor
   assert.equal(r.body.region, 'au');
   assert.equal(r.body.currency, 'AUD');
   assert.deepEqual(r.body.stores.map(s => [s.id, s.inStock, s.cheapest]),
-    [['goodgames', true, 2], ['playmantis', true, 2.8], ['raptor', true, 3], ['gameology', true, 6.95], ['wonderland', false, null], ['mtgmate', false, null]]);
+    [['goodgames', true, 2], ['playmantis', true, 2.8], ['raptor', true, 3], ['gameology', true, 6.95], ['wonderland', false, null], ['mtgmate', false, null], ['target', false, null]]);
+  // Target: a link to its Magic products, with a note that it sells packs and tins, not single cards.
+  const tgt = r.body.stores.find(s => s.id === 'target');
+  assert.deepEqual([tgt.linkOnly, tgt.noSingles, tgt.searchUrl], [true, true, 'https://www.target.com.au/search?text=magic%20the%20gathering']);
+  assert.match(tgt.note, /packs and tins, not single cards/);
+  assert.equal(r.body.stores.find(s => s.id === 'mtgmate').note, undefined, 'MTG Mate keeps the usual words');
   // Gameology: the in-stock foil (found by the search page asked for in-stock products, its title starting "FOIL"),
   // in Australian dollars (asked with country=AU; the mock answers a US server in US dollars otherwise).
   const go = r.body.stores.find(s => s.id === 'gameology');

@@ -416,7 +416,7 @@ export function pickCopies(find, printings = [], { maxAlts = 6 } = {}) {
     unread: [...unread],
     checked: stores.filter(s => !s.linkOnly && s.ok).length,
     failed: stores.filter(s => !s.linkOnly && !s.ok).map(s => s.name),
-    linkOnly: stores.filter(s => s.linkOnly).map(s => ({ name: s.name, url: s.searchUrl })),
+    linkOnly: stores.filter(s => s.linkOnly && !s.noSingles).map(s => ({ name: s.name, url: s.searchUrl })),
   };
 }
 

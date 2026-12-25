@@ -183,10 +183,18 @@ export function parsePower9(json, cardName, base = 'https://power9cardstore.com'
     });
 }
 
+// The search also finds other cards with the name inside theirs ("Sol Ring" finds Solemn Offering), so up to
+// POWER9_PAGES pages of 100 are read.
+export const POWER9_PAGES = 3;
 async function power9(cardName) {
   const base = 'https://power9cardstore.com';
-  const json = await get(`${base}/api/stock?grouped=true&withPrices=true&gameId=mtg&limit=100&search=${encodeURIComponent(cardName)}`, 'application/json');
-  return { listings: parsePower9(json, cardName, base), searchUrl: `${base}/shop?search=${encodeURIComponent(cardName)}` };
+  const listings = [];
+  for (let page = 1; page <= POWER9_PAGES; page++) {
+    const json = await get(`${base}/api/stock?grouped=true&withPrices=true&gameId=mtg&limit=100&page=${page}&search=${encodeURIComponent(cardName)}`, 'application/json');
+    listings.push(...parsePower9(json, cardName, base));
+    if (page >= (Number(json?.pagination?.totalPages) || 1)) break;
+  }
+  return { listings, searchUrl: `${base}/shop?search=${encodeURIComponent(cardName)}` };
 }
 
 // ---------- Yannick The Gathering (server-rendered search page) ----------
@@ -365,7 +373,7 @@ export function codedTitle(title, front) {
   const m = String(title).match(CODED_TITLE);
   if (!m || m.index < front.length) return null;
   // "Commander Masters (Borderless)": a look in the set name goes with the name.
-  const setName = m[3].replace(/\s*\(([^)]*)\)/g, '').trim();
+  const setName = m[3].replace(/\s*\(([^)]*)\)/g, '').replace(/[\s:]+$/, '').trim();
   const looks = [title.slice(front.length, m.index), ...[...m[3].matchAll(/\(([^)]*)\)/g)].map(x => x[1])]
     .map(x => x.replace(/\(\d{1,4}\)/g, ' ').replace(/[()]/g, ' ').replace(/^[\s\-–—|:,]+|[\s\-–—|:,]+$/g, '').replace(/\s+/g, ' ').trim())
     .filter(Boolean);
@@ -387,7 +395,9 @@ export function parseAuProduct(prod, base, cardName) {
   // Raptor writes the condition at the end of the title ("... NM/M"); kept apart for the Deals page.
   const cond = (title.match(/\s(NM\/M|NM|LP|MP|HP)$/i) || [])[1] || '';
   const lead = (raw.match(FINISH_FIRST) || [''])[0].trim();
-  const printing = printingTag(prod) || (lead ? (/etched/i.test(lead) ? 'Etched Foil' : 'Foil') : '');
+  // "FOIL Arcane Signet (Foil Etched) (SLD-589)" is tagged Printing_Foil but is the etched printing.
+  const tagged = printingTag(prod) || (lead ? (/etched/i.test(lead) ? 'Etched Foil' : 'Foil') : '');
+  const printing = tagged && tagged !== 'Non-foil' && /\betched\b/i.test(title) ? 'Etched Foil' : tagged;
   const rows = (prod?.variants || []).map(v => {
     const vt = String(v.title || v.public_title || '');
     return {
@@ -466,6 +476,12 @@ export const STORES_AU = [
     search: (n) => `https://www.gameology.com.au/search?q=${encodeURIComponent(n)}` },
   linkOnly({ id: 'mtgmate', name: 'MTG Mate', site: 'mtgmate.com.au', area: 'Banyo, Brisbane · ships',
     search: (n) => `https://www.mtgmate.com.au/cards/search?q=${encodeURIComponent(n)}` }),
+  // Target sells Magic packs and tins, not single cards, and its site sends automated checks to a bot wall (Kasada),
+  // so the Cards page shows it as a link to its Magic products with a note saying so. noSingles keeps it off the
+  // Deals page's singles and the wishlist, which look for single cards.
+  linkOnly({ id: 'target', name: 'Target', site: 'target.com.au', area: 'Stores across Brisbane · online', noSingles: true,
+    note: 'Target sells Magic packs and tins, not single cards, and its site blocks automatic checks. Tap below to see its Magic products.',
+    search: () => 'https://www.target.com.au/search?text=magic%20the%20gathering' }),
 ];
 
 export const REGIONS = {
@@ -502,7 +518,7 @@ export function sortListings(list) {
 export async function checkStore(store, cardName, opts = {}) {
   if (store.linkOnly) {
     return { id: store.id, name: store.name, site: store.site, area: store.area, ok: true, linkOnly: true, inStock: false, cheapest: null,
-      outOfStockCount: 0, searchUrl: store.search(cardName), listings: [] };
+      outOfStockCount: 0, searchUrl: store.search(cardName), listings: [], ...(store.note ? { note: store.note } : {}), ...(store.noSingles ? { noSingles: true } : {}) };
   }
   try {
     const r = await store.run(cardName, opts);

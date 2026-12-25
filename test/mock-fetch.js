@@ -151,7 +151,8 @@ export function installMockFetch() {
     if (page && SHOPIFY.test(u.hostname)) {
       if (mockStores.shopifyPagesRefused) return new Response('refused', { status: 430 });
       const n = Number(u.searchParams.get('page') || 1);
-      const list = MOCK_COLLECTIONS()[`${u.hostname}/${page[1]}`];
+      let list = MOCK_COLLECTIONS()[`${u.hostname}/${page[1]}`];
+      if (list && u.hostname === 'www.gameology.com.au') list = gameologyPrices(list, u);
       // Two products a page, so the reader has to turn pages; "in stock only" when the filter is asked for.
       const all = (list?.products || []).filter(p => u.searchParams.get('filter.v.availability') !== '1' || (p.variants || []).some(v => v.available));
       return html(shopifyMetaPage(all.slice((n - 1) * 2, n * 2)));

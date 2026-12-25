@@ -250,7 +250,8 @@ export const tidySet = (s) => String(s || '').replace(/\((0*)(\d+[a-z]?)\)\s+(\2
 export const round = (n, region) => (region === 'au' ? Math.round(n * 100) / 100 : Math.round(n));
 
 export async function singlesBatch(names, { region = 'th', fx = {}, day = today() } = {}) {
-  const { stores } = REGIONS[region];
+  // Shops with no single cards (Target) are not part of the singles list.
+  const stores = REGIONS[region].stores.filter(s => !s.noSingles);
   const rate = region === 'au' ? fx.usdToAud : fx.usdToThb;
   let prints = new Map(), printsOk = true;
   try { prints = await printsForBatch(names); } catch { printsOk = false; }

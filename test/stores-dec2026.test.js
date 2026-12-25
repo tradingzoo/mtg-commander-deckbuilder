@@ -2,8 +2,10 @@
 // (Melbourne, ships) joined the Australian list, and Target joined the Australian Sealed list as a link (bot wall).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePower9, codedTitle, auTitle, auSearchHandles, parseAuProduct, isMtgSingle, STORES, STORES_AU, AU_MARKET } from '../api/_stores.js';
-import { parsePower9Sealed, SEALED_STORES, SEALED_STORES_AU } from '../api/_sealed.js';
+import { parsePower9, codedTitle, auTitle, auSearchHandles, parseAuProduct, isMtgSingle, checkStore, clearPace, STORES, STORES_AU, AU_MARKET, POWER9_PAGES } from '../api/_stores.js';
+import { parsePower9Sealed, SEALED_STORES, SEALED_STORES_AU, SEALED_PACE, clearMemo, clearLastGood } from '../api/_sealed.js';
+import { installMockFetch, mockStores } from './mock-fetch.js';
+import { pickCopies } from '../public/js/wishlist-core.js';
 import { matchPrint } from '../api/_singles.js';
 import { POWER9_STOCK_GIMLI, GAMEOLOGY_SUGGEST, GAMEOLOGY_SEARCH_HTML, GAMEOLOGY_PRODUCTS } from './store-fixtures.js';
 import { POWER9_STOCK_SEALED } from './sealed-fixtures.js';
@@ -93,14 +95,61 @@ test('Gameology products: finish from the title or its Printing tag, set and num
   assert.deepEqual([matchPrint(foil, GIMLI_SINGLES_PRINTS).usd, matchPrint(foil, GIMLI_SINGLES_PRINTS).foil], [5, 'foil']);
 });
 
-test('Australian list: Gameology on Cards and Sealed, Target a Sealed link only, prices asked in Australian dollars', () => {
+test('Australian list: Gameology on Cards and Sealed, Target a link on both, prices asked in Australian dollars', () => {
   const go = STORES_AU.find(s => s.id === 'gameology');
   assert.equal(go.area, 'Melbourne · ships to Brisbane');
   assert.equal(go.search('Sol Ring'), 'https://www.gameology.com.au/search?q=Sol%20Ring');
-  assert.ok(!STORES_AU.some(s => s.id === 'target'), 'Target sells no singles');
+  const tc = STORES_AU.find(s => s.id === 'target');
+  assert.deepEqual([tc.linkOnly, tc.noSingles, tc.run], [true, true, null], 'on Cards as a link only: no singles, bot wall');
   const target = SEALED_STORES_AU.find(s => s.id === 'target');
   assert.equal(target.linkOnly, true);
   assert.equal(target.run, undefined);
   assert.equal(SEALED_STORES_AU.find(s => s.id === 'gameology').page, 'https://www.gameology.com.au/collections/magic-tcg');
   assert.equal(AU_MARKET, 'country=AU');
+});
+
+test('Gameology: an etched foil reads as etched; a set name ending in a colon loses it', () => {
+  const etched = { title: 'FOIL Arcane Signet (589) (Foil Etched) (SLD-589) - Secret Lair Drop Series - Magic The Gathering', handle: 'e', type: 'Single Cards',
+    tags: ['Printing_Foil', 'Single Cards'], variants: [{ title: 'Default Title', price: 4895, available: true }] };
+  const [row] = parseAuProduct(etched, 'https://www.gameology.com.au', 'Arcane Signet');
+  assert.deepEqual([row.name, row.set, row.finish], ['Arcane Signet (Foil Etched)', 'Secret Lair Drop Series #589', 'Etched Foil']);
+  assert.equal(codedTitle('Sol Ring (VOC-070) - Crimson Vow Commander: - Magic The Gathering', 'Sol Ring').set, 'Crimson Vow Commander #70');
+});
+
+test('Gameology sealed: the web-page reading (used when the product list is refused) also asks for Australian dollars', async () => {
+  installMockFetch();
+  Object.assign(mockStores, { shopifyListRefused: true, shopifyPagesRefused: false, listBusy: false, extraCollections: {} });
+  SEALED_PACE.gapMs = 0; clearMemo(); clearLastGood(); clearPace();
+  try {
+    const items = await SEALED_STORES_AU.find(s => s.id === 'gameology').run({});
+    assert.equal(items.via, 'pages');
+    assert.deepEqual(items.map(i => [i.title, i.price]), [['Magic Nauctis the Sunken Realm Collector Booster Box', 579.95]]);
+  } finally { mockStores.shopifyListRefused = false; }
+});
+
+test('Power9 singles: reads more pages when the search has more than 100 hits, up to POWER9_PAGES', async () => {
+  installMockFetch();
+  const before = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    const u = new URL(String(url));
+    if (u.hostname !== 'power9cardstore.com') return before(url, init);
+    const page = Number(u.searchParams.get('page'));
+    asked.push(page);
+    const item = { ...POWER9_STOCK_GIMLI.items[0], id: `p${page}`, collectorNumber: String(100 + page) };
+    return new Response(JSON.stringify({ items: [item], pagination: { page, limit: 100, totalItems: 900, totalPages: 9 } }), { status: 200 });
+  };
+  try {
+    const r = await checkStore(STORES.find(s => s.id === 'power9'), CARD);
+    assert.deepEqual(asked, Array.from({ length: POWER9_PAGES }, (_, i) => i + 1));
+    assert.equal(r.listings.length, POWER9_PAGES);
+  } finally { globalThis.fetch = before; }
+});
+
+test('Target is left out of the wishlist\'s "check these too" links (it sells no single cards); MTG Mate stays', () => {
+  const s = pickCopies({ card: { name: CARD }, stores: [
+    { id: 'mtgmate', name: 'MTG Mate', ok: true, linkOnly: true, searchUrl: 'https://www.mtgmate.com.au/cards/search?q=x', listings: [] },
+    { id: 'target', name: 'Target', ok: true, linkOnly: true, noSingles: true, searchUrl: 'https://www.target.com.au/search?text=magic', listings: [] },
+  ] });
+  assert.deepEqual(s.linkOnly.map(x => x.name), ['MTG Mate']);
 });
