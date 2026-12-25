@@ -139,3 +139,38 @@ export const WONDERLAND_SUGGEST = { resources: { results: { products: [
 ] } } };
 export const WONDERLAND_FF_PRODUCT = { title: 'Gimli of the Glittering Caves 3-001H (Opus III)', handle: 'gimli-ff-opus-3', url: '/products/gimli-ff-opus-3',
   type: 'Final Fantasy TCG', vendor: 'Wonderland Games', tags: ['Location: Gold Coast'], variants: [{ title: 'NM', price: 50, available: true }] };
+
+// Power9's own shop app (since Dec 2026): GET /api/stock?grouped=true&withPrices=true&search=… — the shape seen for
+// "Sol Ring" on 25 Dec 2026, trimmed. Only stock on the shelf is listed. Gimli's Axe shows the name check at work.
+const p9item = (o) => ({ _id: o.id, id: o.id, gameId: 'mtg', productType: 'single', sku: `${o.setCode}-${o.collectorNumber}`, scryfallId: o.scryfallId,
+  setCode: o.setCode, cardName: o.cardName, variant: '', set: o.setName, setName: o.setName, collectorNumber: o.collectorNumber, condition: 'NM',
+  foil: !!o.foil, totalAvailable: o.qty, availableQty: o.qty, stockIds: [{ id: o.id, availableQty: o.qty, condition: 'NM' }], stockConditions: ['NM'],
+  priceUSD: o.priceTHB / 30, priceTHB: o.priceTHB, exchangeRate: 30, prices: { NM: o.priceTHB }, variation: o.variation || '' });
+export const POWER9_STOCK_GIMLI = { items: [
+  p9item({ id: 'a1', cardName: 'Gimli of the Glittering Caves', setCode: 'LTC', setName: 'Tales of Middle-earth Commander', collectorNumber: '115',
+    scryfallId: '880ffa23-ed71-4f39-aa66-0953a1f20fe9', priceTHB: 95, qty: 2 }),
+  p9item({ id: 'a2', cardName: 'Gimli of the Glittering Caves', setCode: 'LTC', setName: 'Tales of Middle-earth Commander', collectorNumber: '115',
+    scryfallId: '880ffa23-ed71-4f39-aa66-0953a1f20fe9', priceTHB: 240, qty: 1, foil: true, variation: '0115 - Traditional Foil' }),
+  p9item({ id: 'a3', cardName: "Gimli's Axe", setCode: 'LTR', setName: 'The Lord of the Rings: Tales of Middle-earth', collectorNumber: '129', priceTHB: 15, qty: 4 }),
+], pagination: { page: 1, limit: 100, totalItems: 3, totalPages: 1 } };
+
+// Gameology (gameology.com.au, Shopify, Melbourne): titles carry "(SET-NUMBER) - Set name - Magic The Gathering", foils
+// start with "FOIL ", the finish is a "Printing_…" tag. Shapes seen on 25 Dec 2026. Without country=AU the shop
+// prices in US dollars for a request from the US (Vercel), so the mock answers like that too.
+export const GAMEOLOGY_SUGGEST = { resources: { results: { products: [
+  { title: 'Gimli of the Glittering Caves (LTC-115) - Tales of Middle-earth Commander - Magic The Gathering', available: false,
+    handle: 'gimli-of-the-glittering-caves-ltc-115-tales-of-middle-earth-commander', url: '/products/gimli-of-the-glittering-caves-ltc-115-tales-of-middle-earth-commander' },
+  { title: "Gimli's Axe (LTR-129) - The Lord of the Rings: Tales of Middle-earth - Magic The Gathering", available: true,
+    handle: 'gimlis-axe-ltr-129-the-lord-of-the-rings-tales-of-middle-earth', url: '/products/gimlis-axe-ltr-129-the-lord-of-the-rings-tales-of-middle-earth' },
+] } } };
+// The search page asked for in-stock products only: the foil.
+export const GAMEOLOGY_SEARCH_HTML = '<div class="grid"><a href="/products/foil-gimli-of-the-glittering-caves-ltc-115-tales-of-middle-earth-commander">FOIL Gimli</a></div>';
+const goProduct = (title, handle, aud, available, printing) => ({ title, handle, url: `/products/${handle}`, type: 'Single Cards', vendor: 'Wizards of the Coast',
+  tags: [`Printing_${printing}`, 'Single Card Game: MTG TCG', 'Single Cards'], variants: [{ title: 'Default Title', price: Math.round(aud * 100), available }] });
+export const GAMEOLOGY_PRODUCTS = [
+  goProduct('Gimli of the Glittering Caves (LTC-115) - Tales of Middle-earth Commander - Magic The Gathering',
+    'gimli-of-the-glittering-caves-ltc-115-tales-of-middle-earth-commander', 2.95, false, 'Non-Foil'),
+  goProduct('FOIL Gimli of the Glittering Caves (LTC-115) - Tales of Middle-earth Commander - Magic The Gathering',
+    'foil-gimli-of-the-glittering-caves-ltc-115-tales-of-middle-earth-commander', 6.95, true, 'Foil'),
+];
+export const GAMEOLOGY_USD_RATE = 0.74; // what the shop's US-dollar prices were, about, against its own A$

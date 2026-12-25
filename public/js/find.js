@@ -47,8 +47,8 @@ function storeHtml(s, cur) {
   if (s.linkOnly) {
     return `<div class="card store">
     <div class="store-top"><h3>${esc(s.name)}${s.area ? `<small class="area">${esc(s.area)}</small>` : ''}</h3><span class="tag link">Check their site</span></div>
-    <p class="note">This store blocks automatic stock checks, so tap below to search it yourself.</p>
-    <a class="note" href="${esc(safeUrl(s.searchUrl))}" target="_blank" rel="noopener">Search ${esc(s.site)}</a>
+    <p class="note">${esc(s.note || 'This store blocks automatic stock checks, so tap below to search it yourself.')}</p>
+    <a class="note" href="${esc(safeUrl(s.searchUrl))}" target="_blank" rel="noopener">${s.note ? 'Open' : 'Search'} ${esc(s.site)}</a>
   </div>`;
   }
   const tag = !s.ok ? '<span class="tag err">Couldn\'t check</span>'

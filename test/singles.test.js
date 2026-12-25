@@ -178,6 +178,9 @@ test('GET /api/singles (Brisbane): Australian dollars, Good Games / Raptor / Pla
   assert.equal(at('playmantis', 2.8).ref.name, 'Tales of Middle-earth Commander #115', 'matched by its Scryfall id tag');
   const mate = r.body.stores.find(s => s.id === 'mtgmate');
   assert.deepEqual([mate.linkOnly, mate.searched], [true, 0], 'never fetched');
+  assert.ok(!r.body.stores.some(s => s.id === 'target'), 'Target sells no single cards: not on the singles list');
+  // Gameology's in-stock foil Gimli (A$6.95 vs US$5.00 x 1.5 = A$7.50) is matched to its printing and finish.
+  assert.equal(at('gameology', 6.95).ref.name, 'Tales of Middle-earth Commander #115 (foil)');
 });
 
 test('GET /api/singles: past the last batch is a 404; Scryfall down is said, not cached', async () => {

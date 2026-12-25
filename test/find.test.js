@@ -113,14 +113,16 @@ test('/api/find: all three stores, cheapest in-stock store first, cached', async
   assert.equal(r.status, 200);
   assert.equal(r.body.card.name, CARD);
   assert.deepEqual(r.body.stores.map(s => [s.id, s.inStock, s.cheapest]),
-    [['yannick', true, 30], ['firstpick', true, 40], ['nox', true, 380], ['levelmax', true, 390], ['sabai', true, 720], ['power9', false, null], ['bigbear', false, null]]);
+    [['yannick', true, 30], ['firstpick', true, 40], ['power9', true, 95], ['nox', true, 380], ['levelmax', true, 390], ['sabai', true, 720], ['bigbear', false, null]]);
   assert.equal(r.body.stores.find(s => s.id === 'nox').area, 'Chiang Mai · ships to Bangkok');
   assert.equal(r.body.stores.find(s => s.id === 'sabai').area, 'Bangkok');
   assert.equal(r.body.stores.find(s => s.id === 'bigbear').ok, true, 'no listing is not an error');
   const p9 = r.body.stores.find(s => s.id === 'power9');
-  assert.deepEqual(p9.listings.map(l => [l.name, l.finish, l.price, l.inStock]), [['Gimli of the Glittering Caves', 'Near Mint', 74, false]],
-    'sold-out printing shows once, the Aglarond land is left out');
-  assert.equal(p9.searchUrl, 'https://power9cardstore.com/search?q=Gimli%20of%20the%20Glittering%20Caves');
+  // Power9's own shop app: its stock API, one row per printing and finish; Gimli's Axe left out, "0115 - Traditional Foil" adds nothing.
+  assert.deepEqual(p9.listings.map(l => [l.name, l.set, l.finish, l.price, l.qty, l.inStock, l.url]), [
+    ['Gimli of the Glittering Caves', 'Tales of Middle-earth Commander #115', 'Non-foil', 95, 2, true, 'https://power9cardstore.com/p/c/LTC/115'],
+    ['Gimli of the Glittering Caves', 'Tales of Middle-earth Commander #115', 'Foil', 240, 1, true, 'https://power9cardstore.com/p/c/LTC/115/foil']]);
+  assert.equal(p9.searchUrl, 'https://power9cardstore.com/shop?search=Gimli%20of%20the%20Glittering%20Caves');
   assert.equal(r.body.online.usdToThb, 32.5);
   assert.ok(Math.abs(r.body.online.eurToUsd - 1 / 0.86) < 1e-9);
   assert.match(r.body.links.hareruya, /hareruyamtg\.com.*Gimli%20of%20the%20Glittering%20Caves/);
@@ -196,7 +198,19 @@ test('/api/find?region=au: Brisbane stores in AUD, MTG Mate as a link, Thai stor
   assert.equal(r.body.region, 'au');
   assert.equal(r.body.currency, 'AUD');
   assert.deepEqual(r.body.stores.map(s => [s.id, s.inStock, s.cheapest]),
-    [['goodgames', true, 2], ['playmantis', true, 2.8], ['raptor', true, 3], ['wonderland', false, null], ['mtgmate', false, null]]);
+    [['goodgames', true, 2], ['playmantis', true, 2.8], ['raptor', true, 3], ['gameology', true, 6.95], ['wonderland', false, null], ['mtgmate', false, null], ['target', false, null]]);
+  // Target: a link to its Magic products, with a note that it sells packs and tins, not single cards.
+  const tgt = r.body.stores.find(s => s.id === 'target');
+  assert.deepEqual([tgt.linkOnly, tgt.noSingles, tgt.searchUrl], [true, true, 'https://www.target.com.au/search?text=magic%20the%20gathering']);
+  assert.match(tgt.note, /packs and tins, not single cards/);
+  assert.equal(r.body.stores.find(s => s.id === 'mtgmate').note, undefined, 'MTG Mate keeps the usual words');
+  // Gameology: the in-stock foil (found by the search page asked for in-stock products, its title starting "FOIL"),
+  // in Australian dollars (asked with country=AU; the mock answers a US server in US dollars otherwise).
+  const go = r.body.stores.find(s => s.id === 'gameology');
+  assert.deepEqual(go.listings.map(l => [l.name, l.set, l.finish, l.price, l.inStock]), [
+    ['Gimli of the Glittering Caves', 'Tales of Middle-earth Commander #115', 'Foil', 6.95, true],
+    ['Gimli of the Glittering Caves', 'Tales of Middle-earth Commander #115', 'Non-foil', 2.95, false]]);
+  assert.equal(go.area, 'Melbourne · ships to Brisbane');
   assert.equal(r.body.stores.length, STORES_AU.length);
   const pm = r.body.stores.find(s => s.id === 'playmantis');
   assert.equal(pm.listings[0].set, 'Tales of Middle-earth Commander #115', 'set filled in from the Scryfall id');

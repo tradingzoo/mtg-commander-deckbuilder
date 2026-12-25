@@ -62,6 +62,15 @@ export const POWER9_SEALED = { products: [
   shop('BOOSTER BOX BATTLE FOR ZENDIKAR', '5000.00'),
   shop('Final Fantasy Play Booster Box', '7900.00'),
 ] };
+// Power9's own shop app (since Dec 2026): /api/stock?productType=sealed&gameId=mtg, in the shape its singles have
+// (it listed no sealed on 25 Dec 2026, so this shape is assumed from its singles and its shop page's code).
+const p9sealed = (id, title, priceTHB, qty) => ({ _id: id, id, gameId: 'mtg', productType: 'sealed', templateId: `t-${id}`, cardName: title,
+  condition: 'NM', foil: false, totalAvailable: qty, availableQty: qty, priceTHB, prices: { NM: priceTHB } });
+export const POWER9_STOCK_SEALED = { items: [
+  p9sealed('s1', 'BOOSTER BOX BATTLE FOR ZENDIKAR', 5000, 1),
+  p9sealed('s2', 'Final Fantasy Play Booster Box', 7900, 2),
+  p9sealed('s3', 'Dragon Shield Matte Sleeves', 450, 3),
+], pagination: { page: 1, limit: 100, totalItems: 3, totalPages: 1 } };
 export const FIRSTPICK_SEALED = { products: [
   shop('Lorwyn Eclipsed Commander Deck - Blight Curse', '1750.00'),
   shop('Lorwyn Eclipsed - Play Booster Display', '5400.00'),
@@ -69,6 +78,12 @@ export const FIRSTPICK_SEALED = { products: [
   shop('Dragon Shield Matte Sleeves', '450.00', true, { product_type: 'Accessories' }),
 ] };
 export const FIRSTPICK_DECKS = { products: [shop('Lorwyn Eclipsed Commander Deck - Blight Curse', '1750.00')] };
+// Gameology's magic-tcg collection: products.json prices in the shop's market currency (US dollars without country=AU).
+export const GAMEOLOGY_SEALED_AUD = { products: [
+  shop('Magic Nauctis the Sunken Realm Collector Booster Box', '579.95'),
+  shop('Magic Nauctis the Sunken Realm Secret Lair Bundle', '199.95', false),
+  shop('Gimli of the Glittering Caves (LTC-115) - Tales of Middle-earth Commander - Magic The Gathering', '2.95', true, { product_type: 'Single Cards' }),
+] };
 export const BIGBEAR_SEALED = { products: [
   shop("Marvel Super Heroes Commander Deck - Doom Prevails (Collector's Edition) -", '7450.00'),
   shop('The Hobbit - Play Booster Display -', '6100.00'),

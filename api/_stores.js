@@ -144,7 +144,7 @@ export function parseShopifyProduct(prod, base, title) {
   return buyable.length ? buyable : rows.slice(0, 1);
 }
 
-// 1st Pick, Power9 and Big Bear all run Shopify with the same card catalogue app, so one reader covers both.
+// 1st Pick and Big Bear run Shopify with the same card catalogue app, so one reader covers both.
 // inStockOnly (the Deals page's singles): skip opening products the search already says are sold out.
 const shopify = (base) => async (cardName, { inStockOnly = false } = {}) => {
   const q = encodeURIComponent(cardName);
@@ -158,6 +158,44 @@ const shopify = (base) => async (cardName, { inStockOnly = false } = {}) => {
   }
   return { listings, lost, searchUrl: `${base}/search?q=${q}` };
 };
+
+// ---------- Power9 (its own shop app since December 2026, no longer Shopify) ----------
+// Its /shop page reads a JSON stock API: /api/stock?grouped=true&withPrices=true&search=NAME answers { items: [...] },
+// one item per printing and finish on the shelf (sold-out stock isn't listed), with cardName, setName, setCode,
+// collectorNumber, foil, variation ("Borderless", "Extended Art", or a bare number), condition, priceTHB for that
+// condition, totalAvailable and scryfallId. Each printing has its own page at /p/c/{set}/{number}[/foil].
+export function parsePower9(json, cardName, base = 'https://power9cardstore.com') {
+  return (json?.items || []).filter(i => (i.gameId || 'mtg') === 'mtg' && (i.productType || 'single') === 'single' && titleMatches(i.cardName, cardName))
+    .map(i => {
+      const qty = Number(i.totalAvailable ?? i.availableQty) || 0;
+      // "0358" and "0239 - Traditional Foil" only repeat the number and the finish.
+      const look = String(i.variation || '').replace(/^\d+\s*(?:-\s*)?/, '').replace(/^(?:traditional\s+)?(?:non-?)?foil$/i, '').trim();
+      const setKey = String(i.setCode || '').trim() || i.set || '';
+      const num = i.collectorNumber != null && i.collectorNumber !== '' ? String(i.collectorNumber) : null;
+      return {
+        name: decodeEntities(i.cardName) + (look ? ` (${look})` : ''), set: [i.setName || i.set, num ? `#${num}` : ''].filter(Boolean).join(' '),
+        finish: i.foil ? 'Foil' : 'Non-foil', ...(i.condition ? { cond: i.condition } : {}),
+        price: money(i.priceTHB ?? i.prices?.[i.condition || 'NM']), qty: qty || null, inStock: qty > 0,
+        url: setKey && num ? `${base}/p/c/${encodeURIComponent(setKey)}/${encodeURIComponent(num)}${i.foil ? '/foil' : ''}`
+          : `${base}/shop?search=${encodeURIComponent(i.cardName)}`,
+        scryfallId: i.scryfallId || null, number: num, foil: !!i.foil,
+      };
+    });
+}
+
+// The search also finds other cards with the name inside theirs ("Sol Ring" finds Solemn Offering), so up to
+// POWER9_PAGES pages of 100 are read.
+export const POWER9_PAGES = 3;
+async function power9(cardName) {
+  const base = 'https://power9cardstore.com';
+  const listings = [];
+  for (let page = 1; page <= POWER9_PAGES; page++) {
+    const json = await get(`${base}/api/stock?grouped=true&withPrices=true&gameId=mtg&limit=100&page=${page}&search=${encodeURIComponent(cardName)}`, 'application/json');
+    listings.push(...parsePower9(json, cardName, base));
+    if (page >= (Number(json?.pagination?.totalPages) || 1)) break;
+  }
+  return { listings, searchUrl: `${base}/shop?search=${encodeURIComponent(cardName)}` };
+}
 
 // ---------- Yannick The Gathering (server-rendered search page) ----------
 // Only in-stock products get a card; out-of-stock matches are summarised as "We know N matching products...".
@@ -293,16 +331,21 @@ async function nox(cardName) {
 // gives the conditions, stock and price in cents (Australian dollars).
 const handleOf = (s) => norm(s).replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-export function auSearchHandles(suggestJson, searchHtml, cardName, { inStockOnly = false } = {}) {
+// Gameology puts the finish first on its foils: "FOIL Arcane Signet (Borderless) (LCC-104) - ...", handle "foil-arcane-signet-...".
+const FINISH_FIRST = /^(?:etched\s+foil|foil\s+etched|foil)\s+/i;
+export const auTitle = (t) => decodeEntities(String(t || '')).replace(/\s+/g, ' ').trim().replace(FINISH_FIRST, '');
+
+// pageInStock: the search page was asked for in-stock products only, so what it lists counts as in stock.
+export function auSearchHandles(suggestJson, searchHtml, cardName, { inStockOnly = false, pageInStock = false } = {}) {
   const front = String(cardName).split(' // ')[0];
   const want = handleOf(front);
   const out = new Map();
   for (const p of suggestJson?.resources?.results?.products || []) {
-    if (titleMatches(p.title, front, { numbered: true }) && p.handle) out.set(p.handle, !!p.available);
+    if (titleMatches(auTitle(p.title), front, { numbered: true }) && p.handle) out.set(p.handle, !!p.available);
   }
   for (const m of String(searchHtml || '').matchAll(/href="(?:\/collections\/[^/"]+)?\/products\/([a-z0-9-]+)/g)) {
-    const h = m[1];
-    if ((h === want || h.startsWith(`${want}-`)) && !out.has(h)) out.set(h, null);
+    const h = m[1].replace(/^foil-/, '');
+    if ((h === want || h.startsWith(`${want}-`)) && (pageInStock || !out.has(m[1]))) out.set(m[1], pageInStock ? true : null);
   }
   // Ones the quick search says are in stock first, then unknown, then sold out.
   const rank = (v) => (v === true ? 0 : v === null ? 1 : 2);
@@ -321,16 +364,45 @@ export function isMtgSingle(prod) {
 }
 
 // "Ancient Tomb 315/350 (Tempest)" -> set "315/350 (Tempest)"; "Sol Ring 7 Rare Foil Commander Collection: Black NM/M" -> "7 Rare Foil Commander Collection: Black".
+// Gameology: "Sol Ring (CC1-007) - Commander Collection: Green - Magic The Gathering", "Sol Ring (Borderless) (CMM-703) -
+// Commander Masters - Magic The Gathering", "Sol Ring - Human (0410) (LTC-410) - ...": set code and number in brackets,
+// then the set name; the finish is a "Printing_Foil" / "Printing_Non-Foil" tag. Read as set "Commander Masters #703",
+// name "Sol Ring (Borderless)".
+const CODED_TITLE = /\(([A-Z0-9]{2,6})-(\d{1,4}[a-z]?)\)\s*-\s*(.+?)(?:\s*-\s*Magic:? The Gathering)?\s*$/i;
+export function codedTitle(title, front) {
+  const m = String(title).match(CODED_TITLE);
+  if (!m || m.index < front.length) return null;
+  // "Commander Masters (Borderless)": a look in the set name goes with the name.
+  const setName = m[3].replace(/\s*\(([^)]*)\)/g, '').replace(/[\s:]+$/, '').trim();
+  const looks = [title.slice(front.length, m.index), ...[...m[3].matchAll(/\(([^)]*)\)/g)].map(x => x[1])]
+    .map(x => x.replace(/\(\d{1,4}\)/g, ' ').replace(/[()]/g, ' ').replace(/^[\s\-–—|:,]+|[\s\-–—|:,]+$/g, '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  const look = [...new Set(looks.map(x => x.toLowerCase()))].map(k => looks.find(x => x.toLowerCase() === k)).join(', ');
+  return { name: front + (look ? ` (${look})` : ''), set: `${setName} #${m[2].replace(/^0+(?=\d)/, '')}` };
+}
+const printingTag = (prod) => {
+  const tags = Array.isArray(prod?.tags) ? prod.tags : String(prod?.tags || '').split(',');
+  const t = tags.map(x => String(x).trim()).find(x => /^printing_/i.test(x));
+  return !t ? '' : /etched/i.test(t) ? 'Etched Foil' : /non-?foil/i.test(t) ? 'Non-foil' : /foil/i.test(t) ? 'Foil' : '';
+};
+
 export function parseAuProduct(prod, base, cardName) {
-  const title = decodeEntities(prod?.title || '').replace(/\s+/g, ' ').trim();
+  const raw = decodeEntities(prod?.title || '').replace(/\s+/g, ' ').trim();
+  const title = auTitle(raw);
   const front = String(cardName).split(' // ')[0];
-  const set = title.slice(front.length).replace(/^[\s\-–—|:,]+/, '').replace(/\s+(NM\/M|NM|LP|MP|HP)$/i, '').trim();
+  const coded = codedTitle(title, front);
+  const set = coded ? coded.set : title.slice(front.length).replace(/^[\s\-–—|:,]+/, '').replace(/\s+(NM\/M|NM|LP|MP|HP)$/i, '').trim();
   // Raptor writes the condition at the end of the title ("... NM/M"); kept apart for the Deals page.
   const cond = (title.match(/\s(NM\/M|NM|LP|MP|HP)$/i) || [])[1] || '';
+  const lead = (raw.match(FINISH_FIRST) || [''])[0].trim();
+  // "FOIL Arcane Signet (Foil Etched) (SLD-589)" is tagged Printing_Foil but is the etched printing.
+  const tagged = printingTag(prod) || (lead ? (/etched/i.test(lead) ? 'Etched Foil' : 'Foil') : '');
+  // Only the words after the card's name count: Etched Champion's foil is a plain foil.
+  const printing = tagged && tagged !== 'Non-foil' && /\betched\b/i.test(title.slice(front.length)) ? 'Etched Foil' : tagged;
   const rows = (prod?.variants || []).map(v => {
     const vt = String(v.title || v.public_title || '');
     return {
-      name: front, set, finish: /default title/i.test(vt) ? '' : vt, ...(cond ? { cond } : {}),
+      name: coded ? coded.name : front, set, finish: /default title/i.test(vt) ? printing : vt, ...(cond ? { cond } : {}),
       price: typeof v.price === 'number' ? v.price / 100 : money(v.price),
       qty: null, inStock: !!v.available, url: base + String(prod.url || `/products/${prod.handle}`).split('?')[0],
     };
@@ -340,19 +412,24 @@ export function parseAuProduct(prod, base, cardName) {
 }
 
 const MAX_PRODUCTS = 8;
-const shopifyAu = (base) => async (cardName, { sets = true, inStockOnly = false } = {}) => {
+// country=AU: a shop that sells in several currencies (Gameology) otherwise prices by where the request comes from, and
+// Vercel's servers are in the US, so it answered in US dollars. Shops with one currency ignore it.
+export const AU_MARKET = 'country=AU';
+// inStockSearch: ask the shop's search page for in-stock products only (Gameology lists 18 Sol Rings, mostly sold
+// out, and only MAX_PRODUCTS get opened). Each product page still says whether it is in stock.
+const shopifyAu = (base, { inStockSearch = false } = {}) => async (cardName, { sets = true, inStockOnly = false } = {}) => {
   const q = encodeURIComponent(cardName);
   const [suggest, page] = await Promise.all([
-    get(`${base}/search/suggest.json?q=${q}&resources%5Btype%5D=product&resources%5Blimit%5D=10`, 'application/json').catch(() => null),
-    get(`${base}/search?q=${encodeURIComponent(`title:"${cardName}"`)}&type=product`, 'text/html').catch(() => ''),
+    get(`${base}/search/suggest.json?q=${q}&resources%5Btype%5D=product&resources%5Blimit%5D=10&${AU_MARKET}`, 'application/json').catch(() => null),
+    get(`${base}/search?q=${encodeURIComponent(`title:"${cardName}"`)}&type=product&${AU_MARKET}${inStockSearch ? '&filter.v.availability=1' : ''}`, 'text/html').catch(() => ''),
   ]);
   if (!suggest && !page) throw new Error('store did not answer');
   const listings = [];
   let lost = suggest && page ? 0 : 1; // one of the two searches, or a product page, didn't answer
-  for (const h of auSearchHandles(suggest, page, cardName, { inStockOnly }).slice(0, MAX_PRODUCTS)) {
+  for (const h of auSearchHandles(suggest, page, cardName, { inStockOnly, pageInStock: inStockSearch && !!page }).slice(0, MAX_PRODUCTS)) {
     let prod;
-    try { prod = await get(`${base}/products/${h}.js`, 'application/json'); } catch { lost++; continue; }
-    if (!isMtgSingle(prod) || !titleMatches(prod.title, cardName, { numbered: true })) continue;
+    try { prod = await get(`${base}/products/${h}.js?${AU_MARKET}`, 'application/json'); } catch { lost++; continue; }
+    if (!isMtgSingle(prod) || !titleMatches(auTitle(prod.title), cardName, { numbered: true })) continue;
     const id = scryfallIdTag(prod);
     listings.push(...parseAuProduct(prod, base, cardName).map(l => (id ? { ...l, scryfallId: id, fill: !l.set } : l)));
   }
@@ -396,8 +473,16 @@ export const STORES_AU = [
     search: (n) => `https://playmantis.com.au/search?q=${encodeURIComponent(n)}` },
   { id: 'wonderland', name: 'Wonderland Games', site: 'wonderlandgames.com.au', area: 'Helensvale, Gold Coast · ships', run: shopifyAu('https://www.wonderlandgames.com.au'),
     search: (n) => `https://www.wonderlandgames.com.au/search?q=${encodeURIComponent(n)}` },
+  { id: 'gameology', name: 'Gameology', site: 'gameology.com.au', area: 'Melbourne · ships to Brisbane', run: shopifyAu('https://www.gameology.com.au', { inStockSearch: true }),
+    search: (n) => `https://www.gameology.com.au/search?q=${encodeURIComponent(n)}` },
   linkOnly({ id: 'mtgmate', name: 'MTG Mate', site: 'mtgmate.com.au', area: 'Banyo, Brisbane · ships',
     search: (n) => `https://www.mtgmate.com.au/cards/search?q=${encodeURIComponent(n)}` }),
+  // Target sells Magic packs and tins, not single cards, and its site sends automated checks to a bot wall (Kasada),
+  // so the Cards page shows it as a link to its Magic products with a note saying so. noSingles keeps it off the
+  // Deals page's singles and the wishlist, which look for single cards.
+  linkOnly({ id: 'target', name: 'Target', site: 'target.com.au', area: 'Stores across Brisbane · online', noSingles: true,
+    note: 'Target sells Magic packs and tins, not single cards, and its site blocks automatic checks. Tap below to see its Magic products.',
+    search: () => 'https://www.target.com.au/search?text=magic%20the%20gathering' }),
 ];
 
 export const REGIONS = {
@@ -408,8 +493,8 @@ export const REGIONS = {
 export const STORES = [
   { id: 'firstpick', name: '1st Pick', site: '1stpickhs-onlineshop.com', run: shopify('https://1stpickhs-onlineshop.com'),
     search: (n) => `https://1stpickhs-onlineshop.com/search?q=${encodeURIComponent(n)}` },
-  { id: 'power9', name: 'Power9', site: 'power9cardstore.com', run: shopify('https://power9cardstore.com'),
-    search: (n) => `https://power9cardstore.com/search?q=${encodeURIComponent(n)}` },
+  { id: 'power9', name: 'Power9', site: 'power9cardstore.com', run: power9,
+    search: (n) => `https://power9cardstore.com/shop?search=${encodeURIComponent(n)}` },
   { id: 'bigbear', name: 'Big Bear Cards', site: 'bigbearcards.com', run: shopify('https://bigbearcards.com'),
     search: (n) => `https://bigbearcards.com/search?q=${encodeURIComponent(n)}` },
   { id: 'levelmax', name: 'LeveLmax TCG', site: 'tomorrowlion.com', run: levelmax,
@@ -434,7 +519,7 @@ export function sortListings(list) {
 export async function checkStore(store, cardName, opts = {}) {
   if (store.linkOnly) {
     return { id: store.id, name: store.name, site: store.site, area: store.area, ok: true, linkOnly: true, inStock: false, cheapest: null,
-      outOfStockCount: 0, searchUrl: store.search(cardName), listings: [] };
+      outOfStockCount: 0, searchUrl: store.search(cardName), listings: [], ...(store.note ? { note: store.note } : {}), ...(store.noSingles ? { noSingles: true } : {}) };
   }
   try {
     const r = await store.run(cardName, opts);

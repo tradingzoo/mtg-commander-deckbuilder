@@ -247,7 +247,11 @@ test('GET /api/sealed?region=au: Brisbane stores in AUD with the US price conver
   assert.equal(body.fx.usdToLocal, 1.5);
   const ids = body.stores.map(s => s.id);
   assert.ok(ids.includes('goodgames') && ids.includes('mtgmate') && !ids.includes('power9'));
-  assert.deepEqual(body.stores.filter(s => s.linkOnly).map(s => s.id), ['mtgmate', 'morethanmeeples', 'mindgames']);
+  assert.deepEqual(body.stores.filter(s => s.linkOnly).map(s => s.id), ['mtgmate', 'target', 'morethanmeeples', 'mindgames']);
+  // Gameology: Australian dollars (asked with country=AU), in stock only, its singles left out.
+  assert.deepEqual(body.offers.filter(x => x.storeId === 'gameology').map(x => [x.title, x.price, x.area]),
+    [['Magic Nauctis the Sunken Realm Collector Booster Box', 579.95, 'Melbourne · ships to Brisbane']]);
+  assert.equal(body.stores.find(s => s.id === 'target').page, 'https://www.target.com.au/search?text=magic%20the%20gathering');
   const o = (t) => body.offers.find(x => x.title === t);
   const ff = o('Magic: The Gathering - FINAL FANTASY Play Booster Box');
   assert.equal(ff.ref.local, 380.09); // 253.39 * 1.5

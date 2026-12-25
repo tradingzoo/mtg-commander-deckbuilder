@@ -6,9 +6,10 @@ import { ARCHIDEKT_JESKA, ARCHIDEKT_TNT } from './deck-fixtures.js';
 import { cardKey } from '../public/js/combos.js';
 import { MOCK_PRICES, MOCK_PRINTS } from './price-fixtures.js';
 import { TOP_NAMES, SINGLES_PRINTS, SABAI_SOLRING_HTML, GIMLI_SINGLES_PRINTS } from './singles-fixtures.js';
-import { TCG_GROUPS, TCG, POWER9_SEALED, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED, GOODGAMES_SEALED, WARGAMERS_SEALED } from './sealed-fixtures.js';
-import { GIMLI, GIMLI_PRINTS, FIRSTPICK_SUGGEST, FIRSTPICK_PRODUCT, YANNICK_HTML, YANNICK_SOLD_OUT_HTML, SABAI_HTML, FX, POWER9_SUGGEST, POWER9_PRODUCT, LEVELMAX_HTML, NOX_SINGLES, NOX_FOILS,
-  GOODGAMES_SUGGEST, GOODGAMES_PRODUCT, RAPTOR_SEARCH_HTML, RAPTOR_PRODUCT, PLAYMANTIS_PRODUCT, WONDERLAND_SUGGEST, WONDERLAND_FF_PRODUCT } from './store-fixtures.js';
+import { TCG_GROUPS, TCG, POWER9_STOCK_SEALED, GAMEOLOGY_SEALED_AUD, FIRSTPICK_SEALED, FIRSTPICK_DECKS, BIGBEAR_SEALED, NOX_SEALED, LEVELMAX_SEALED, YANNICK_SEALED, SABAI_SEALED, GOODGAMES_SEALED, WARGAMERS_SEALED } from './sealed-fixtures.js';
+import { GIMLI, GIMLI_PRINTS, FIRSTPICK_SUGGEST, FIRSTPICK_PRODUCT, YANNICK_HTML, YANNICK_SOLD_OUT_HTML, SABAI_HTML, FX, POWER9_STOCK_GIMLI, LEVELMAX_HTML, NOX_SINGLES, NOX_FOILS,
+  GOODGAMES_SUGGEST, GOODGAMES_PRODUCT, RAPTOR_SEARCH_HTML, RAPTOR_PRODUCT, PLAYMANTIS_PRODUCT, WONDERLAND_SUGGEST, WONDERLAND_FF_PRODUCT,
+  GAMEOLOGY_SUGGEST, GAMEOLOGY_SEARCH_HTML, GAMEOLOGY_PRODUCTS, GAMEOLOGY_USD_RATE } from './store-fixtures.js';
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -29,7 +30,7 @@ export const calls = [];
 export const mockSingles = { topDown: false, printsDown: false, topBusyOnce: 0, findRealPrints: false };
 // The Shopify collections the mock shops have, by "host/handle" (extraCollections adds more for a test).
 const MOCK_COLLECTIONS = () => ({
-  'power9cardstore.com/mtg-sealed': POWER9_SEALED, 'bigbearcards.com/mtg-sealed': BIGBEAR_SEALED,
+  'bigbearcards.com/mtg-sealed': BIGBEAR_SEALED, 'www.gameology.com.au/magic-tcg': GAMEOLOGY_SEALED_AUD,
   '1stpickhs-onlineshop.com/mtg-sealed-product': FIRSTPICK_SEALED, '1stpickhs-onlineshop.com/mtg-commander-deck': FIRSTPICK_DECKS,
   'www.goodgames.com.au/magic-the-gathering': GOODGAMES_SEALED, 'www.wargamershub.com.au/magic-the-gathering': WARGAMERS_SEALED,
   ...mockStores.extraCollections,
@@ -46,6 +47,11 @@ export function shopifyMetaPage(products) {
       return { id: 2, price: Math.round(Number(v.price) * 100), name: pub ? `${p.title} - ${pub}` : p.title, public_title: pub, sku: '' };
     }), remote: false })), page: { pageType: 'collection', resourceType: 'collection', resourceId: 1 } };
   return `<html><head><script>var meta = ${JSON.stringify(meta)};\nfor (var attr in meta) { window.ShopifyAnalytics.meta[attr] = meta[attr]; }</script></head><body>grid</body></html>`;
+}
+// A shop with several currencies (Gameology) answers in US dollars to a US server unless asked for country=AU.
+function gameologyPrices(list, u) {
+  if (u.searchParams.get('country') === 'AU') return list;
+  return { products: list.products.map(p => ({ ...p, variants: p.variants.map(v => ({ ...v, price: (Number(v.price) * GAMEOLOGY_USD_RATE).toFixed(2) })) })) };
 }
 const html = (body) => new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
 // Flip these in tests to see how the price route copes with Scryfall down, busy or answering in pages,
@@ -120,8 +126,9 @@ export function installMockFetch() {
       return json(404, {});
     }
     // Shopify as Vercel's servers see it since 8 Dec 2026: product lists refused (430), web pages answered.
-    const SHOPIFY = /^(power9cardstore\.com|bigbearcards\.com|1stpickhs-onlineshop\.com|www\.goodgames\.com\.au|www\.wargamershub\.com\.au|raptorgames\.com|vaultgames\.com\.au|playmantis\.com\.au|eetcg\.com\.au|www\.wonderlandgames\.com\.au)$/;
-    if (SHOPIFY.test(u.hostname)) {
+    const SHOPIFY = /^(bigbearcards\.com|1stpickhs-onlineshop\.com|www\.goodgames\.com\.au|www\.wargamershub\.com\.au|raptorgames\.com|vaultgames\.com\.au|playmantis\.com\.au|eetcg\.com\.au|www\.wonderlandgames\.com\.au|www\.gameology\.com\.au)$/;
+    // Requests at once per shop (Power9 is no longer Shopify but is paced the same way).
+    if (SHOPIFY.test(u.hostname) || u.hostname === 'power9cardstore.com') {
       mockStores.inFlight[u.hostname] = (mockStores.inFlight[u.hostname] || 0) + 1;
       mockStores.maxInFlight[u.hostname] = Math.max(mockStores.maxInFlight[u.hostname] || 0, mockStores.inFlight[u.hostname]);
       await new Promise(r => setTimeout(r, 2));
@@ -144,7 +151,8 @@ export function installMockFetch() {
     if (page && SHOPIFY.test(u.hostname)) {
       if (mockStores.shopifyPagesRefused) return new Response('refused', { status: 430 });
       const n = Number(u.searchParams.get('page') || 1);
-      const list = MOCK_COLLECTIONS()[`${u.hostname}/${page[1]}`];
+      let list = MOCK_COLLECTIONS()[`${u.hostname}/${page[1]}`];
+      if (list && u.hostname === 'www.gameology.com.au') list = gameologyPrices(list, u);
       // Two products a page, so the reader has to turn pages; "in stock only" when the filter is asked for.
       const all = (list?.products || []).filter(p => u.searchParams.get('filter.v.availability') !== '1' || (p.variants || []).some(v => v.available));
       return html(shopifyMetaPage(all.slice((n - 1) * 2, n * 2)));
@@ -154,7 +162,8 @@ export function installMockFetch() {
       const page = Number(u.searchParams.get('page') || 1);
       const empty = { products: [] };
       if (page > 1) return json(200, empty);
-      if (u.hostname === 'power9cardstore.com' && coll[1] === 'mtg-sealed') return json(200, POWER9_SEALED);
+      // Gameology prices in the shop's market currency: US dollars unless the request says country=AU.
+      if (u.hostname === 'www.gameology.com.au' && coll[1] === 'magic-tcg') return json(200, gameologyPrices(GAMEOLOGY_SEALED_AUD, u));
       if (u.hostname === 'bigbearcards.com' && coll[1] === 'mtg-sealed') return json(200, BIGBEAR_SEALED);
       if (u.hostname === '1stpickhs-onlineshop.com' && coll[1] === 'mtg-sealed-product') return json(200, FIRSTPICK_SEALED);
       if (u.hostname === '1stpickhs-onlineshop.com' && coll[1] === 'mtg-commander-deck') return json(200, FIRSTPICK_DECKS);
@@ -184,10 +193,16 @@ export function installMockFetch() {
       if (u.pathname === `/products/${FIRSTPICK_PRODUCT.handle}.js`) return mockStores.firstpickProductDown ? new Response('down', { status: 503 }) : json(200, FIRSTPICK_PRODUCT);
       return json(404, {});
     }
+    // Power9's own shop app: one stock API for singles (search=) and sealed (productType=).
     if (u.hostname === 'power9cardstore.com') {
-      if (u.pathname === '/search/suggest.json') return json(200, POWER9_SUGGEST);
-      if (u.pathname === `/products/${POWER9_PRODUCT.handle}.js`) return json(200, POWER9_PRODUCT);
-      return json(404, {});
+      if (u.pathname !== '/api/stock') return json(404, { error: 'Not found' });
+      if (mockStores.listBusy) return new Response('slow down', { status: 429 });
+      if (mockStores.power9Down) return new Response('down', { status: 503 });
+      const type = u.searchParams.get('productType');
+      if (type) return json(200, type === 'sealed' ? POWER9_STOCK_SEALED : { items: [], pagination: { page: 1, limit: 100, totalItems: 0, totalPages: 0 } });
+      const q = (u.searchParams.get('search') || '').toLowerCase();
+      const items = POWER9_STOCK_GIMLI.items.filter(i => i.cardName.toLowerCase().includes(q));
+      return json(200, { items, pagination: { page: 1, limit: 100, totalItems: items.length, totalPages: items.length ? 1 : 0 } });
     }
     if (u.hostname === 'bigbearcards.com' && u.pathname === '/search/suggest.json') return json(200, { resources: { results: { products: [] } } });
     if (u.hostname === 'www.tomorrowlion.com' && u.pathname === '/cards') return html(LEVELMAX_HTML);
@@ -207,12 +222,16 @@ export function installMockFetch() {
       'raptorgames.com': { page: RAPTOR_SEARCH_HTML, products: [RAPTOR_PRODUCT] },
       'playmantis.com.au': { page: '<a href="/products/gimli-of-the-glittering-caves-115">Gimli</a>', products: [PLAYMANTIS_PRODUCT] },
       'www.wonderlandgames.com.au': { suggest: WONDERLAND_SUGGEST, products: [WONDERLAND_FF_PRODUCT] },
+      'www.gameology.com.au': { suggest: GAMEOLOGY_SUGGEST, page: GAMEOLOGY_SEARCH_HTML, products: GAMEOLOGY_PRODUCTS, market: true },
     }[u.hostname];
     if (AU) {
       if (u.hostname === 'raptorgames.com' && mockStores.raptorDown) return new Response('down', { status: 503 });
       if (u.pathname === '/search/suggest.json') return json(200, AU.suggest || { resources: { results: { products: [] } } });
       if (u.pathname === '/search') return html(AU.page || '<p>No results</p>');
       const prod = AU.products.find(p => u.pathname === `/products/${p.handle}.js`);
+      if (prod && AU.market && u.searchParams.get('country') !== 'AU') {
+        return json(200, { ...prod, variants: prod.variants.map(v => ({ ...v, price: Math.round(v.price * GAMEOLOGY_USD_RATE) })) });
+      }
       return prod ? json(200, prod) : json(404, {});
     }
     if (u.hostname === 'open.er-api.com') return mockPrices.fxDown ? new Response('down', { status: 503 }) : json(200, FX);
