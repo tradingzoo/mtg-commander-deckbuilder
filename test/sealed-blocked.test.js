@@ -27,7 +27,8 @@ function call(url = '/api/sealed') {
     sealed(req, res);
   });
 }
-const shopifyIds = ['firstpick', 'power9', 'bigbear'];
+// Power9 left Shopify in December 2026 (its own shop app, see power9 in _sealed.js).
+const shopifyIds = ['firstpick', 'bigbear'];
 const titlesOf = (body, id) => body.offers.filter(o => o.storeId === id).map(o => `${o.title}|${o.price}`).sort();
 
 // A real Big Bear collection page's Shopify data, 9 Dec 2026 (trimmed to two products; the second title holds "};").
@@ -69,7 +70,7 @@ test('Sealed: shops that refuse their product lists are read from their web page
     assert.ok(titlesOf(normal, id).length > 0, id);
     assert.deepEqual(titlesOf(body, id), titlesOf(normal, id), id);
   }
-  assert.equal(normal.stores.find(s => s.id === 'power9').via, 'list');
+  assert.equal(normal.stores.find(s => s.id === 'bigbear').via, 'list');
   assert.match(headers['cache-control'], /s-maxage=10800/);
 });
 
@@ -81,6 +82,7 @@ test('Sealed: a shop that refuses both ways says so with its code, and the page 
     assert.deepEqual([s.ok, s.count, s.error, s.savedAt], [false, 0, 'Shop refused (430)', undefined], id);
     assert.equal(titlesOf(body, id).length, 0);
   }
+  assert.equal(body.stores.find(s => s.id === 'power9').ok, true, 'Power9 is not Shopify: its stock API still answers');
   assert.match(headers['cache-control'], /s-maxage=3600\b/);
 });
 
@@ -106,10 +108,11 @@ test('Sealed: a product the page filter calls in stock but the shop\'s search ca
     searchMisses: ['final-fantasy-commander-deck-revival-trance'] });
   const { body } = await call();
   const titles = body.offers.map(o => o.title);
-  assert.ok(!titles.includes('Final Fantasy Play Booster Box'));
   assert.ok(!titles.includes('The Hobbit - Play Booster Display'));
-  assert.ok(titles.includes('BOOSTER BOX BATTLE FOR ZENDIKAR'));
-  assert.equal(body.stores.find(s => s.id === 'power9').count, 1);
+  // Power9's stock API lists only what is on the shelf, so its products are not asked about.
+  assert.ok(titles.includes('BOOSTER BOX BATTLE FOR ZENDIKAR') && titles.includes('Final Fantasy Play Booster Box'));
+  assert.equal(body.stores.find(s => s.id === 'power9').count, 2);
+  assert.ok(!mockStores.suggestAsked.some(x => x.startsWith('power9cardstore.com')));
   assert.equal(body.stores.find(s => s.id === 'bigbear').count, 2);
   // Big Bear's filter was caught out, so its product the search can't find is marked and kept off Deals.
   const trance = body.offers.find(o => o.title === 'Final Fantasy Commander Deck - Revival Trance');
@@ -132,7 +135,7 @@ test('Sealed: shops read from their product lists are not asked again about stoc
 
 test('Sealed: a "slow down" (429) on the product list does not switch to reading web pages', async () => {
   mockStores.listBusy = true;
-  const items = await SEALED_STORES.find(s => s.id === 'power9').run().catch(e => e);
+  const items = await SEALED_STORES.find(s => s.id === 'bigbear').run().catch(e => e);
   assert.ok(items instanceof Error, 'expected the busy answer to fail the shop');
   assert.match(items.message, /HTTP 429/);
 });
@@ -299,13 +302,13 @@ test('Sealed: pre-orders are stock-checked too; the marks survive a fall back to
 
 test('Sealed: when the stock check runs out of time, the answers so far stand and unasked Deals candidates stay off Deals', async () => {
   const { totalMs } = SEALED_PACE;
-  Object.assign(mockStores, { shopifyListRefused: true, soldOut: ['final-fantasy-play-booster-box'], slowSearchAfter: 1 });
+  Object.assign(mockStores, { shopifyListRefused: true, soldOut: ['lorwyn-eclipsed-commander-deck-blight-curse'], slowSearchAfter: 1 });
   SEALED_PACE.totalMs = 6000; // stock check stops at 1 s; the slow search answers after 3 s
   try {
     const { body } = await call();
     const titles = body.offers.map(o => o.title);
-    // Power9's first answer (sold out) came in time and stands.
-    assert.ok(!titles.includes('Final Fantasy Play Booster Box'), titles.join(' | '));
+    // 1st Pick's first answer (sold out) came in time and stands.
+    assert.ok(!titles.includes('Lorwyn Eclipsed Commander Deck - Blight Curse'), titles.join(' | '));
     // Deals candidates never answered are marked, so Deals leaves them out.
     const deals = pick(body.offers, { mode: 'deals', within: 25 });
     assert.ok(deals.every(o => !['firstpick', 'power9', 'bigbear'].includes(o.storeId) || !o.stockUnconfirmed));

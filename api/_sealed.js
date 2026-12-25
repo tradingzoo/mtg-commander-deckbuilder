@@ -388,7 +388,7 @@ const shopify = (base, handles, opts = {}) => async ({ stopAt = Infinity } = {})
   try {
     for (const h of handles) {
       for (let page = 1; page <= PAGE_LIMIT.json; page++) {
-        const json = await storeGet(`${base}/collections/${h}/products.json?limit=250&page=${page}`, 'application/json');
+        const json = await storeGet(`${base}/collections/${h}/products.json?limit=250&page=${page}${opts.market ? `&${opts.market}` : ''}`, 'application/json');
         for (const o of parseShopifyCollection(json, base, opts)) seen.set(o.key, o);
         if ((json?.products || []).length < 250) break;
       }
@@ -407,7 +407,7 @@ const shopify = (base, handles, opts = {}) => async ({ stopAt = Infinity } = {})
           if (pages >= PAGE_LIMIT.htmlTotal) { partial = 'pages'; break; }
           if (Date.now() > stopAt) { partial = 'time'; break; }
           pages++;
-          const { products } = parseShopifyMeta(await storeGet(`${base}/collections/${h}?filter.v.availability=1&page=${page}`, 'text/html'));
+          const { products } = parseShopifyMeta(await storeGet(`${base}/collections/${h}?filter.v.availability=1&page=${page}${opts.market ? `&${opts.market}` : ''}`, 'text/html'));
           for (const o of parseShopifyCollection({ products }, base, opts)) if (!seen.has(o.key)) seen.set(o.key, o);
           const now = products.map(p => p.handle).join(' ');
           size = size || products.length;
@@ -520,11 +520,36 @@ async function sabai() {
   return rows;
 }
 
+// Power9: its own shop app since December 2026 (no longer Shopify). The stock API its /shop page reads lists sealed
+// products as productType "sealed" (and "bundle"), MTG ones under gameId "mtg", in the same shape as its singles:
+// cardName, priceTHB, totalAvailable. Only what is on the shelf is listed. A sealed product's page is /p/s/{templateId}.
+export function parsePower9Sealed(json, base = 'https://power9cardstore.com') {
+  return (json?.items || []).filter(i => (i.gameId || 'mtg') === 'mtg' && (Number(i.totalAvailable ?? i.availableQty) || 0) > 0 && !i.stale)
+    .map(i => {
+      const title = decodeEntities(String(i.cardName || i.name || '')).trim();
+      const url = i.templateId ? `${base}/p/s/${encodeURIComponent(i.templateId)}`
+        : `${base}/shop?category=${encodeURIComponent(i.productType || 'sealed')}&search=${encodeURIComponent(title)}`;
+      return { title, price: money(i.priceTHB), qty: Number(i.totalAvailable ?? i.availableQty) || null, url, key: String(i.id || i._id || title) };
+    })
+    .filter(o => o.title && o.price && !NOT_MTG.test(o.title) && !ACCESSORY.test(o.title));
+}
+async function power9() {
+  const base = 'https://power9cardstore.com';
+  const out = new Map();
+  for (const type of ['sealed', 'bundle']) {
+    for (let page = 1; page <= 5; page++) {
+      const json = await storeGet(`${base}/api/stock?grouped=true&withPrices=true&productType=${type}&gameId=mtg&limit=100&page=${page}`, 'application/json');
+      for (const o of parsePower9Sealed(json, base)) out.set(o.key, o);
+      if (page >= (Number(json?.pagination?.totalPages) || 1)) break;
+    }
+  }
+  return [...out.values()];
+}
+
 export const SEALED_STORES = [
   { id: 'firstpick', name: '1st Pick', site: '1stpickhs-onlineshop.com', page: 'https://1stpickhs-onlineshop.com/collections/mtg-sealed-product',
     run: shopify('https://1stpickhs-onlineshop.com', ['mtg-sealed-product', 'mtg-commander-deck', 'mtg-bundle', 'mtg-draft-booster', 'mtg-collector-booster', 'mtg-set-booster']) },
-  { id: 'power9', name: 'Power9', site: 'power9cardstore.com', page: 'https://power9cardstore.com/collections/mtg-sealed',
-    run: shopify('https://power9cardstore.com', ['mtg-sealed']) },
+  { id: 'power9', name: 'Power9', site: 'power9cardstore.com', page: 'https://power9cardstore.com/shop?category=sealed', run: power9 },
   { id: 'bigbear', name: 'Big Bear Cards', site: 'bigbearcards.com', page: 'https://bigbearcards.com/collections/mtg-sealed',
     run: shopify('https://bigbearcards.com', ['mtg-sealed']) },
   { id: 'levelmax', name: 'LeveLmax TCG', site: 'tomorrowlion.com', page: 'https://www.tomorrowlion.com/sealed', run: levelmax },
@@ -533,9 +558,10 @@ export const SEALED_STORES = [
   { id: 'sabai', name: 'Sabai Cards', site: 'sabaicards.com', page: 'https://sabaicards.com/products/sealed', run: sabai },
 ];
 
-// Brisbane and Queensland stores (Australian dollars). All Shopify. Stores that block automated checks
-// (MTG Mate, More Than Meeples, Mind Games) are listed with a link to their sealed page.
-const AU = { anyType: true };
+// Brisbane and Queensland stores, plus Gameology (Melbourne, ships), in Australian dollars. All Shopify. Stores that
+// block automated checks (MTG Mate, More Than Meeples, Mind Games, Target) are listed with a link to their sealed page.
+// market: see AU_MARKET in _stores.js (Gameology answered Vercel's US servers in US dollars without it).
+const AU = { anyType: true, market: 'country=AU' };
 export const SEALED_STORES_AU = [
   { id: 'goodgames', name: 'Good Games', site: 'goodgames.com.au', area: 'Online · stores across Brisbane', page: 'https://www.goodgames.com.au/collections/magic-the-gathering',
     run: shopify('https://www.goodgames.com.au', ['magic-the-gathering', 'magic-the-gathering-secret-lair', 'mtg-premium-collection'], AU) },
@@ -554,7 +580,11 @@ export const SEALED_STORES_AU = [
     run: shopify('https://www.wargamershub.com.au', ['magic-the-gathering'], AU) },
   { id: 'wonderland', name: 'Wonderland Games', site: 'wonderlandgames.com.au', area: 'Helensvale, Gold Coast · ships', page: 'https://www.wonderlandgames.com.au/collections/magic-the-gathering-sealed',
     run: shopify('https://www.wonderlandgames.com.au', ['magic-the-gathering-sealed'], AU) },
+  { id: 'gameology', name: 'Gameology', site: 'gameology.com.au', area: 'Melbourne · ships to Brisbane', page: 'https://www.gameology.com.au/collections/magic-tcg',
+    run: shopify('https://www.gameology.com.au', ['magic-tcg', 'magic-the-gathering-mtg-secret-lair'], AU) },
   { id: 'mtgmate', name: 'MTG Mate', site: 'mtgmate.com.au', area: 'Banyo, Brisbane · ships', page: 'https://www.mtgmate.com.au/', linkOnly: true },
+  // Target's site sends automated checks to a bot wall (Kasada), so it's a link. It stocks a few Magic products.
+  { id: 'target', name: 'Target', site: 'target.com.au', area: 'Stores across Brisbane · online', page: 'https://www.target.com.au/search?text=magic%20the%20gathering', linkOnly: true },
   { id: 'morethanmeeples', name: 'More Than Meeples', site: 'morethanmeeples.com.au', area: 'Fortitude Valley, Brisbane', page: 'https://morethanmeeples.com.au/', linkOnly: true },
   { id: 'mindgames', name: 'Mind Games', site: 'mindgamesbrisbane.com', area: 'Brisbane City & Southport', page: 'https://www.mindgamesbrisbane.com/product-category/collectible-card-games/magic-the-gathering/', linkOnly: true },
 ];
