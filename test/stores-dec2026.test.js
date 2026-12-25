@@ -113,6 +113,8 @@ test('Gameology: an etched foil reads as etched; a set name ending in a colon lo
     tags: ['Printing_Foil', 'Single Cards'], variants: [{ title: 'Default Title', price: 4895, available: true }] };
   const [row] = parseAuProduct(etched, 'https://www.gameology.com.au', 'Arcane Signet');
   assert.deepEqual([row.name, row.set, row.finish], ['Arcane Signet (Foil Etched)', 'Secret Lair Drop Series #589', 'Etched Foil']);
+  const champ = { ...etched, title: 'FOIL Etched Champion (SOM-010) - Scars of Mirrodin - Magic The Gathering' };
+  assert.equal(parseAuProduct(champ, 'https://www.gameology.com.au', 'Etched Champion')[0].finish, 'Foil', '"Etched" in the card name is not the finish');
   assert.equal(codedTitle('Sol Ring (VOC-070) - Crimson Vow Commander: - Magic The Gathering', 'Sol Ring').set, 'Crimson Vow Commander #70');
 });
 

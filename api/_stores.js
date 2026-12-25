@@ -397,7 +397,8 @@ export function parseAuProduct(prod, base, cardName) {
   const lead = (raw.match(FINISH_FIRST) || [''])[0].trim();
   // "FOIL Arcane Signet (Foil Etched) (SLD-589)" is tagged Printing_Foil but is the etched printing.
   const tagged = printingTag(prod) || (lead ? (/etched/i.test(lead) ? 'Etched Foil' : 'Foil') : '');
-  const printing = tagged && tagged !== 'Non-foil' && /\betched\b/i.test(title) ? 'Etched Foil' : tagged;
+  // Only the words after the card's name count: Etched Champion's foil is a plain foil.
+  const printing = tagged && tagged !== 'Non-foil' && /\betched\b/i.test(title.slice(front.length)) ? 'Etched Foil' : tagged;
   const rows = (prod?.variants || []).map(v => {
     const vt = String(v.title || v.public_title || '');
     return {
